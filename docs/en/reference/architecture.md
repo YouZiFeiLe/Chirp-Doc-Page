@@ -76,7 +76,7 @@ Directory updates stream `server_id` and `revision` over `GET /v1/events` SSE dr
 | `/var/lib/chirp-media/keys.json` (`media-keys` volume) | Auto-generated on first boot by `app` and mounted read-only into `livekit`. [Key Gen](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/livekit_keys.go) |
 | `/app/log/` (`logs` volume) | Rolling daily JSON Lines logs (7-day retention), or async streaming to VictoriaLogs. [Logging](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/logging.go) |
 
-::: note Why `app` must run as a single instance
+::: info Why `app` must run as a single instance
 In-memory group state machines, active SSE connections, preflight HMAC secrets, and attachment recipient presence live inside the single `app` process, and SQLite WAL/SHM locking relies on local POSIX locks. Never horizontally scale multiple `app` containers against shared storage; clean shutdown drains HTTP requests and stops all four background sweeps before closing storage.
 :::
 

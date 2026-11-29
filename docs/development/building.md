@@ -92,7 +92,7 @@ docker run --rm -i --network none --read-only chirp-server:local-check authoriza
 sh scripts/test-open-source-compose.sh chirp-server:local-check
 ```
 
-::: note 关于仓库保留的旧测试脚本
+::: info 关于仓库保留的旧测试脚本
 `scripts/test-ci.py` 与 `scripts/test-v5-docker.py` 用于回归早期的源码构建配置 `deploy/compose.yaml`。而 `smoke-server.py` 与 `test-logging.py` 会在容器内调用 `date` 命令，由于当前 `scratch` 成品镜像只包含 `chirp` 单一二进制文件，直接对成品镜像运行这两项脚本会报错，公开镜像请以 `test-open-source-compose.sh` 为准。
 :::
 

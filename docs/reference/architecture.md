@@ -76,7 +76,7 @@ Chirp 实行「**单账号单登录、单登录单入房**」的严格会话隔�
 | `/var/lib/chirp-media/keys.json`（`media-keys` 卷） | 首次启动由 `app` 随机生成并写入，供 `livekit` 只读共享的 API 凭据。[密钥生成](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/livekit_keys.go) |
 | `/app/log/`（`logs` 卷） | 服务端按天滚动的 JSON Lines 日志（默认保留近 7 天），或开启推送后直送 VictoriaLogs。[日志配置](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/logging.go) |
 
-::: note 为什么当前部署限定为单实例 `app`？
+::: info 为什么当前部署限定为单实例 `app`？
 群组状态机、SSE 实时连接表、入房预校验 HMAC 秘钥以及附件在线接收状态都保存在 `app` 进程内存中，SQLite 及其 WAL/SHM 也依赖本机 POSIX 文件系统锁。因此切勿水平扩展多个 `app` 容器共享同一份 SQLite 文件。服务平滑退出时会先排空 HTTP 请求、停止四个后台监视器，再关闭存储。
 :::
 

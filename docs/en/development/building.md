@@ -92,7 +92,7 @@ docker run --rm -i --network none --read-only chirp-server:local-check authoriza
 sh scripts/test-open-source-compose.sh chirp-server:local-check
 ```
 
-::: note Legacy test scripts in repo
+::: info Legacy test scripts in repo
 `scripts/test-ci.py` and `scripts/test-v5-docker.py` target the older `deploy/compose.yaml` build stack. `smoke-server.py` and `test-logging.py` shell out to `date` inside the container, which fails on the stripped `scratch` release image—always validate release images with `test-open-source-compose.sh`.
 :::
 
