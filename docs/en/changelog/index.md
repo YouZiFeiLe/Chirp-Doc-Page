@@ -10,7 +10,7 @@ Chirp releases follow **`YYYY.MM.DD-N`** (such as `2026.11.27-1`). Entries marke
 
 | Release Tag | Status | Date | Highlights | Scope |
 | --- | --- | --- | --- | --- |
-| [`2026.11.29-2`](/en/changelog/2026-11-29-2) | Planned | 2026-11-29 | **Server Efficiency & Maintenance, Incremental V5 Auth & Cross-Platform Attachment Streaming**: Event-driven presence + LiveKit webhook, HTTP Range attachment pacing, row-indexed V5 authorization + four-platform incremental checks, 4 MP avatar cap + SQLite maintenance, and `2026.11.29` (build `2`) client polish. | Go Server · macOS · iOS · Android · Windows |
+| [`2026.11.29-2`](/en/changelog/2026-11-29-2) | [Released](https://github.com/YouZiFeiLe/Chirp/releases/tag/2026.11.29-2) | 2026-11-29 | **Server Efficiency & Maintenance, Incremental V5 Auth & Cross-Platform Attachment Streaming**: Event-driven presence + LiveKit webhook, HTTP Range attachment pacing, row-indexed V5 authorization + four-platform incremental checks, 4 MP avatar cap + SQLite maintenance, and `2026.11.29` (build `2`) client polish. | Go Server · macOS · iOS · Android · Windows |
 | [`2026.11.27-1`](/en/changelog/2026-11-27-1) | [Released](https://github.com/YouZiFeiLe/Chirp/releases/tag/2026.11.27-1) | 2026-11-27 | **Native Client Login Resumption & Local Unlock**: Cross-platform cold-launch login resumption backed by OS-authenticated local storage and V5 device signatures; adds GitHub repository links across clients and web portals. | Go Server · macOS · iOS · Android · Windows |
 
 ## How to Use These Notes

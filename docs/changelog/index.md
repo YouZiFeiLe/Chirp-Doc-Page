@@ -10,7 +10,7 @@ Chirp 客户端与跨端迭代采用 **`YYYY.MM.DD-N`**（如 `2026.11.27-1`）�
 
 | Release 版本号 | 状态 | 发布日期 | 核心变更摘要 | 覆盖范围 |
 | --- | --- | --- | --- | --- |
-| [`2026.11.29-2`](/changelog/2026-11-29-2) | 待发布（暂定） | 2026-11-29 | **服务端性能与维护升级、V5 增量授权及跨端附件流控优化**：事件驱动在场同步与 LiveKit Webhook、附件分段限速下载、V5 授权库分行存储与四端增量验证、头像 4 MP 上限与 SQLite 定期维护，以及四端 `2026.11.29`（构建 `2`）交互与主题修复。 | Go 服务端 · macOS · iOS · Android · Windows |
+| [`2026.11.29-2`](/changelog/2026-11-29-2) | [已发布](https://github.com/YouZiFeiLe/Chirp/releases/tag/2026.11.29-2) | 2026-11-29 | **服务端性能与维护升级、V5 增量授权及跨端附件流控优化**：事件驱动在场同步与 LiveKit Webhook、附件分段限速下载、V5 授权库分行存储与四端增量验证、头像 4 MP 上限与 SQLite 定期维护，以及四端 `2026.11.29`（构建 `2`）交互与主题修复。 | Go 服务端 · macOS · iOS · Android · Windows |
 | [`2026.11.27-1`](/changelog/2026-11-27-1) | [已发布](https://github.com/YouZiFeiLe/Chirp/releases/tag/2026.11.27-1) | 2026-11-27 | **原生客户端登录恢复与本机解锁**：四端共用基于设备私钥签名与系统生物识别 / Windows Hello 绑定的冷启动登录恢复协议；同步补充各端与管理台 GitHub 仓库入口。 | Go 服务端 · macOS · iOS · Android · Windows |
 
 ## 阅读建议
