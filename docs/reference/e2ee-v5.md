@@ -15,12 +15,12 @@ V5 协议的设计前提是「**零信任传输层，有界信任授权历史**�
 
 ## 授权服务集成与端口规范
 
-在 Go 主服务进程中，授权模块与业务模块共享同一个 HTTP 监听端口（公开 Compose 容器内为 `18115/TCP`），但使用**完全独立的 `authorization.db` 数据库**与独立的 Ed25519 签名种子。[应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [授权处理器](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go)
+在 Go 主服务进程中，授权模块与业务模块共享同一个 HTTP 监听端口（公开 Compose 容器内为 `18115/TCP`），但使用**完全独立的 `authorization.db` 数据库**（`user_version=1` 按账号根与版本分行存储事件并保留前缀摘要 `receipt`，为公开读取、追加与内部撤销复核分配独立有界并发名额）与独立的 Ed25519 签名种子。[应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [授权处理器](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [授权数据库](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
 
 | HTTP 路由 | 职责与验证逻辑 |
 | --- | --- |
-| `POST /authorization/v5/append` | 验证设备签名、事件顺序以及签名者当时的登记/撤销权限，以严格递增版本号追加登记、撤销或社交事件。 |
-| `POST /authorization/v5/snapshot` | 接收规范 Origin、32 字节随机 nonce 与 1–2 个账号根公钥，返回 Base64 载荷及其绑定原始摘要的 Ed25519 签名。 |
+| `POST /authorization/v5/append` | 验证设备签名、事件顺序以及签名者当时的登记/撤销权限，在单事务中以严格递增版本号追加登记、撤销或社交事件。 |
+| `POST /authorization/v5/snapshot` | 接收规范 Origin、32 字节随机 nonce 与 1–2 个账号根公钥；若本批各根均具备已验证状态，客户端可附加 `Chirp-Authorization-Cursors` 请求头获取只含新增记录的 `Chirp authorization changes v5` 签名增量响应（无新增亦返回新签名；冷启动或权限视图变化时自动返回 `Chirp authorization snapshot v5` 完整快照）。 |
 | `GET /authorization/healthz` | 单独检查 `authorization.db` 可用性，健康时返回 HTTP `204`。 |
 | `GET /healthz` | 联合检查主业务库 `chirp.db` 与授权库 `authorization.db`，正常返回 HTTP `200`。 |
 
@@ -43,10 +43,11 @@ V5 协议的设计前提是「**零信任传输层，有界信任授权历史**�
 
 ### 事件链与 CAS 防篡改
 
-授权日志（[状态机源码](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/protocol.go)）为每个账号根维护一条严格递增版本号的哈希链，每条记录都绑定 V5 签名域与上一条记录摘要：
+授权日志（[状态机源码](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/protocol.go)）为每个账号根维护一条严格递增版本号的哈希链，每条记录都绑定 V5 签名域与上一条记录摘要，并同时维护绑定接受时间的前缀摘要 `receipt`（`Chirp authorization receipt v5`）以支持四端增量校验：
 
-- **验证次序**：每次追加都依次核验「前序已验证状态 → 签名者当时是否具备有效登记/撤销权限 → 当前操作签名 → 新状态合法性」，并通过 SQLite Compare-And-Swap（CAS）防止并发请求覆盖已经提交的撤销记录。
+- **验证次序**：每次追加都依次核验「前序已验证状态 → 签名者当时是否具备有效登记/撤销权限 → 当前操作签名 → 新状态合法性」，并通过 `BEGIN IMMEDIATE` 写事务防止并发请求覆盖已经提交的撤销记录。
 - **幂等重试与容量预留**：提交完全相同的版本号与事件摘要时允许幂等重试；若发生并发版本号冲突，客户端会重新拉取最新快照后再签名重提。每个账号最多可登记 **128 台设备**，事件总数上限为 **8192 条**，其中普通登记与社交事件**最多只能占用前 4096 个版本**——后半段空间专门强制保留给未来的撤销事件，确保账号即使被刷满也不会丧失撤销能力。
+- **四端增量回放**：Apple、Android 与 Windows 持久化保存 `(version, hash, receipt)` 检查点，仅在全批根具备匹配已验证内存状态时发送游标；若遇到 `409` 分叉或权限变化则回退完整验证并拒绝倒退的接受时间。[增量游标处理](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/changes.go)
 
 ### 快照刷新与连续时钟约束
 

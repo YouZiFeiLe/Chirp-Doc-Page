@@ -24,7 +24,7 @@ Control APIs and WebSocket signaling enter on `443/TCP` through your reverse pro
 
 | Module Entry | Core Responsibility |
 | --- | --- |
-| [CLI Entrypoint](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) → [App Wiring](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) | Initializes SQLite storage, LiveKit admin client, and three background sweeps; mounts all HTTP handlers plus admin CLI commands. |
+| [CLI Entrypoint](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) → [App Wiring](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) | Initializes SQLite storage, LiveKit admin client, and four background sweeps (group, session reconciliation, attachment lifecycle, DB maintenance); mounts all HTTP handlers (including internal `POST /internal/livekit/webhook`) plus admin/auth DB CLI commands. |
 | [Passkey Auth](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/passkeyhttp/server.go) · [Admin UI](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/adminhttp/server.go) · [Embedded Web](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/webui/assets.go) | Serves registration, login, phone QR `/device` approval, and `/admin/` pages directly from Go `embed` assets. |
 | [Core REST API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [SQLite Store](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/store.go) | Discovery, profiles, rooms, attachments, and devices. Storage validates login state, device eligibility, and room entries atomically inside SQLite write transactions. |
 | [V5 Identity](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/protocol.go) · [Authorization Service](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/protocol.go) | Certificate chains, signature domains, append-only revocation logs, and nonce-bound signed history snapshots. |
@@ -64,20 +64,20 @@ Chirp enforces **one active login per account, one active room entry per login**
 | Authorization log (`/authorization/v5/`) | `POST append` verifies device signatures & auth scope; `POST snapshot` signs nonce-bound history; full social bodies require device read proofs. | [Authorization HTTP](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) |
 | Health probes (`/livez`, `/healthz`, `/authorization/healthz`) | Process liveness (`200`), dual SQLite read/write (`200`), authorization SQLite readiness (`204`). | [Top Router](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) |
 
-Directory updates stream `server_id` and `revision` over `GET /v1/events` SSE so clients fetch fresh `GET /v1/state` snapshots; group SSE also emits `rotation_revision` pulses for smooth key transitions. [State API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/state.go) · [Apple Sync](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientStateSync.swift)
+Directory updates stream `server_id` and `revision` over `GET /v1/events` SSE driven by DB commit notifications, internal LiveKit webhooks, and 10s fallback reconciliation so clients fetch fresh `GET /v1/state` snapshots; group SSE also emits `rotation_revision` pulses for smooth key transitions. [State API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/state.go) · [Change Bus](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/changes.go) · [LiveKit Webhook](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/livekit_webhook.go) · [Apple Sync](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientStateSync.swift)
 
 ## Persistence Layout & Single-Instance Scope
 
 | Storage Path (Container) | Purpose & Policy |
 | --- | --- |
-| `/data/chirp.db` (`data` volume) | Main SQLite DB (WAL mode, `BEGIN IMMEDIATE`, requires empty DB or exact schema `23`) storing members, Passkeys, logins, resumption records (`client_login_resumptions`), rooms, policies, blacklists, and attachment state. [Schema SQL](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) |
-| `/data/authorization.db` (`data` volume) | Independent authorization SQLite log signed by `CHIRP_AUTHORIZATION_KEY_FILE`. [Key Loader](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go) |
+| `/data/chirp.db` (`data` volume) | Main SQLite DB (WAL mode, `BEGIN IMMEDIATE`, requires empty DB or exact schema `23`) storing members, Passkeys, logins, resumption records (`client_login_resumptions`), rooms, policies, blacklists, and attachment state; prunes 6 expiring tables every 5m and runs hourly `optimize` + `PASSIVE` checkpoints (`16 MiB` WAL limit). [Schema SQL](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) · [Maintenance](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/maintenance.go) |
+| `/data/authorization.db` (`data` volume) | Independent authorization SQLite log (`user_version=1` per-version row storage with `receipt` hashes for incremental snapshots) signed by `CHIRP_AUTHORIZATION_KEY_FILE`. [Auth DB](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go) · [Key Loader](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go) |
 | `/data/attachments/` (`data` volume) | Temporary encrypted chunks; ineligible objects and orphans clean up on startup. [Attachments](/en/reference/attachments) |
 | `/var/lib/chirp-media/keys.json` (`media-keys` volume) | Auto-generated on first boot by `app` and mounted read-only into `livekit`. [Key Gen](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/livekit_keys.go) |
 | `/app/log/` (`logs` volume) | Rolling daily JSON Lines logs (7-day retention), or async streaming to VictoriaLogs. [Logging](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/logging.go) |
 
 ::: note Why `app` must run as a single instance
-In-memory group state machines, active SSE connections, preflight HMAC secrets, and attachment recipient presence live inside the single `app` process, and SQLite WAL/SHM locking relies on local POSIX locks. Never horizontally scale multiple `app` containers against shared storage.
+In-memory group state machines, active SSE connections, preflight HMAC secrets, and attachment recipient presence live inside the single `app` process, and SQLite WAL/SHM locking relies on local POSIX locks. Never horizontally scale multiple `app` containers against shared storage; clean shutdown drains HTTP requests and stops all four background sweeps before closing storage.
 :::
 
 ## Cross-Platform Client Engineering

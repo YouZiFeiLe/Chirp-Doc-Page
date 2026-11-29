@@ -68,6 +68,7 @@ export const zhSidebar: DefaultTheme.SidebarItem[] = [
     collapsed: false,
     items: [
       { text: '版本发布概览', link: '/changelog/' },
+      { text: '2026.11.29-2 · 服务端升级与跨端同步', link: '/changelog/2026-11-29-2' },
       { text: '2026.11.27-1 · 登录恢复与本机解锁', link: '/changelog/2026-11-27-1' },
     ],
   },
@@ -141,6 +142,7 @@ export const enSidebar: DefaultTheme.SidebarItem[] = [
     collapsed: false,
     items: [
       { text: 'Release Overview', link: '/en/changelog/' },
+      { text: '2026.11.29-2 · Server & Protocol Sync', link: '/en/changelog/2026-11-29-2' },
       { text: '2026.11.27-1 · Login Resumption', link: '/en/changelog/2026-11-27-1' },
     ],
   },

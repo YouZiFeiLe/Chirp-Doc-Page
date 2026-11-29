@@ -32,10 +32,10 @@ All routes share `/v1/rooms/{room}/attachments` and require **`Authorization: Be
 | --- | --- |
 | `POST` (root) | Strict JSON: `id` (16B lowercase hex), `entry_id`, `ciphertext_size`, `ciphertext_sha256` (32B hex), `recipients` (≤ 256). Returns `201`. |
 | `GET` (root) | Lists entry-visible objects, `server_id`, and `revision`. |
-| `GET /events` | Attachment SSE stream (`state` events pulse list refresh; latest stream replaces prior for same `entry_id`). |
+| `GET /events` | Attachment SSE stream (`state` events pulse list refresh; latest stream replaces prior for same `entry_id`; idle unsubscribed rooms are reclaimed every minute, so `revision` may jump monotonically). |
 | `GET /{id}` | Returns object state, upload progress, and chunk digests (`chunk_sha256`). |
 | `PUT /{id}/chunks/{index}` | Sequential 0-indexed 1 MiB uploads (`application/octet-stream`, exact `Content-Length`). Idempotent retries return `204`. |
-| `GET /{id}/chunks/{index}` | Streams ciphertext chunks while **re-verifying entry, eligibility, and SSE presence every ≤ 64 KiB**. |
+| `GET /{id}/chunks/{index}` | Streams full chunks (`200`) or single byte `Range` reads (`206` + `Content-Range`, `416` on out-of-bounds). Clients request 128 KiB normally / 64 KiB when voice-constrained (Apple & Android fall back to `200`; Windows requires `206`), while the server runs a lightweight boolean SQLite check before every `≤ 64 KiB` write. |
 | `POST /{id}/pause` / `cancel` | Empty POST pausing or cancelling an incomplete upload. |
 | `POST /{id}/complete` | Empty POST; verifies full chunk chain + `ciphertext_sha256` before transitioning to `completed`. |
 | `POST /{id}/received` | Strict JSON `{"ciphertext_sha256": "..."}`; called **only after disk write, full hash verification, and per-record AEAD check**. |
@@ -58,9 +58,9 @@ All routes share `/v1/rooms/{room}/attachments` and require **`Authorization: Be
 | `cancelled` | Cancelled by uploader or invalidated uploader `entry_id`. |
 | `expired` | Exceeded 15m upload or 15m delivery TTL; awaiting GC. |
 
-- **Fixed TTLs**: Upload window **15 minutes** (non-renewable), post-complete delivery window **15 minutes**, terminal metadata retention **5 minutes** (1s online presence sweep, 1m disk GC). [State GC](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachment_state.go)
-- **Quotas**: 100 MiB plaintext cap (`16 B` to `100 MiB + 8192 B` ciphertext), **512 MiB / 256 objects per room**, **4 GiB / 4096 objects globally**. Byte quotas free on terminal state; object slots clear after metadata GC.
-- **Previews & client reserve**: Client room cache budgets **512 MiB** including queued downloads. Preview images cap at **20 MiB / 60 MP** (256 px thumbnails ≤ 6 KiB encrypted, 2048 px full previews, GIF first-frame preview with original preserved on export). [Image Processor](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentImages.swift)
+- **Fixed TTLs**: Upload window **15 minutes** (non-renewable), post-complete delivery window **15 minutes**, terminal metadata retention **5 minutes** (driven by DB commits + LiveKit webhooks with 10s fallback reconciliation, plus 1m idle directory & disk GC). [State GC](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachment_state.go)
+- **Quotas**: 100 MiB plaintext cap (`ATTACHMENT_TOO_LARGE` when exceeded; `16 B` to `100 MiB + 8192 B` ciphertext), **512 MiB / 256 objects per room**, **4 GiB / 4096 objects globally**. Byte quotas free on terminal state; object slots clear after metadata GC.
+- **Previews & client reserve**: Client room cache budgets **512 MiB** including queued downloads. Preview images cap at **20 MiB / 60 MP** (20–100 MiB images fall back to standard file transfers without thumbnails; 256 px thumbnails ≤ 6 KiB encrypted, 2048 px full previews, GIF first-frame preview with original preserved on export). [Image Processor](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentImages.swift)
 - **Voice-first throttling**: Runs at **8 MiB/s** per direction, dropping to **512 KiB/s** whenever active track quality is `poor` or jitter reaches **40 ms**, and pausing during track loss/reconnects (up to 4 retries with prefix-verified resume).
 
 ## Encrypted Record Format (v1) & Disk Hygiene

@@ -47,7 +47,7 @@ Apply these exact routing rules whether using bundled SWAG or your own [Nginx](h
 | --- | --- | --- |
 | `/rtc` and `/rtc/*` | `livekit:7880/TCP` | Preserve full path and query string, pass `Upgrade` / `Connection` WebSocket headers, set long timeout (`3600s`). |
 | `/authorization/v5/*` | `app:18115/TCP` | Preserve raw path, enforce rate limit (e.g., `10r/s`) and small body cap (`64k`), disable caching. |
-| `/twirp/*`, `/internal/*` | Return `404` at proxy | Internal LiveKit admin RPC—never expose publicly. |
+| `/twirp/*`, `/internal/*` | Return `404` at proxy | Internal `app` ↔ `livekit` traffic only (Twirp admin RPCs and LiveKit callbacks to `http://app:18115/internal/livekit/webhook`)—never expose publicly. |
 | All other HTTP (`/register`, `/admin/`, `/v1/`, etc.) | `app:18115/TCP` | Forward `Host`, `X-Forwarded-Proto`, `X-Real-IP`, and disable buffering (`proxy_buffering off`) so [SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html) streams instantly. |
 | Encrypted voice media | Direct to media host `7882/UDP` | Bypasses Nginx completely. TURN, media TCP fallback, and public IP probing remain disabled. |
 
@@ -105,7 +105,7 @@ Apply with `docker compose up -d nginx`, then target `app:18115` and `livekit:78
 
 ## Ephemeral Dev / Clean-Slate Stacks
 
-Chirp opens only an empty database or schema `23` exactly. To test bootstrap or schema creation cleanly without touching production volumes, stop conflicting port listeners and start a separate project name:
+Chirp opens only an empty database or schema `23` exactly (automatically adding missing `expires_at` indexes, pruning 6 expiring tables every 5m, running hourly `optimize` + `PASSIVE` checkpoints, and upgrading `authorization.db` in place to `user_version=1`). To test bootstrap or schema creation cleanly without touching production volumes, stop conflicting port listeners and start a separate project name:
 
 ```sh
 sudo docker compose -p chirp-dev up -d --wait

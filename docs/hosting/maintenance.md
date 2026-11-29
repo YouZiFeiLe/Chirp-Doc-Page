@@ -97,5 +97,10 @@ curl -fL https://raw.githubusercontent.com/YouZiFeiLe/Chirp/main/compose.yaml -o
    ```
 4. **校验权限并启动**：确认业务文件保留属主 `65532:65532`，且 `keys.json` 权限为 `600`。执行 `sudo docker compose up -d --wait --wait-timeout 600` 启动服务，并用已有成员账号测试登录、附件与双向通话。
 
-> [!IMPORTANT] 不要回滚到过期授权库
-> 如果恢复了较早时间点的 `authorization.db`，会丢失备份时间点之后发生的设备撤销记录；而此前已经见过更高版本号历史快照的客户端会**拒绝**这种倒退的历史状态。因此务必选取最新且一致的完整备份进行恢复。[授权连续性与安全边界](/reference/security)
+> [!IMPORTANT] 切勿直接覆盖旧版授权库；回退版本须先转换格式
+> - **不要回滚到过期授权库**：如果恢复了较早时间点的 `authorization.db`，会丢失备份时间点之后发生的设备撤销记录；而此前已经见过更高版本号历史快照的客户端会**拒绝**这种倒退的历史状态。因此务必选取最新且一致的完整备份进行恢复。[授权连续性与安全边界](/reference/security)
+> - **跨 `authorization.db` 格式（`user_version=1`）回退镜像**：`2026.11.29-2` 起 `authorization.db` 自动升级为按版本分行的 `user_version=1` 格式。如需回退至旧版服务端镜像，请先停服并用**新版二进制**对**当前授权库**执行格式降级命令（完整保留升级期间写入的撤销记录），成功后再切回旧镜像：
+>   ```sh
+>   sudo docker compose run --rm --no-deps app authorization -restore-legacy-db /data/authorization.db -origin "$CHIRP_PUBLIC_ORIGIN"
+>   ```
+>   （源码构建版 `deploy/compose.yaml` 请将路径替换为 `/authorization/authorization.db`。）

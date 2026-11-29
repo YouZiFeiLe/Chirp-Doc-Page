@@ -21,8 +21,8 @@ By design, **Chirp servers never store room chat history**. Every text message a
 Chirp attachments use split end-to-end encryption: the sender generates a fresh random file key locally, encrypts chunks on disk, and uploads ciphertext—**the server relays opaque encrypted blobs and never sees real filenames, thumbnails, or file keys**. File keys travel exclusively inside the encrypted room data channel to peers already present in that room.
 
 1. **Ensure recipients are online & ready**: Before picking a file, make sure intended recipients are **already inside the room** and the room is secure:
-   - **Standard files**: Up to **100 MiB** plaintext (including 0-byte files).
-   - **Previewable images**: JPEG, PNG, HEIC, WebP, or GIF up to **20 MiB** and **60 megapixels** total. GIFs animate on export; inside chat bubbles only the first frame previews.
+   - **Standard files**: Up to **100 MiB** plaintext (including 0-byte files; exceeding 100 MiB triggers `ATTACHMENT_TOO_LARGE`).
+   - **Previewable images**: JPEG, PNG, HEIC, WebP, or GIF up to **20 MiB** and **60 megapixels** total. GIFs animate on export; inside chat bubbles only the first frame previews. Images larger than **20 MiB** (up to **100 MiB**) are automatically sent as standard downloadable files without inline thumbnails or previews.
 2. **Encrypt & upload**: Your client encrypts locally and uploads 1 MiB network blocks. Interrupted uploads can be resumed within **15 minutes** of creation.
 3. **Auto-download & verify**: Recipients who were online when sending began queue downloads automatically, verify the full ciphertext SHA-256 and per-record AEAD tags, and unlock preview/export.
 4. **Missed deliveries**: Friends who join **after you hit Send**, or stay disconnected past the **6-second** SSE grace window, are marked `skipped` and cannot fetch that file later—re-send once they are back and ready.

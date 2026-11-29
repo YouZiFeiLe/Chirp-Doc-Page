@@ -32,10 +32,10 @@ Apple、Android 与 Windows 严格遵循完全一致的密文记录格式、分�
 | --- | --- |
 | `POST`（根路径） | 严格 JSON 提交 `id`（16 字节随机小写 Hex）、`entry_id`、`ciphertext_size`、`ciphertext_sha256`（32 字节 SHA-256 小写 Hex）和 `recipients`（最多 256 个精确身份）。成功返回 `201`。 |
 | `GET`（根路径） | 返回当前入房可见的附件对象列表、`server_id` 与目录 `revision`。 |
-| `GET /events` | 建立附件在线 SSE 连接。收到含 `server_id`、`room_id`、`revision` 的 `state` 事件后重读列表。每个 `entry_id` 仅保留最新的一条 SSE 连接。 |
+| `GET /events` | 建立附件在线 SSE 连接。收到含 `server_id`、`room_id`、`revision` 的 `state` 事件后重读列表。每个 `entry_id` 仅保留最新的一条 SSE 连接；空闲无订阅的房间目录每分钟会被回收，重新订阅后 `revision` 允许单调跳号。 |
 | `GET /{id}` | 查询单个对象的状态、已上传进度与各分块摘要（`chunk_sha256`）。 |
 | `PUT /{id}/chunks/{index}` | 按从 `0` 开始的顺序上传 1 MiB 网络块（`Content-Type: application/octet-stream` 及精确 `Content-Length`，尾块按实际长度）。首次提交或同内容幂等重试返回 `204`。 |
-| `GET /{id}/chunks/{index}` | 上传完成后按块下载密文。服务端在响应过程中**每读取至多 64 KiB 便重新核验一次入房、接收资格与在线状态**。 |
+| `GET /{id}/chunks/{index}` | 上传完成后按块或单字节 `Range`（返回 `206` 与 `Content-Range`，越界返回 `416`）分段下载密文。客户端正常每段请求 128 KiB、语音受限降至 64 KiB（Apple / Android 兼容旧服务端 `200` 回退，Windows 强制要求 `206`）；服务端**每写出至多 64 KiB**均执行一次轻量布尔 SQLite 核验入房、接收资格与在线状态。 |
 | `POST /{id}/pause` | 上传者主动暂停未完成对象（空正文、无查询参数）。 |
 | `POST /{id}/cancel` | 上传者取消未完成对象（空正文、无查询参数）。 |
 | `POST /{id}/complete` | 空正文。服务端核验全部网络块与完整密文 SHA-256 一致后切换为 `completed`。 |
@@ -63,9 +63,9 @@ Apple、Android 与 Windows 严格遵循完全一致的密文记录格式、分�
 
 ### 时间窗口、配额与限速策略
 
-- **时间窗口**：未完成上传的对象自创建起最多保留 **15 分钟**（重传不续期）；完整上传后最多再保留 **15 分钟**分发窗口。进入终态（`delivered`、`cancelled`、`expired`）且不再需要幂等保留后满 **5 分钟**清除管理记录（后台每秒巡检在线状态，每分钟清理过期记录与孤立文件）。[状态回收源码](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachment_state.go)
-- **容量配额**：客户端原始文件上限 **100 MiB**。服务端按密文计费：单对象允许 `16 字节` 至 `100 MiB + 8192 字节`，单房间上限 **512 MiB / 256 个对象**，全局上限 **4 GiB / 4096 个对象**。进入终态后会立即释放字节配额，管理记录清除前仍计入对象数量配额。
-- **客户端预览与本地配额**：Apple 每次入房的本地缓存上限为 **512 MiB**（含待下载预留）。可预览图片限制在 **20 MiB / 6000 万像素**以内，缩略图最长边 **256 px**（密文不超过 6 KiB），大图预览最长边 **2048 px**，GIF 仅首帧预览而导出保留原文件。[图像处理](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentImages.swift)
+- **时间窗口**：未完成上传的对象自创建起最多保留 **15 分钟**（重传不续期）；完整上传后最多再保留 **15 分钟**分发窗口。进入终态（`delivered`、`cancelled`、`expired`）且不再需要幂等保留后满 **5 分钟**清除管理记录（由数据库提交与 LiveKit Webhook 驱动状态唤醒并辅以 10 秒兜底对账，每分钟清理过期记录、空闲房间目录与孤立文件）。[状态回收源码](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachment_state.go)
+- **容量配额**：客户端原始文件上限 **100 MiB**（超出报 `ATTACHMENT_TOO_LARGE`）。服务端按密文计费：单对象允许 `16 字节` 至 `100 MiB + 8192 字节`，单房间上限 **512 MiB / 256 个对象**，全局上限 **4 GiB / 4096 个对象**。进入终态后会立即释放字节配额，管理记录清除前仍计入对象数量配额。
+- **客户端预览与本地配额**：Apple 每次入房的本地缓存上限为 **512 MiB**（含待下载预留）。可预览图片限制在 **20 MiB / 6000 万像素**以内（20–100 MiB 图片自动降级为普通文件发送，不生成缩略图），缩略图最长边 **256 px**（密文不超过 6 KiB），大图预览最长边 **2048 px**，GIF 仅首帧预览而导出保留原文件。[图像处理](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentImages.swift)
 - **语音优先限速**：客户端单方向正常限速 **8 MiB/s**，在音轨质量差（`poor`）或网络抖动达到 **40 ms** 时自动降速至 **512 KiB/s**（单独高 RTT 不触发降速），重连或音轨丢失期间暂停传输。单次网络请求最多重试 4 次，续传前均校验前缀摘要。
 
 ## 加密记录格式（v1）与硬盘暂存安全

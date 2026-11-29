@@ -38,7 +38,7 @@ In **Voice Settings**, click **Local Mic Test** and **Stop & Listen** (mutually 
 Edit your profile anytime—updates broadcast seamlessly mid-call **without resetting rooms or keys**:
 
 - **Display name**: **1–80 characters** (any language or emoji), leading/trailing whitespace trimmed, invisible control chars blocked. Updating your display name never alters your ASCII login handle.
-- **Avatar**: Server accepts static **JPEG** or **PNG** (clients auto-convert HEIC locally), **< 5 MB (5,000,000 bytes)**, max **8,192 px** per side, and **≤ 32 megapixels**.
+- **Avatar**: Server accepts static **JPEG** or **PNG** (clients auto-convert HEIC and resize locally to `512 × 512`), **< 5 MB (5,000,000 bytes)**, max **8,192 px** per side, and **≤ 4,194,304 pixels (~4 MP)**.
 
 ## Friends vs. Device Trust
 

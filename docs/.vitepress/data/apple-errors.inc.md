@@ -109,7 +109,8 @@
 | `CLIENT_CHAT_SEND_FAILED` | 消息发送未完成，可能未送达；请在安全连接恢复后手动重新发送 | The message may not have been delivered. Send it again after the secure connection is restored. |
 | `ATTACHMENT_INVALID` | 附件信息、格式或完整性校验失败。 | The attachment format or integrity check is invalid. |
 | `ATTACHMENT_UNAVAILABLE` | 附件已失效，或不属于本次入房。 | This attachment expired or belongs to another room visit. |
-| `ATTACHMENT_QUOTA` | 附件大小或缓存配额已达上限。图片最多 20 MiB，文件最多 100 MiB。 | The attachment or storage limit was reached. Images: 20 MiB; files: 100 MiB. |
+| `ATTACHMENT_TOO_LARGE` | 所选文件超过 100 MiB。请选择 100 MiB 以内的文件。 | This file exceeds the 100 MiB limit. Choose a file of 100 MiB or less. |
+| `ATTACHMENT_QUOTA` | 附件存储配额已达上限。 | The attachment storage limit was reached. |
 | `ATTACHMENT_CONFLICT` | 附件上传状态已改变，请重新发送。 | The upload state changed. Please send the attachment again. |
 | `ATTACHMENT_PENDING` | 附件尚未上传完成。 | The attachment is still uploading. |
 | `ATTACHMENT_CANCELLED` | 发送方已取消此附件。 | The sender cancelled this attachment. |

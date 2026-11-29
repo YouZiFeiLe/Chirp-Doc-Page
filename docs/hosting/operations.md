@@ -47,7 +47,7 @@ Chirp 仓库中存在两份 `compose.yaml`，用途不同，请勿混用：
 | --- | --- | --- |
 | `/rtc` 及 `/rtc/*` | `livekit:7880/TCP` | 必须保留完整路径、查询参数及 `Upgrade` / `Connection` WebSocket 升级头，并配置长连接超时（如 `3600s`）。 |
 | `/authorization/v5/*` | `app:18115/TCP` | 保留原始路径，建议开启速率限制（如 `10r/s`）与小请求体限制（`64k`），禁用缓存。 |
-| `/twirp/*`、`/internal/*` | 公网入口直接返回 `404` | 仅允许 `app` 通过内网管理 LiveKit，禁止暴露至公网。 |
+| `/twirp/*`、`/internal/*` | 公网入口直接返回 `404` | 仅允许 `app` 与 `livekit` 通过容器内网通信（包含 `app` 管理 LiveKit 的 Twirp RPC，以及 LiveKit 回调 `http://app:18115/internal/livekit/webhook`），禁止暴露至公网。 |
 | 其余 HTTP 请求（`/register`、`/admin/`、`/v1/` 等） | `app:18115/TCP` | 透传 `Host`、`X-Forwarded-Proto`、`X-Real-IP`，并**关闭代理缓冲**（`proxy_buffering off`）以确保 [SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html) 事件流实时推送。 |
 | 实时语音媒体流 | 直达媒体主机 `7882/UDP` | 不经过 Nginx。配置显式禁用 TURN、媒体 TCP 监听与外部 IP 探测。 |
 
@@ -105,7 +105,7 @@ networks:
 
 ## 开发与测试数据重建
 
-当前数据库引擎仅允许打开空数据库或与本版本 schema（目前为 schema `23`）完全一致的库。如果需要测试全新初始化或首管引导流程而又不希望影响生产卷，可以直接使用独立的 Compose 项目名启动一套隔离测试环境（先停掉占用了相同端口的旧实例）：
+当前数据库引擎仅允许打开空数据库或与本版本 schema（目前为 schema `23`）完全一致的库（首次打开会自动为过期清理补建 `expires_at` 索引、每 5 分钟清理 6 类过期临时记录并每小时执行 `optimize` 与 `PASSIVE` 检查点；独立授权库会在首次启动时自动升级至 `user_version=1`）。如果需要测试全新初始化或首管引导流程而又不希望影响生产卷，可以直接使用独立的 Compose 项目名启动一套隔离测试环境（先停掉占用了相同端口的旧实例）：
 
 ```sh
 sudo docker compose -p chirp-dev up -d --wait

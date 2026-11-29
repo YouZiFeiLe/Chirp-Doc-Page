@@ -24,7 +24,7 @@ Chirp 采用「**轻量控制面 + 自托管 [SFU](https://en.wikipedia.org/wiki
 
 | 模块入口 | 核心职责 |
 | --- | --- |
-| [命令行入口](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) → [应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) | 初始化 SQLite 存储、LiveKit 管理客户端与三个后台监视协程，把全部路由挂载到同一 HTTP 服务；CLI 同时提供管理员引导和授权公钥校验。 |
+| [命令行入口](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) → [应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) | 初始化 SQLite 存储、LiveKit 管理客户端与四个后台监视协程（群组、媒体会话对账、附件生命周期、数据库维护），把全部路由（含容器内 `POST /internal/livekit/webhook`）挂载到同一 HTTP 服务；CLI 同时提供管理员引导、授权公钥校验与授权库升级/降级。 |
 | [Passkey 认证](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/passkeyhttp/server.go) · [管理台](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/adminhttp/server.go) · [前端资源](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/webui/assets.go) | 提供浏览器注册、登录、手机扫码确认页以及管理员控制台。网页静态资源由 Go `embed` 直接打包进二进制文件。 |
 | [业务 API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [存储层](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/store.go) | 负责服务发现、个人资料、房间目录、附件传输和设备接口。存储层在 SQLite 写事务内严格校验登录状态、设备资格与入房权限。 |
 | [V5 身份协议](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/protocol.go) · [授权服务](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/protocol.go) | 定义设备证书链、签名域与入房绑定格式；授权服务负责验证成员提交的登记/撤销事件，并为带随机挑战的历史快照签名。 |
@@ -64,20 +64,20 @@ Chirp 实行「**单账号单登录、单登录单入房**」的严格会话隔�
 | 授权日志 `/authorization/v5/` | `POST append` 校验设备签名与事件权限；`POST snapshot` 对绑定随机挑战的历史快照签名。读取个人完整社交正文另需设备签名读证明。 | [授权 HTTP](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) |
 | 健康监测 `/livez`、`/healthz`、`/authorization/healthz` | 分别检测进程存活（`200`）、两份 SQLite 可用性（`200`）、独立授权库可用性（`204`）。 | [顶层路由](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) |
 
-目录实时同步通过 `GET /v1/events` SSE 推送 `server_id` 与 `revision`，客户端重连或检测到变更时拉取 `GET /v1/state` 权威快照；群组 SSE 则另行推送 `rotation_revision` 以驱动无缝换钥。[目录同步](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/state.go) · [Apple 同步实现](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientStateSync.swift)
+目录实时同步通过 `GET /v1/events` SSE 推送 `server_id` 与 `revision`，由数据库写提交触发失效通知并结合 LiveKit 内部 Webhook 回调与 10 秒兜底对账即时更新，客户端重连或检测到变更时拉取 `GET /v1/state` 权威快照；群组 SSE 则另行推送 `rotation_revision` 以驱动无缝换钥。[目录同步](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/state.go) · [变更总线](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/changes.go) · [LiveKit 回调](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/livekit_webhook.go) · [Apple 同步实现](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientStateSync.swift)
 
 ## 持久化存储与单实例生命周期
 
 | 持久化位置（容器路径） | 数据内容与管理策略 |
 | --- | --- |
-| `/data/chirp.db`（`data` 卷） | 主业务 SQLite（WAL 模式、`BEGIN IMMEDIATE` 写事务、仅支持空库或 schema `23`），存放成员、Passkey 公钥、登录摘要、登录恢复记录（`client_login_resumptions`）、房间、版本策略、黑名单及附件投递状态。[建表 SQL](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) |
-| `/data/authorization.db`（`data` 卷） | 独立授权日志 SQLite，按账号根保存设备登记、永久撤销与社交事件链；由 `CHIRP_AUTHORIZATION_KEY_FILE` 加载的种子签名。[密钥加载](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go) |
+| `/data/chirp.db`（`data` 卷） | 主业务 SQLite（WAL 模式、`BEGIN IMMEDIATE` 写事务、仅支持空库或 schema `23`），存放成员、Passkey 公钥、登录摘要、登录恢复记录（`client_login_resumptions`）、房间、版本策略、黑名单及附件投递状态；后台每 5 分钟分批清理 6 类过期临时记录，并每小时执行 `optimize` 与 `PASSIVE` 检查点（`journal_size_limit = 16 MiB`）。[建表 SQL](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) · [定期维护](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/maintenance.go) |
+| `/data/authorization.db`（`data` 卷） | 独立授权日志 SQLite（`user_version=1` 按账号根与版本分行存储事件并维护 `receipt` 前缀摘要，支持增量快照读取），由 `CHIRP_AUTHORIZATION_KEY_FILE` 加载的种子签名。[授权数据库](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go) · [密钥加载](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go) |
 | `/data/attachments/`（`data` 卷） | 临时密文分块目录。服务重启时自动清理失去投递资格的对象和孤立文件。[附件协议](/reference/attachments) |
 | `/var/lib/chirp-media/keys.json`（`media-keys` 卷） | 首次启动由 `app` 随机生成并写入，供 `livekit` 只读共享的 API 凭据。[密钥生成](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/livekit_keys.go) |
 | `/app/log/`（`logs` 卷） | 服务端按天滚动的 JSON Lines 日志（默认保留近 7 天），或开启推送后直送 VictoriaLogs。[日志配置](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/logging.go) |
 
 ::: note 为什么当前部署限定为单实例 `app`？
-群组状态机、SSE 实时连接表、入房预校验 HMAC 秘钥以及附件在线接收状态都保存在 `app` 进程内存中，SQLite 及其 WAL/SHM 也依赖本机 POSIX 文件系统锁。因此切勿水平扩展多个 `app` 容器共享同一份 SQLite 文件。服务平滑退出时会先排空 HTTP 请求、停止三个后台监视器，再关闭存储。
+群组状态机、SSE 实时连接表、入房预校验 HMAC 秘钥以及附件在线接收状态都保存在 `app` 进程内存中，SQLite 及其 WAL/SHM 也依赖本机 POSIX 文件系统锁。因此切勿水平扩展多个 `app` 容器共享同一份 SQLite 文件。服务平滑退出时会先排空 HTTP 请求、停止四个后台监视器，再关闭存储。
 :::
 
 ## 四端客户端工程分工

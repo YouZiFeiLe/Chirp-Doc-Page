@@ -20,8 +20,8 @@ Pair combinations across macOS, iOS, Android, and Windows, swapping talker/liste
 | **Room password** | 7 / 8 / 128 / 129 scalars, 512 UTF-8 bytes, control chars, leading/trailing spaces (matched verbatim). [Password Hash Source](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/room_password.go) |
 | **Chat message** | 4095 / 4096 / 4097 UTF-8 bytes (hint: `中`×1365＋`a` or `😀`×1024 = 4096 bytes with no trailing newline). |
 | **Standard file attachment** | 0 B, 1 B, around 1 MiB, 32 MiB, 100 MiB, `100 MiB + 1B`. Verify SHA-256 matches exported file byte-for-byte. |
-| **Image attachment** | Real JPEG/PNG/HEIC/WebP/GIF at 20 MiB and 60 MP limits, EXIF rotation, alpha channel, malformed files. GIF previews first frame; export stays animated. |
-| **Avatar** | Static `< 5,000,000` bytes, `8192` px side, `32 MP` limits. Clients convert HEIC locally; API accepts JPEG/PNG. |
+| **Image attachment** | Real JPEG/PNG/HEIC/WebP/GIF at 20 MiB and 60 MP limits (images >20 MiB up to 100 MiB fall back to standard file transfer), EXIF rotation, alpha channel, malformed files. GIF previews first frame; export stays animated. |
+| **Avatar** | Static `< 5,000,000` bytes, `8192` px side, `4,194,304` px (~4 MP) limits. Clients convert HEIC and resize to 512×512 PNG locally; API accepts JPEG/PNG. |
 | **Quotas & windows** | Upload TTL (15m), delivery TTL (15m), SSE grace (6s), object caps—never conflate total objects with `pending` counts. [Attachment Spec](/en/reference/attachments#windows-quotas-throttling) |
 
 ## 8-Step Fast Release Smoke Test

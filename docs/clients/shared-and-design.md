@@ -42,7 +42,7 @@ Chirp 的四个原生客户端（macOS、iOS、Android、Windows）以及 Passke
    - 换机时任意两台设备（例如 iPhone 与 Windows 电脑）可通过 `chirp-device-pair-v1` 互相扫码或导入 PNG 二维码图片签发设备证书，或跨平台通用导入 `.chirpkey`。
 3. **目录 SSE 与状态快照联动**：四端均订阅 `GET /v1/events` SSE 事件流；当管理员在 `/admin/` 修改房间名、描述、移除成员或有新成员加入时，服务端推送 `revision` 变化，各端随即拉取 `GET /v1/state` 刷新权威状态。
 4. **群组状态机与平滑换钥联动**：当房间内混用 macOS、iOS、Android 与 Windows 客户端时，只要全员在签名 `join` 中声明了 `smooth_rotation: true`，Go 群组协调器便协同四端提前预装候选轮密钥并在 `switching` 阶段同步切换发送槽；一旦有任何一端异常掉线或成员变化，协调器立即广播新 `generation` 通知全员暂停并重建群组。
-5. **媒体加密与聊天/附件互通联动**：四端均使用相同的 [Opus](https://opus-codec.org/) 帧尾密封格式（`TOC | ciphertext | tag | IV | 12 | key index`）、相同 [HKDF](https://datatracker.ietf.org/doc/html/rfc5869) 密钥派生（`LKFrameEncryptionKey`）、相同的可靠数据通道 JSON 信封（`RoomChat`）以及相同 v3 附件协议（256 KiB AES-256-GCM 分片 + 1 MiB HTTPS 分块），实现完全透明的跨系统语音与文件互传。
+5. **媒体加密与聊天/附件互通联动**：四端均使用相同的 [Opus](https://opus-codec.org/) 帧尾密封格式（`TOC | ciphertext | tag | IV | 12 | key index`）、相同 [HKDF](https://datatracker.ietf.org/doc/html/rfc5869) 密钥派生（`LKFrameEncryptionKey`）、相同的可靠数据通道 JSON 信封（`RoomChat`）、相同 v3 附件协议（256 KiB AES-256-GCM 分片 + 1 MiB HTTPS 分块与 128/64 KiB `Range` 分段流控下载）以及统一支持 `Chirp-Authorization-Cursors` 增量授权校验，实现完全透明的跨系统语音与文件互传。
 
 ## 按平台深入阅读
 

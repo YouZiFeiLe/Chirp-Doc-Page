@@ -15,12 +15,12 @@ V5 rests on **zero trust in transport, bounded trust in authorization history**:
 
 ## Authorization Endpoint Integration
 
-In Go, authorization endpoints share port `18115/TCP` inside the binary while isolating state inside **`authorization.db`** and a dedicated Ed25519 seed. [App Wiring](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [Auth Server](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go)
+In Go, authorization endpoints share port `18115/TCP` inside the binary while isolating state inside **`authorization.db`** (`user_version=1` per-version row storage with cumulative `receipt` digests and bounded read/write concurrency slots) and a dedicated Ed25519 seed. [App Wiring](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [Auth Server](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [Auth DB](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
 
 | Route | Verification & Contract |
 | --- | --- |
-| `POST /authorization/v5/append` | Verifies device signature, strictly monotonic sequence, and signer's register/revoke scope before appending events. |
-| `POST /authorization/v5/snapshot` | Accepts canonical Origin, 32-byte random nonce, and 1–2 account roots; returns Base64 payload + Ed25519 signature bound to request digest. |
+| `POST /authorization/v5/append` | Verifies device signature, strictly monotonic sequence, and signer's register/revoke scope atomically before appending events. |
+| `POST /authorization/v5/snapshot` | Accepts canonical Origin, 32-byte random nonce, and 1–2 account roots; clients with verified baselines may send `Chirp-Authorization-Cursors` to receive signed `Chirp authorization changes v5` deltas (including zero-delta refreshes), falling back to full `Chirp authorization snapshot v5` payloads on cold starts or visibility changes. |
 | `GET /authorization/healthz` | Checks `authorization.db` availability independently (`HTTP 204`). |
 | `GET /healthz` | Verifies both `chirp.db` and `authorization.db` (`HTTP 200`). |
 
@@ -41,10 +41,11 @@ Authorization appends reject cookies and login Bearers in place of device signat
 
 ## Authorization Log Chain, Caps & Freshness
 
-The authorization state machine ([Source](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/protocol.go)) tracks a strictly incrementing hash chain per account root:
+The authorization state machine ([Source](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/protocol.go)) tracks a strictly incrementing hash chain per account root alongside cumulative `receipt` digests (`Chirp authorization receipt v5`) binding acceptance timestamps:
 
-- **Verification sequence**: `prior state → signer authority → event signature → next state` serialized via SQLite Compare-And-Swap (CAS).
+- **Verification sequence**: `prior state → signer authority → event signature → next state` serialized inside `BEGIN IMMEDIATE` write transactions.
 - **Idempotency & revocation reservation**: Duplicate retries at identical sequence + digest succeed idempotently. Each account supports up to **128 devices** and **8,192 total log entries**; registration and social events **cap at sequence 4,096**, reserving the upper half exclusively so saturated accounts can always record revocations.
+- **Cross-platform incremental replay**: Apple, Android, and Windows persist `(version, hash, receipt)` checkpoints, sending cursors only when all roots in the batch match verified in-memory state, rejecting regressed timestamps or `409` prefix divergences. [Incremental Changes](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/changes.go)
 
 | Parameter | Constraint & Behavior |
 | --- | --- |

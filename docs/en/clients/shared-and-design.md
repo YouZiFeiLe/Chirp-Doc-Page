@@ -40,7 +40,7 @@ To eliminate protocol drift, copy mismatches, and key divergence, critical share
    - Any pair of platforms (e.g., iPhone + Windows) can issue device certificates via `chirp-device-pair-v1` (live QR scan or exported PNG) or migrate via `.chirpkey`.
 3. **Directory SSE & authoritative snapshots**: All four clients stream `GET /v1/events` (`revision` pulses) and pull `GET /v1/state` whenever rooms, rosters, or permissions change.
 4. **Group state machine & smooth rotation**: Whenever mixed macOS, iOS, Android, and Windows clients advertise `smooth_rotation: true` in signed joins, the Go coordinator choreographs dual-slot candidate key pre-installation and synchronized `switching`; any membership change or stall triggers a clean `generation` pause-and-rebuild.
-5. **Interoperable media & attachment wire formats**: All platforms use identical [Opus](https://opus-codec.org/) trailing-seal layout (`TOC | ciphertext | tag | IV | 12 | key index`), identical [HKDF](https://datatracker.ietf.org/doc/html/rfc5869) derivation (`LKFrameEncryptionKey`), identical reliable data-channel JSON (`RoomChat`), and identical v3 attachments (256 KiB AES-256-GCM records + 1 MiB HTTPS chunks).
+5. **Interoperable media, auth & attachment wire formats**: All platforms use identical [Opus](https://opus-codec.org/) trailing-seal layout (`TOC | ciphertext | tag | IV | 12 | key index`), identical [HKDF](https://datatracker.ietf.org/doc/html/rfc5869) derivation (`LKFrameEncryptionKey`), identical reliable data-channel JSON (`RoomChat`), identical v3 attachments (256 KiB AES-256-GCM records + 1 MiB HTTPS chunks with 128/64 KiB `Range` segmented downloads), and `Chirp-Authorization-Cursors` incremental V5 authorization checks.
 
 ## Deep-Dive by Platform
 
