@@ -100,7 +100,7 @@ Chirp V5（协议标识 `chirp-mls-authenticated-v5`）仅支持去中心化的�
 
 服务端默认每 **60 秒**触发一次例行密钥轮换；为防止长周期配置或服务端异常导致旧密钥超龄，客户端还会独立执行硬性兜底：**本地密钥年龄满 90 秒时主动发起重建，满 120 秒则强制停发退役**（不受服务端配置干扰），且遇到单调时钟读取失败或倒退时立即作废当前轮与候选轮全部密钥。
 
-所有签名入房（`join`）与平滑预备（`admit_prepare`）请求**必须**同时声明 `smooth_join: true` 与 `smooth_rotation: true`。当在场全员设备彼此互信时，既可在稳定名单下无断麦切换，也可通过 `Chirp smooth join consent v1` 同意声明让新互信成员在房外预配钥后无缝接入：[平滑入房协议](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/smooth-room-join.md)
+所有签名入房（`join`）与平滑预备（`admit_prepare`）请求**必须**同时声明 `smooth_join: true` 与 `smooth_rotation: true`。当在场全员设备彼此互信时，既可在稳定名单下无断麦切换，也可通过 `Chirp smooth join consent v1` 同意声明让新互信成员在房外预配钥后无缝接入（流程详情见[已互信设备平滑入房](/changelog/2026-12-02-n5-alpha#smooth-join)）。
 
 - **提前预装**：服务端在轮换点前 `min(12 秒, 轮换间隔 / 2)` 开启候选轮，并通过 `rotation_revision` 通知各端在隔离的原生存储中生成候选密钥。客户端校验成员集合完全一致后，将新密钥**预装到备用槽位**（LiveKit 提供器使用 2 个槽位，自动棘轮窗口设为 0，并禁用 SIF 明文绕过），随后提交确认。
 - **零中断切换**：到达轮换点且全员确认后，服务端进入 `switching`。各客户端将发送槽索引切换至新槽并报告 `activation`，期间**无需重建 RTP 加密器，也不会重置帧计数器或中断音频采集**。旧接收槽会额外保留 **1 秒**以兼容网络在途旧帧，随后用安全随机材料彻底覆盖擦除。

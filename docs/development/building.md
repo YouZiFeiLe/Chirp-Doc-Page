@@ -39,7 +39,7 @@ chirp_run="$(mktemp -d "${TMPDIR:-/tmp}/chirp-dev.XXXXXXXX")"
 curl --fail http://localhost:18115/healthz
 curl --fail --include http://localhost:18115/authorization/healthz
 curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.2' \
-  -H 'X-Chirp-Build: 3' http://localhost:18115/v1/client-config
+  -H 'X-Chirp-Build: 5' http://localhost:18115/v1/client-config
 ```
 
 ## 服务端与网页自动化测试

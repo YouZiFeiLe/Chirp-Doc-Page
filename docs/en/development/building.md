@@ -39,7 +39,7 @@ Probe health and discovery endpoints in a second terminal (`X-Chirp-*` headers m
 curl --fail http://localhost:18115/healthz
 curl --fail --include http://localhost:18115/authorization/healthz
 curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.2' \
-  -H 'X-Chirp-Build: 3' http://localhost:18115/v1/client-config
+  -H 'X-Chirp-Build: 5' http://localhost:18115/v1/client-config
 ```
 
 ## Server & Web UI Automated Tests
