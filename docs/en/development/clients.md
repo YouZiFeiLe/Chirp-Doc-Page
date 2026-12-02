@@ -78,7 +78,7 @@ Built with **Kotlin + Jetpack Compose + Core-Telecom**, supporting **Android 15 
 
 ### Toolchain & Debug Build
 
-Install **JDK 27.0.1**, **Android SDK Platform 37.2**, **Build Tools 37.0.0**, **NDK `30.0.16248370`**, **[CMake](https://cmake.org/) 4.1.2**, **Rust 1.100.0**, Git, `patch`, Python 3.12+, and `adb`, then build inside `Client/android` (`.\gradlew.bat` on Windows):
+Install **JDK 27.0.1.1**, **Android SDK Platform 37.2**, **Build Tools 37.0.0**, **NDK `30.0.16248370`**, **[CMake](https://cmake.org/) 4.1.2**, **Rust 1.100.1**, Git, `patch`, Python 3.12+, and `adb`, then build inside `Client/android` (`.\gradlew.bat` on Windows):
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
@@ -128,7 +128,7 @@ adb -s SERIAL install -r app/build/outputs/apk/androidTest/debug/app-debug-andro
 adb -s SERIAL shell am instrument -w cn.youzifeile.chirp.android.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-- **Dual-ABI check**: Because WebRTC `150.7871.08` C++ vtables differ on `arm64-v8a` vs. `x86_64`, always verify `VoiceTransportTest` on both ABIs after NDK or WebRTC updates (`adb install -r --abi arm64-v8a` on translation-capable emulators).
+- **Dual-ABI check**: Because WebRTC `150.7871.09` C++ vtables differ on `arm64-v8a` vs. `x86_64`, always verify `VoiceTransportTest` on both ABIs after NDK or WebRTC updates (`adb install -r --abi arm64-v8a` on translation-capable emulators).
 - **Live Go protocol suite**: Run `python3 scripts/test-android-protocol.py --serial SERIAL` from repo root to drive Android instrumentation against a real local Go + LiveKit stack. [Android Protocol Runner](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-android-protocol.py)
 
 ---

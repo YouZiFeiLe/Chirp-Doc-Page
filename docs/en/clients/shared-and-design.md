@@ -6,7 +6,7 @@ Chirp's four native clients (macOS, iOS, Android, Windows) and Passkey/Admin web
 
 ## Unified Design System (Chirp — Together)
 
-Every platform implements the semantic palette, spacing, and radii defined in [`design-tokens.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/design-tokens.json) (v2) across Light, Dark, and High-Contrast modes:
+Every platform implements the semantic palette, spacing, and radii defined in [`design-tokens.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/design-tokens.json) (v2) across Light, Dark, and High-Contrast modes:
 
 | Design Dimension | Cross-Platform Standard (`design-tokens.json` v2) |
 | --- | --- |
@@ -39,8 +39,8 @@ To eliminate protocol drift, copy mismatches, and key divergence, critical share
    - Desktops (macOS / Windows) and Android display single-use login QR codes claimed by any phone browser holding the account's Passkey at `/device`;
    - Any pair of platforms (e.g., iPhone + Windows) can issue device certificates via `chirp-device-pair-v1` (live QR scan or exported PNG) or migrate via `.chirpkey`.
 3. **Directory SSE & authoritative snapshots**: All four clients stream `GET /v1/events` (`revision` pulses) and pull `GET /v1/state` whenever rooms, rosters, or permissions change.
-4. **Group state machine & smooth rotation**: Whenever mixed macOS, iOS, Android, and Windows clients advertise `smooth_rotation: true` in signed joins, the Go coordinator choreographs dual-slot candidate key pre-installation and synchronized `switching`; any membership change or stall triggers a clean `generation` pause-and-rebuild.
-5. **Interoperable media, auth & attachment wire formats**: All platforms use identical [Opus](https://opus-codec.org/) trailing-seal layout (`TOC | ciphertext | tag | IV | 12 | key index`), identical [HKDF](https://datatracker.ietf.org/doc/html/rfc5869) derivation (`LKFrameEncryptionKey`), identical reliable data-channel JSON (`RoomChat`), identical v3 attachments (256 KiB AES-256-GCM records + 1 MiB HTTPS chunks with 128/64 KiB `Range` segmented downloads), and `Chirp-Authorization-Cursors` incremental V5 authorization checks.
+4. **Group state machine, smooth rotation & smooth join**: All four clients declare `smooth_rotation: true` and `smooth_join: true` in signed joins. Across mixed macOS, iOS, Android, and Windows rooms, the Go coordinator choreographs dual-slot candidate key pre-installation, synchronized `switching`, and consent-driven smooth room join while preserving active mic intent; any unexpected drop triggers a clean `generation` pause-and-rebuild.
+5. **Interoperable media, auth & attachment wire formats**: All platforms use identical [Opus](https://opus-codec.org/) trailing-seal layout (`TOC | ciphertext | tag | IV | 12 | key index`), identical [HKDF](https://datatracker.ietf.org/doc/html/rfc5869) derivation (`LKFrameEncryptionKey`), identical reliable data-channel JSON (`RoomChat`), identical v3 attachments (256 KiB AES-256-GCM records + 1 MiB HTTPS chunks with strict HTTP `206` 128/64 KiB `Range` segmented downloads), and `Chirp-Authorization-Cursors` incremental V5 authorization checks.
 
 ## Deep-Dive by Platform
 

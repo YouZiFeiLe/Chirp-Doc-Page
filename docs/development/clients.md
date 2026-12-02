@@ -78,7 +78,7 @@ Android 客户端采用 **Kotlin + Jetpack Compose + Core-Telecom**，支持 **A
 
 ### 构建环境与调试运行
 
-准备 **JDK 27.0.1**、**Android SDK Platform 37.2**、**Build Tools 37.0.0**、**NDK `30.0.16248370`**、**CMake 4.1.2**、**Rust 1.100.0** 以及 Git、`patch`、Python 3.12+ 与 `adb`。在 `Client/android` 目录下运行（Windows 请改用 `.\gradlew.bat`）：
+准备 **JDK 27.0.1.1**、**Android SDK Platform 37.2**、**Build Tools 37.0.0**、**NDK `30.0.16248370`**、**CMake 4.1.2**、**Rust 1.100.1** 以及 Git、`patch`、Python 3.12+ 与 `adb`。在 `Client/android` 目录下运行（Windows 请改用 `.\gradlew.bat`）：
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
@@ -128,7 +128,7 @@ adb -s SERIAL install -r app/build/outputs/apk/androidTest/debug/app-debug-andro
 adb -s SERIAL shell am instrument -w cn.youzifeile.chirp.android.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-- **双 ABI 专项校验**：由于 WebRTC 150.7871.08 在 `arm64-v8a` 与 `x86_64` 上 C++ 虚函数表布局存在差异，每次升级 WebRTC 或 NDK 后，务必在两个 ABI 上分别运行 `VoiceTransportTest`（支持 ARM64 转译的模拟器可用 `adb install -r --abi arm64-v8a` 覆盖）。
+- **双 ABI 专项校验**：由于 WebRTC 150.7871.09 在 `arm64-v8a` 与 `x86_64` 上 C++ 虚函数表布局存在差异，每次升级 WebRTC 或 NDK 后，务必在两个 ABI 上分别运行 `VoiceTransportTest`（支持 ARM64 转译的模拟器可用 `adb install -r --abi arm64-v8a` 覆盖）。
 - **真实 Go 后端协议联调**：在产品仓库根目录运行 `python3 scripts/test-android-protocol.py --serial SERIAL` 可将设备上的测试 APK 连入真实的本地 Go 后端与 LiveKit 实例。[联调脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-android-protocol.py)
 
 ---

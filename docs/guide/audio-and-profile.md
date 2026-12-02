@@ -11,8 +11,8 @@ Chirp 默认内置了基于深度学习的开源降噪引擎 **[RNNoise](https:/
 | 平台 | 可选音频预设 | 工作机制与适用场景 |
 | --- | --- | --- |
 | **macOS / iOS** | **Apple 系统处理 + RNNoise（默认）**<br>Apple 系统处理<br>WebRTC 回声消除 + RNNoise | 默认同时利用 Apple 硬件级回声消除（AEC）/ 自动增益（AGC）与 RNNoise 降噪（iOS 配合 [CallKit](https://developer.apple.com/documentation/callkit) 保活）；遇到系统策略限制或特定外接声卡兼容问题时，可切换至「WebRTC 回声消除 + RNNoise」。 |
-| **Windows** | **系统通信处理 + RNNoise（默认）**<br>系统通信处理<br>软件回声消除（Sonora）+ RNNoise | 基于 [WASAPI](https://learn.microsoft.com/windows/win32/coreaudio/wasapi) 与 Rust Sonora（WebRTC AEC3 + AGC2）和 `Chirp.RNNoise.dll`。若笔记本或外置声卡自带驱动回声消除效果不佳，可改用软件回声消除预设。 |
-| **Android** | **WebRTC 回声消除 + RNNoise（默认）**<br>WebRTC 内置降噪<br>仅回声消除 | 基于 [Core-Telecom](https://developer.android.com/develop/connectivity/telecom/voip-app/telecom) 与自定义音频管线，默认启用 WebRTC 回声消除搭配 RNNoise；需要对比原声通透度时可切至内置降噪或仅开启回声消除。 |
+| **Windows** | **系统通信处理 + RNNoise（默认）**<br>系统通信处理<br>软件回声消除（Sonora）+ RNNoise | 基于 [WASAPI](https://learn.microsoft.com/windows/win32/coreaudio/wasapi) 与 Rust Sonora（WebRTC AEC3 + AGC2）和 `Chirp.RNNoise.dll`。房间语音按常规媒体播放（避免自动压低系统其他应用的音量；扬声器默认随媒体播放设备，麦克风默认随通信输入设备）。若笔记本或外置声卡自带驱动回声消除效果不佳，可改用软件回声消除预设。 |
+| **Android** | **WebRTC 回声消除 + RNNoise（默认）**<br>WebRTC 内置降噪<br>仅回声消除 | 基于 [Core-Telecom](https://developer.android.com/develop/connectivity/telecom/voip-app/telecom) 与自定义音频管线，未连接耳机时默认优先使用扬声器，通话页顶部提供扬声器 / 听筒 / 耳机一键快捷切换；默认启用 WebRTC 回声消除搭配 RNNoise，需要对比原声通透度时可切至内置降噪或仅开启回声消除。 |
 
 ::: tip 切换预设前先做本机试听
 「声音设置」中提供「**本机麦克风测试**」与「**停止并试听**」功能（为避免音频独占冲突，测试与房间通话互斥，进入房间时会自动结束测试）。点击开始测试后可对着麦克风说话（最长采集约 10 秒），停止并试听会立刻回放**最近 3 秒经过当前降噪与语音激活处理后的真实声音**，方便你在不打扰朋友的情况下调好效果。
@@ -31,7 +31,8 @@ Chirp 默认内置了基于深度学习的开源降噪引擎 **[RNNoise](https:/
 
 - **macOS**：关闭最后一个主窗口时，**当前语音通话仍会在后台继续保持**，重新打开窗口即可回到同一房间；多窗口之间共享静音、切房和聊天状态。只有在彻底退出应用（`Cmd + Q`）时才会离房。
 - **Windows**：关闭主窗口（点击右上角 `×`）会**直接结束当前通话并彻底退出 `Chirp.exe` 与后台协议进程 `Chirp.Protocol.exe`**，对端会立刻看到你离开房间。若已在设置中启用 Windows Hello 登录恢复且凭证未到期，下次打开可通过 Windows Hello 解锁恢复（但仍需重新进入房间）。
-- **iOS / Android**：支持在锁屏或切换后台期间保持通话与按键轮换（Android 通过 Core-Telecom 与前台服务保活），普通切回直接沿用运行中的会话。若从系统最近任务列表中**强行划掉 Chirp 进程**，通话与内存会话会立即终止；在支持且有效的 20 小时恢复窗口内，重开应用会唤起面容或指纹解锁恢复登录（主动退出或无恢复记录时才需重新 Passkey 登录）。
+- **iOS / Android**：支持在锁屏或切换后台期间保持通话与按键轮换（Android 通过 Core-Telecom 与前台服务保活），普通切回直接沿用运行中的会话；若在通话期间接听电话、FaceTime 或音频焦点被其他应用强行接管，客户端会自动安全退房并释放麦克风，提示「其他应用已占用麦克风或音频通道」（`CLIENT_AUDIO_TAKEN_OVER`）。若从系统最近任务列表中**强行划掉 Chirp 进程**，通话与内存会话会立即终止；在支持且有效的 20 小时恢复窗口内，重开应用会唤起面容或指纹解锁恢复登录（主动退出或无恢复记录时才需重新 Passkey 登录）。
+- **平滑入房与麦克风状态保持**：当已互信的新成员加入房间，或房间按周期自动轮换媒体密钥时，现存成员的语音不会中断，客户端也会记住你入房前或通话中显式选择的静音 / 开麦状态，不会在建群或换钥后意外开麦。
 
 ## 个人资料与头像
 

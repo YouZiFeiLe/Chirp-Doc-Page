@@ -15,7 +15,7 @@ V5 协议的设计前提是「**零信任传输层，有界信任授权历史**�
 
 ## 授权服务集成与端口规范
 
-在 Go 主服务进程中，授权模块与业务模块共享同一个 HTTP 监听端口（公开 Compose 容器内为 `18115/TCP`），但使用**完全独立的 `authorization.db` 数据库**（`user_version=1` 按账号根与版本分行存储事件并保留前缀摘要 `receipt`，为公开读取、追加与内部撤销复核分配独立有界并发名额）与独立的 Ed25519 签名种子。[应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [授权处理器](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [授权数据库](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
+在 Go 主服务进程中，授权模块与业务模块共享同一个 HTTP 监听端口（公开 Compose 容器内为 `18115/TCP`），但使用**完全独立的 `authorization.db` 数据库**（`PRAGMA user_version = 1`，仅空库初始化且结构不符拒绝启动；按账号根与版本分行存储事件并保留前缀摘要 `receipt`，为公开读取、追加与内部撤销复核分配独立有界并发名额）与独立的 Ed25519 签名种子（业务库要求 `PRAGMA user_version = 24`）。[应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [授权处理器](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [授权数据库](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
 
 | HTTP 路由 | 职责与验证逻辑 |
 | --- | --- |
@@ -36,7 +36,7 @@ V5 协议的设计前提是「**零信任传输层，有界信任授权历史**�
 2. **必须依赖独立可信渠道核对 3 组安全码**：双方必须当面或通过另一条早已验证过身份的独立渠道，逐组核对全部三组安全码，**严禁**使用尚未核验的当前通话自身来口头确认。
 3. **不以昵称或服务端状态替代密码学身份**：信任严格绑定 `Origin + 账号根公钥 + 具体设备公钥`；有效证书、好友备注、账号 ID 或服务端下发的 `ready` 标记均不能替代设备互认。
 4. **先批名单，再建群组**：客户端先在本地批准当前精确名单（绑定 `entry_id`、设备身份、MLS 公钥与新鲜授权状态），共享 Rust 引擎在调用 OpenMLS `Create`/`Join` 前会再次校验该名单，解析 `Welcome` 时也会逐一比对内部成员集合是否分毫不差。
-5. **全员签名确认后才开放传输**：成员变动时必须先停发内容并退役旧密钥，再重建群组；只有在全员提交一致的 `epoch authenticator` 确认签名且取得短期媒体许可后，才允许打开收发门控。
+5. **全员签名确认后才开放传输**：成员变动时必须先停发内容并退役旧密钥，再重建群组（或对已互信成员执行房外平滑入房 `smooth_join`）；共享 Rust MLS 核心直接验证各成员 `ReadyProof`（`Chirp epoch ready v5`）签名及与本地 `epoch_authenticator` 的一致性，全员确认且取得短期媒体许可后才允许打开收发门控。
 6. **四端共享同一套信任公钥**：四个平台在构建阶段均直接打包 `Client/apple/Shared/Resources/AuthorizationTrust.json` 中的公钥。客户端确认服务器后，会自动从 `passkey_origin` 派生出 `/authorization/v5/` 端点。使用同一公钥构建的客户端可通用接入所有使用公开默认种子的服务器；若更换自有种子，则必须同步重新构建并分发客户端。[公钥资源](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Resources/AuthorizationTrust.json) · [Windows 构建脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Build-Native.ps1) · [Android 构建配置](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/build.gradle.kts)
 
 ## 授权日志状态机、容量上限与新鲜度
@@ -67,7 +67,7 @@ V5 协议的设计前提是「**零信任传输层，有界信任授权历史**�
 ### 关键时限一览
 
 - **服务端计划轮换**：默认每 **60 秒**触发一次平滑轮换（通过 `CHIRP_GROUP_ROTATION` 在 `30s` 至 `30m` 间可调）。
-- **客户端密钥年龄铁律**：客户端从首次创建或解出本轮密钥时起算，达到 **90 秒**即主动发起重建，达到 **120 秒**硬上限立即停止使用该密钥——**任何心跳、续租、重连、重复安装同一密钥或系统休眠都无法重置密钥年龄**。
+- **客户端密钥年龄铁律**：客户端从首次创建或解出本轮密钥时起算，达到 **90 秒**即主动发起重建，达到 **120 秒**硬上限立即停止使用该密钥——**任何心跳、续租、重连、重复安装同一密钥或系统休眠都无法重置密钥年龄**；若读取系统单调时钟失败或时间倒退，共享 Rust MLS 库立即作废当前轮与候选轮密钥。
 - **候选轮保护窗口**：平滑轮换时，候选轮准备与切换合计最多允许 **15 秒**；旧接收槽最多额外保留 **1 秒**以消化网络在途帧（同时不得越过原租约和原密钥截止时间）。
 - **有效内容截止时间**：客户端每次允许发送或播放媒体时，取以下四者的**最小值**：`min(媒体租约期限, 登录与设备证书到期时间, 授权快照 60s 截止时间, 密钥 120s 年龄硬上限)`。共享 Rust 库在底层同样拒绝导出超龄材料。
 
@@ -94,6 +94,6 @@ V5 协议的设计前提是「**零信任传输层，有界信任授权历史**�
 | --- | --- |
 | **Go 服务端并发与竞态** | 在 Linux / macOS 上运行 `go test -race ./...` 与 `go vet ./...`，覆盖统一路由、签名挑战、权限、并发 CAS、持久化及缺钥拒绝启动。 |
 | **Apple 共享状态机** | 在 macOS 上运行 `swift test --package-path Client/apple --scratch-path .build/swift-core`，验证授权、身份、群组与发送门控。 |
-| **V5 授权联调** | 在 macOS 上运行 `python3 scripts/test-v5-authorization.py`，覆盖 Swift 客户端经 Go 主服务完成登记、私密/公开视图、多根读证明与撤销。 |
-| **密钥年龄与候选超时** | 运行 `python3 scripts/test-v5-key-age.py`（加 `--candidate` 参数测试候选轮超时），验证 90s 主动重建与 120s 强制退役。 |
+| **V5 授权联调** | 在 macOS 上运行 `python3 scripts/test-apple-api.py authorization`，覆盖 Swift 客户端经 Go 主服务完成登记、私密/公开视图、多根读证明与撤销。 |
+| **密钥年龄与候选超时** | 运行 `python3 scripts/test-group.py --key-age` 与 `--candidate-timeout`，验证 90s 主动重建、120s 强制退役与候选轮超时。 |
 | **跨平台客户端验证** | 参见[各平台客户端构建与验证](/development/clients)、[本地开发与隔离联调](/development/building)与[人工测试与验收清单](/development/testing)。 |

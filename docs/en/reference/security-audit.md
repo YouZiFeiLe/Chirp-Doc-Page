@@ -8,9 +8,9 @@ This evaluation summarizes static code analysis, dependency hardening review, an
 
 ### Code & Dependency Inventory
 
-- **Server & protocol core**: Go `1.27.4` (`golang.org/x/crypto v0.59.0`, `go-webauthn/webauthn v0.18.2`, `modernc.org/sqlite v1.62.0`, `livekit/server-sdk-go/v2 v2.20.0`).
-- **Shared Rust crypto crate** (`Client/apple/MLS/native/Cargo.toml`): `openmls =0.9.2`, `vodozemac =0.11.2`, `ed25519-dalek 3.0.0`, `aes-gcm =0.11.1` (`zeroize` feature), `argon2 =0.6.0` (`zeroize` feature), [`zeroize`](https://docs.rs/zeroize/) `1.9.2`, `getrandom =0.4.3`.
-- **Native clients & SDK patches**: Apple Swift 6 (`CryptoKit` + 9 patches for LiveKit Swift 2.19.0 + `ChirpVoiceReceiver.mm`), Android Kotlin (`AndroidKeyStore` + `livekit-2.30.0.patch` + `voice_receiver.cpp`), Windows WinUI 3 + Go engine (DPAPI + Pion Go overlay + Sonora AEC3).
+- **Server & protocol core**: Go `1.27.4` (`golang.org/x/crypto v0.59.0`, `go-webauthn/webauthn v0.18.2`, `modernc.org/sqlite v1.64.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/ice/v4 v4.4.10`).
+- **Shared Rust crypto crate** (`Client/apple/MLS/native/Cargo.toml`): `openmls =0.9.2`, `vodozemac =0.11.2`, `ed25519-dalek 3.0.0`, `aes-gcm =0.11.1` (`zeroize` feature), `argon2 =0.6.0` (`zeroize` feature), [`zeroize`](https://docs.rs/zeroize/) `1.9.2`, `getrandom =0.4.3` (Rust `1.100.1`).
+- **Native clients & SDK patches**: Apple Swift 6 (`CryptoKit` + 11 patches for LiveKit Swift `2.20.1` + WebRTC `150.7871.09` + nanopb `0.4.9.3` + `ChirpVoiceReceiver.mm`), Android Kotlin (`AndroidKeyStore` + `livekit-2.31.0.patch` + WebRTC `150.7871.09` + FFI `0.16.0` + `voice_receiver.cpp`), Windows WinUI 3 + Go engine (DPAPI + Pion Go overlay + Sonora AEC3).
 
 ### Offline Static Checks & Unit Tests
 
@@ -53,7 +53,7 @@ This evaluation summarizes static code analysis, dependency hardening review, an
 | **Pre-decode auth & IV replay guard** | `ChirpVoiceReceiver.mm` + `ChirpVoiceKeys.swift` | `voice_receiver.cpp` + `VoiceKeys.kt` | `media_windows.go` (`keySlot` + `seen`) |
 | **Per-key IV cap** | `65,536` distinct 96-bit IVs per sender/key | `65,536` distinct 96-bit IVs per sender/key | Replay set + 120s hard rotation ceiling |
 | **Pre-transmit self-check** | Frame-level `ContinuousClock` + 20ms watchdog | `VoiceKeys.authenticatesOutgoing` SSRC/decrypt verification | `ChirpReliable()` lease + provider guard |
-| **Strip external STUN / TURN** | `livekit-no-external-ice.patch` | `livekit-2.30.0.patch` | Cleared in Go Pion dialer |
+| **Strip external STUN / TURN** | `livekit-no-external-ice.patch` | `livekit-2.31.0.patch` | Cleared in Go Pion dialer |
 | **Block remote unmute** | `livekit-local-microphone-intent.patch` | Local mic state-machine lock | Separate WinUI / Go mic gate |
 
 ### 6. Offline `.chirpkey` Backups & Attachments (Rating: High)

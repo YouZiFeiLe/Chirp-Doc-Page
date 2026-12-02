@@ -7,7 +7,7 @@
 | 研发模块 | 工具链与核心文件 |
 | --- | --- |
 | **Go 服务端、管理台与 Passkey 页** | [Go](https://go.dev/) 1.27.4（启用 cgo）、[Node.js](https://nodejs.org/)（用于运行网页前端单元测试）。业务、群组与测试夹具位于同一 Go 模块中。[go.mod](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [Go 测试脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh) |
-| **四端共用 Rust 加密库** | [Rust](https://www.rust-lang.org/) 1.100.0 + [OpenMLS](https://openmls.tech/) 0.9.2。Apple 与 Android 编译目标声明在根工具链，Windows 单独使用 MSVC 工具链；升级原生依赖时须同步更新锁文件与第三方许可清单。[根工具链](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml) · [Cargo.toml](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [Cargo.lock](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) |
+| **四端共用 Rust 加密库** | [Rust](https://www.rust-lang.org/) 1.100.1 + [OpenMLS](https://openmls.tech/) 0.9.2。Apple 与 Android 编译目标声明在根工具链，Windows 单独使用 MSVC 工具链；升级原生依赖时须同步更新锁文件与第三方许可清单。[根工具链](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml) · [Cargo.toml](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [Cargo.lock](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) |
 | **容器构建与发布** | 支持 `linux/amd64` 的 Docker Engine 与 Compose 2.26+。公开成品镜像来自 `deploy/Dockerfile` 的 `public` 目标。[Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [公开 Compose](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) |
 | **四大原生客户端** | macOS / iOS（Xcode 27 / Swift 6.4）、Android（JDK 27 / NDK 30 / CMake 4.1）、Windows（.NET 11 / WinUI 3 / MSVC）。详细步骤见[各平台客户端构建手册](/development/clients)。 |
 
@@ -38,8 +38,8 @@ chirp_run="$(mktemp -d "${TMPDIR:-/tmp}/chirp-dev.XXXXXXXX")"
 ```sh
 curl --fail http://localhost:18115/healthz
 curl --fail --include http://localhost:18115/authorization/healthz
-curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.11.24' \
-  -H 'X-Chirp-Build: 1' http://localhost:18115/v1/client-config
+curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.2' \
+  -H 'X-Chirp-Build: 3' http://localhost:18115/v1/client-config
 ```
 
 ## 服务端与网页自动化测试
@@ -76,9 +76,9 @@ cargo test --locked --manifest-path Client/apple/MLS/native/Cargo.toml
 
 | 验证目标 | 联调脚本与覆盖范围 |
 | --- | --- |
-| **入房准入与群组状态机** | [test-client-admission.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-client-admission.py) 覆盖密码预校验、切房与旧 `entry_id` 隔离；[test-group.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-group.py) 联调 Go、Swift 与 Rust，覆盖成员名单、重连、平滑轮换及租约过期。 |
-| **授权快照与密钥年龄** | [test-v5-authorization.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-authorization.py) 验证快照签名、多根读证明与永久撤销；[test-v5-key-age.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-key-age.py) 验证 90s 主动重建与 120s 硬上限（加 `--candidate` 测试候选轮超时）。 |
-| **附件传输与真实语音媒体** | [test-attachments.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-attachments.py) 验证密文分块上传、断点续传、回执与回收；[test-chat.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-chat.py) 启动真实 LiveKit 转发合成音频与聊天数据包（可指定 `--ios-simulator UDID`）。 |
+| **入房准入与授权历史** | [test-apple-api.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) 统一收口了 `admission`（密码预校验、切房与旧 `entry_id` 隔离）、`attachments`（密文分块上传、严格 `206` 断点续传、回执与回收）与 `authorization`（快照签名、增量游标与永久撤销）三套子测试。 |
+| **群组状态机、平滑入房与密钥年龄** | [test-group.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-group.py) 联调 Go、Swift 与 Rust 覆盖成员名单、重连、平滑轮换、租约过期以及 90s/120s 密钥年龄与候选超时（`--key-age` / `--candidate-timeout`）；[test-apple-smooth-join.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-smooth-join.py) 验证平滑入房同意流；[test-identity-device.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-identity-device.py) 验证设备身份与签名流程。 |
+| **真实语音媒体与聊天数据通道** | [test-chat.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-chat.py) 启动真实 LiveKit 转发合成音频与聊天数据包（可指定 `--ios-simulator UDID`）；跨语言向量与编解码一致性由 Go / Rust / Swift / Android 单元测试同步守护。 |
 
 ### 本地构建并验证开源 Docker 镜像
 
@@ -92,15 +92,15 @@ docker run --rm -i --network none --read-only chirp-server:local-check authoriza
 sh scripts/test-open-source-compose.sh chirp-server:local-check
 ```
 
-::: info 关于仓库保留的旧测试脚本
-`scripts/test-ci.py` 与 `scripts/test-v5-docker.py` 用于回归早期的源码构建配置 `deploy/compose.yaml`。而 `smoke-server.py` 与 `test-logging.py` 会在容器内调用 `date` 命令，由于当前 `scratch` 成品镜像只包含 `chirp` 单一二进制文件，直接对成品镜像运行这两项脚本会报错，公开镜像请以 `test-open-source-compose.sh` 为准。
+::: info 关于仓库保留的源构建校验脚本
+`scripts/test-ci.py` 与 `scripts/test-v5-docker.py` 用于回归早期的源码构建配置 `deploy/compose.yaml`；公开的 `scratch` 成品镜像验收请以 `test-open-source-compose.sh` 为准。
 :::
 
 ## 网页与界面离线预览
 
 无需启动数据库或 LiveKit，即可在本地直接预览 Passkey 网页、管理台与 Mac 客户端界面样式：
 
-- **网页离线预览**：运行 `python3 Client/Branding/design-system/preview-web.py`（依赖 Python 3.9+），随后在浏览器访问 `http://127.0.0.1:18761/` 查看登录与注册页（支持 `?appearance=dark`、`/register?state=receipt` 等参数），或访问 `http://127.0.0.1:18762/admin/` 查看管理台界面。[预览脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/preview-web.py) · [设计令牌](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/design-tokens.json)
+- **网页离线预览**：运行 `python3 design-system/preview-web.py`（依赖 Python 3.9+），随后在浏览器访问 `http://127.0.0.1:18761/` 查看登录与注册页（支持 `?appearance=dark`、`/register?state=receipt` 等参数），或访问 `http://127.0.0.1:18762/admin/` 查看管理台界面。[预览脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/preview-web.py) · [设计令牌](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/design-tokens.json)
 - **macOS 客户端离线预览**：在 Mac 运行 `./scripts/build_and_run.sh --design-preview`，也可附加 `--identity-setup-preview`、`--attachment-transfer-preview`、`--room-information-preview` 或 `--device-verification-preview` 查看各关键交互流。[图标导出脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/export-apple-icons.py)
 
 ## 国际化文案与错误码维护

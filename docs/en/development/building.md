@@ -7,7 +7,7 @@ Run all commands below from the root of the **Chirp source repository**. For mob
 | Area | Toolchain & Key Entry Points |
 | --- | --- |
 | **Go Server, Admin & Passkey Web UI** | [Go](https://go.dev/) 1.27.4 (`cgo` enabled) + [Node.js](https://nodejs.org/) (frontend unit tests). Single module holds backend, groups, and test fixtures. [go.mod](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [SQLite Test Script](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh) |
-| **Shared Rust Crypto Library** | [Rust](https://www.rust-lang.org/) 1.100.0 + [OpenMLS](https://openmls.tech/) 0.9.2. Apple/Android targets declared in root toolchain; Windows uses MSVC. Keep lockfiles and third-party notices synced on upgrades. [rust-toolchain.toml](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml) · [Cargo.toml](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [Cargo.lock](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) |
+| **Shared Rust Crypto Library** | [Rust](https://www.rust-lang.org/) 1.100.1 + [OpenMLS](https://openmls.tech/) 0.9.2. Apple/Android targets declared in root toolchain; Windows uses MSVC. Keep lockfiles and third-party notices synced on upgrades. [rust-toolchain.toml](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml) · [Cargo.toml](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [Cargo.lock](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) |
 | **Docker Build & Releases** | `linux/amd64` Docker Engine + Compose 2.26+. Prebuilt server comes from `deploy/Dockerfile` target `public`. [Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [Public Compose](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) |
 | **Native Clients** | macOS / iOS (Xcode 27 / Swift 6.4), Android (JDK 27 / NDK 30 / CMake 4.1), Windows (.NET 11 / WinUI 3 / MSVC). [Native Client Builds](/en/development/clients) |
 
@@ -38,8 +38,8 @@ Probe health and discovery endpoints in a second terminal (`X-Chirp-*` headers m
 ```sh
 curl --fail http://localhost:18115/healthz
 curl --fail --include http://localhost:18115/authorization/healthz
-curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.11.24' \
-  -H 'X-Chirp-Build: 1' http://localhost:18115/v1/client-config
+curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.2' \
+  -H 'X-Chirp-Build: 3' http://localhost:18115/v1/client-config
 ```
 
 ## Server & Web UI Automated Tests
@@ -76,9 +76,9 @@ Run sequentially from repo root once Swift and native artifacts are built (they 
 
 | Test Focus | Script & Coverage |
 | --- | --- |
-| **Room admission & group FSM** | [test-client-admission.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-client-admission.py) covers password preflight, room switching, and old `entry_id` isolation; [test-group.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-group.py) tests Go + Swift + Rust rosters, reconnects, smooth rotation, and leases. |
-| **Authorization & key age** | [test-v5-authorization.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-authorization.py) covers snapshot signatures, multi-root read proofs, and revocations; [test-v5-key-age.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-key-age.py) tests 90s rebuild & 120s expiry (`--candidate` tests rotation timeout). |
-| **Attachments & real LiveKit audio** | [test-attachments.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-attachments.py) verifies encrypted chunks, resume, receipts, and GC; [test-chat.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-chat.py) launches real LiveKit (`--ios-simulator UDID` supported). |
+| **Admission, attachments & authorization** | [test-apple-api.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) consolidates `admission` (password preflight, room switching, stale `entry_id` isolation), `attachments` (encrypted chunks, strict `206` resume, receipts, GC), and `authorization` (snapshot signatures, incremental cursors, revocations). |
+| **Group FSM, smooth join & key age** | [test-group.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-group.py) tests Go + Swift + Rust rosters, reconnects, smooth rotation, leases, and 90s/120s key age / candidate timeouts (`--key-age` / `--candidate-timeout`); [test-apple-smooth-join.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-smooth-join.py) tests smooth join consent; [test-identity-device.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-identity-device.py) tests device identities and signing. |
+| **Real LiveKit audio & chat** | [test-chat.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-chat.py) launches real LiveKit (`--ios-simulator UDID` supported) for synthetic audio and reliable chat data channels. |
 
 ### Local Open-Source Docker Image Verification
 
@@ -92,15 +92,15 @@ docker run --rm -i --network none --read-only chirp-server:local-check authoriza
 sh scripts/test-open-source-compose.sh chirp-server:local-check
 ```
 
-::: info Legacy test scripts in repo
-`scripts/test-ci.py` and `scripts/test-v5-docker.py` target the older `deploy/compose.yaml` build stack. `smoke-server.py` and `test-logging.py` shell out to `date` inside the container, which fails on the stripped `scratch` release image—always validate release images with `test-open-source-compose.sh`.
+::: info Source-build Compose suites in repo
+`scripts/test-ci.py` and `scripts/test-v5-docker.py` target the source-built `deploy/compose.yaml` stack. Always validate published `scratch` release images with `test-open-source-compose.sh`.
 :::
 
 ## Offline UI & Web Previews
 
 Preview Sign-In, Registration, Admin Console, and macOS views without running SQLite or LiveKit:
 
-- **Web previews**: Run `python3 Client/Branding/design-system/preview-web.py` (Python 3.9+), then browse `http://127.0.0.1:18761/` (`?appearance=dark`, `/register?state=receipt`) and `http://127.0.0.1:18762/admin/`. [Preview Script](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/preview-web.py) · [Design Tokens](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/design-tokens.json)
+- **Web previews**: Run `python3 design-system/preview-web.py` (Python 3.9+), then browse `http://127.0.0.1:18761/` (`?appearance=dark`, `/register?state=receipt`) and `http://127.0.0.1:18762/admin/`. [Preview Script](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/preview-web.py) · [Design Tokens](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/design-tokens.json)
 - **macOS offline previews**: Run `./scripts/build_and_run.sh --design-preview`, or append `--identity-setup-preview`, `--attachment-transfer-preview`, `--room-information-preview`, or `--device-verification-preview`. [Icon Export Script](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/export-apple-icons.py)
 
 ## Localization & Error Code Sync

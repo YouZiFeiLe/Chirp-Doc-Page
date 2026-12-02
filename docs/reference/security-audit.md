@@ -8,9 +8,9 @@
 
 ### 1. 代码与依赖审计基线
 
-- **服务端与协议核心**：Go `1.27.4`（`golang.org/x/crypto v0.59.0`、`go-webauthn/webauthn v0.18.2`、`modernc.org/sqlite v1.62.0`、`livekit/server-sdk-go/v2 v2.20.0`）。
-- **四端共用 Rust 密码库**（`Client/apple/MLS/native/Cargo.toml`）：`openmls =0.9.2`、`vodozemac =0.11.2`、`ed25519-dalek 3.0.0`、`aes-gcm =0.11.1`（开启 `zeroize`）、`argon2 =0.6.0`（开启 `zeroize`）、[`zeroize`](https://docs.rs/zeroize/) `1.9.2`、`getrandom =0.4.3`。
-- **原生端与 SDK 补丁**：Apple Swift 6（`CryptoKit` + 9 个 LiveKit Swift 2.19.0 源码补丁 + `ChirpVoiceReceiver.mm`）、Android Kotlin（`AndroidKeyStore` + `livekit-2.30.0.patch` + `voice_receiver.cpp`）、Windows WinUI 3 + Go 协议子进程（DPAPI + Pion WebRTC Go overlay + Sonora AEC3）。
+- **服务端与协议核心**：Go `1.27.4`（`golang.org/x/crypto v0.59.0`、`go-webauthn/webauthn v0.18.2`、`modernc.org/sqlite v1.64.0`、`livekit/server-sdk-go/v2 v2.20.1`、`pion/ice/v4 v4.4.10`）。
+- **四端共用 Rust 密码库**（`Client/apple/MLS/native/Cargo.toml`）：`openmls =0.9.2`、`vodozemac =0.11.2`、`ed25519-dalek 3.0.0`、`aes-gcm =0.11.1`（开启 `zeroize`）、`argon2 =0.6.0`（开启 `zeroize`）、[`zeroize`](https://docs.rs/zeroize/) `1.9.2`、`getrandom =0.4.3`（Rust 工具链 `1.100.1`）。
+- **原生端与 SDK 补丁**：Apple Swift 6（`CryptoKit` + 11 个 LiveKit Swift `2.20.1` 源码补丁 + WebRTC `150.7871.09` + nanopb `0.4.9.3` + `ChirpVoiceReceiver.mm`）、Android Kotlin（`AndroidKeyStore` + `livekit-2.31.0.patch` + WebRTC `150.7871.09` + FFI `0.16.0` + `voice_receiver.cpp`）、Windows WinUI 3 + Go 协议子进程（DPAPI + Pion WebRTC Go overlay + Sonora AEC3）。
 
 ### 2. 离线静态检测与单元测试执行记录
 
@@ -53,7 +53,7 @@
 | **接收端解码前认证与 IV 防重放** | `ChirpVoiceReceiver.mm` + `ChirpVoiceKeys.swift` | `voice_receiver.cpp` + `VoiceKeys.kt` | `media_windows.go` (`keySlot` + `seen`) |
 | **单密钥 IV 计数上限** | 每成员每密钥最多 `65,536` 个不同 96 位 IV | 每成员每密钥最多 `65,536` 个不同 96 位 IV | 同密钥去重并受 120s 硬上限退役 |
 | **发送前额外出站自检** | `ContinuousClock` 逐帧检查 + 20ms 巡检作废 | `VoiceKeys.authenticatesOutgoing` 发送前验证 SSRC 与密文标签 | `ChirpReliable()` 通道写入前复核租约与提供器状态 |
-| **屏蔽外部 STUN / TURN** | `livekit-no-external-ice.patch` | `livekit-2.30.0.patch` | Go Pion SDK 连接层清空外部 ICE |
+| **屏蔽外部 STUN / TURN** | `livekit-no-external-ice.patch` | `livekit-2.31.0.patch` | Go Pion SDK 连接层清空外部 ICE |
 | **拦截远程强制开麦** | `livekit-local-microphone-intent.patch` | 本地开麦状态机独立门控 | WinUI 与 Go 状态机分离控制 |
 
 ### 6. 离线恢复文件与附件传输（评级：高）

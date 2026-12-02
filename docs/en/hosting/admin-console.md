@@ -20,8 +20,8 @@ Inspect every approved member's account status (**Active / Banned**), current ro
 - **Ban permanently**: Use the row-level **Ban permanently** action to immediately terminate active sessions, disconnect all voice rooms, and place the account and all associated devices on the immutable blacklist (username remains reserved).
 - **Sign out session**: Forces the current native client session to sign out without banning the account—the user can sign back in via Passkey anytime.
 - **Devices & permanent blacklist**: Click **Devices** to inspect registered hardware (name, platform, device fingerprint, first-registered and last sign-in timestamps), or audit the global **Permanent blacklist**.
-  > [!CAUTION] Revoking a member's last valid device bans the account permanently
-  > Self-service clients prevent users from revoking their own last device. In `/admin/`, admins *can* revoke any device; revoking an account's **final active device** (even your own admin account) adds both account and device to the immutable blacklist permanently—the handle is never freed and `.chirpkey` cannot unban it.
+  > [!CAUTION] Revoking a member's last valid device bans the account permanently (subject to Last-Admin Protection)
+  > Self-service clients prevent users from revoking their own last device. In `/admin/`, admins can revoke member devices; revoking a non-sole-admin account's **final active device** places both account and device on the immutable blacklist permanently—the handle is never freed and `.chirpkey` cannot unban it. Starting in `2026.12.2.N5-alpha`, device revocation also enforces **Last-Administrator Protection**, rolling back with `409 LAST_ADMINISTRATOR` if the action would leave zero active admins (promote another admin via server CLI first).
 - **Delete member**: Removes the account and drops active media sessions, guarded by **Last-Administrator Protection** so you cannot lock yourself out by deleting or disabling the sole remaining admin.
 
 ### 2. Requests (Applications)
@@ -69,4 +69,4 @@ Role elevation/demotion, initial bootstrap, and emergency recovery run inside `~
 | `admin revoke --id <memberID>` | Removes admin role (subject to Last-Administrator Protection). |
 | `admin reopen-registration` | Reopens `/register` if disabled. |
 | `member disable --id <memberID>` | Permanently disables a member (subject to Last-Administrator Protection). |
-| `version` | Prints app version, SQLite version, and database schema version. |
+| `version` | Prints app version, SQLite version, and both `schema` & `authorization_schema` versions. |

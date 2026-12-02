@@ -96,10 +96,6 @@ Verify `sudo docker compose ps` and `chirp version`. If an external Nginx contai
    ```
 4. **Verify ownership (`65532:65532`) & permissions (`keys.json` mode `600`), then start**: Run `sudo docker compose up -d --wait --wait-timeout 600` and verify sign-in, attachments, and bidirectional voice.
 
-> [!IMPORTANT] Never roll `authorization.db` backward; convert format before downgrading server images
-> - **Do not restore stale backups**: Restoring an older `authorization.db` drops newer device revocations—and clients that already saw higher log sequence numbers **will reject** stale regressed snapshots. Always restore your newest consistent backup pair. [Security Boundaries](/en/reference/security)
-> - **Downgrading across `authorization.db` `user_version=1`**: Starting with `2026.11.29-2`, `authorization.db` upgrades automatically to row-indexed `user_version=1`. Before switching back to an older server image, stop writers and run the **new** binary's downgrade command against your **current** database so post-upgrade revocations are preserved:
->   ```sh
->   sudo docker compose run --rm --no-deps app authorization -restore-legacy-db /data/authorization.db -origin "$CHIRP_PUBLIC_ORIGIN"
->   ```
->   (If using `deploy/compose.yaml`, pass `/authorization/authorization.db` instead.)
+> [!IMPORTANT] Strict Schema Validation & Breaking Upgrade Policy
+> - **Do not restore stale backups**: Restoring an older `authorization.db` drops newer device revocations—and clients that already saw higher log sequence numbers **will reject** stale regressed snapshots. Always restore a matching, consistent backup set (`chirp.db`, `authorization.db`, `attachments/`, and keys). [Security Boundaries](/en/reference/security)
+> - **`2026.12.2.N5-alpha` (Business Schema `24` + Auth Schema `1`) drops in-place migrations**: The server only opens empty databases or exact Schema `24` / Auth Schema `1` stores, and `-upgrade-db` / `-restore-legacy-db` CLI flags have been removed. Schema `23` databases cannot start on `2026.12.2.N5-alpha` (startup aborts before enabling WAL, leaving files untouched). Stay on the previous image to keep Schema `23` data, or archive old volumes first to initialize fresh Schema `24` stores and run `admin bootstrap`.

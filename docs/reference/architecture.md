@@ -24,7 +24,7 @@ Chirp 采用「**轻量控制面 + 自托管 [SFU](https://en.wikipedia.org/wiki
 
 | 模块入口 | 核心职责 |
 | --- | --- |
-| [命令行入口](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) → [应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) | 初始化 SQLite 存储、LiveKit 管理客户端与四个后台监视协程（群组、媒体会话对账、附件生命周期、数据库维护），把全部路由（含容器内 `POST /internal/livekit/webhook`）挂载到同一 HTTP 服务；CLI 同时提供管理员引导、授权公钥校验与授权库升级/降级。 |
+| [命令行入口](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) → [应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) | 初始化 SQLite 存储、LiveKit 管理客户端与四个后台监视协程（群组、媒体会话对账、附件生命周期、数据库维护），把全部路由（含容器内 `POST /internal/livekit/webhook`）挂载到同一 HTTP 服务；CLI 同时提供管理员引导与授权公钥校验。 |
 | [Passkey 认证](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/passkeyhttp/server.go) · [管理台](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/adminhttp/server.go) · [前端资源](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/webui/assets.go) | 提供浏览器注册、登录、手机扫码确认页以及管理员控制台。网页静态资源由 Go `embed` 直接打包进二进制文件。 |
 | [业务 API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [存储层](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/store.go) | 负责服务发现、个人资料、房间目录、附件传输和设备接口。存储层在 SQLite 写事务内严格校验登录状态、设备资格与入房权限。 |
 | [V5 身份协议](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/protocol.go) · [授权服务](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/protocol.go) | 定义设备证书链、签名域与入房绑定格式；授权服务负责验证成员提交的登记/撤销事件，并为带随机挑战的历史快照签名。 |
@@ -47,9 +47,9 @@ Chirp 采用「**轻量控制面 + 自托管 [SFU](https://en.wikipedia.org/wiki
 
 Chirp 实行「**单账号单登录、单登录单入房**」的严格会话隔离。每次成功入房都会分配一个全局唯一的组合身份 `member_id.login_id.entry_id`（简称当次入房会话 `entry_id`），用于串联数据库授权、LiveKit 参与者标识与 OpenMLS 群组身份，并通过单调递增的 `join_sequence` 防止旧请求重放或错乱。[入房事务](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/rooms.go)
 
-1. **入房预校验（Preflight）**：加入房间前，客户端先向 `POST /v1/rooms/{room}/preflight` 提交房间密码与 `join_sequence`（每位成员每房 **30 秒内最多 5 次失败尝试**）。服务端返回一张最长有效 **30 秒**的签名 Proof（绑定登录、房间、序列与密码版本）。若密码输错，客户端当前已有的通话**不会**受到影响。[预校验源码](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/room_preflight.go)
-2. **正式入房与媒体 JWT**：客户端持 Proof 调用 `join` 后，服务端原子切换入房记录，返回 `entry_id`、`livekit_url` 与短期 LiveKit JWT。业务入房准入最长保持 **30 秒**，依靠群组 `join` 或每 2 秒一次的 `heartbeat` 持续续期。
-3. **设备互认与 OpenMLS 配钥**：进入房间后，客户端通过共享的 Rust OpenMLS 引擎处理成员 `KeyPackage` 与 `Welcome`，并核对全员设备证书、历史撤销快照及好友设备安全码（SAS）。只有全员确认同一份名单与确认值，并向群组协调器取得**最长 3 秒的媒体发送许可**后，客户端才会开放语音采集、文字聊天和附件发送。[群组状态机](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [共享 Rust 密码库](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/lib.rs)
+1. **入房预校验（Preflight）与平滑预留（Reserve）**：加入房间前，客户端先向 `POST /v1/rooms/{room}/preflight` 提交房间密码与 `join_sequence`（每位成员每房 **30 秒内最多 5 次失败尝试**）。服务端返回一张最长有效 **30 秒**的签名 Proof（绑定登录、房间、序列与密码版本）。若密码输错，客户端当前已有的通话**不会**受到影响。对于已互信成员的平滑入房，客户端持 Proof 调用 `POST /v1/rooms/{room}/reserve` 在房外预留 30 秒入房槽位并通过 `admit_*` 动作协调密钥，确认全员 `ReadyProof` 并提交 `admit_commit` 后切换；若任一方向未互信则回退至标准 `join`。[预校验源码](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/room_preflight.go) · [平滑入房实现](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/join.go)
+2. **正式入房与媒体 JWT**：客户端持 Proof 调用 `join`（群组 `join` 与 `admit_prepare` 均必须显式声明 `smooth_join: true` 与 `smooth_rotation: true`）或提交 `admit_commit` 后，服务端原子切换入房记录，返回 `entry_id`、`livekit_url` 与短期 LiveKit JWT。业务入房准入最长保持 **30 秒**，依靠群组 `join` 或每 2 秒一次的 `heartbeat` 持续续期。
+3. **设备互认与 OpenMLS 配钥**：进入房间后，客户端通过共享的 Rust OpenMLS 引擎处理成员 `KeyPackage` 与 `Welcome`，并核对全员设备证书、历史撤销快照、好友设备安全码（SAS）以及 `ReadyProof`（`Chirp epoch ready v5`）。只有全员确认同一份名单与确认值，并向群组协调器取得**最长 3 秒的媒体发送许可**后，客户端才会开放语音采集、文字聊天和附件发送。[群组状态机](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [共享 Rust 密码库](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/lib.rs)
 
 <GroupStateMachineDiagram />
 
@@ -59,7 +59,7 @@ Chirp 实行「**单账号单登录、单登录单入房**」的严格会话隔�
 | --- | --- | --- |
 | 浏览器入口 `/`、`/register`、`/device`、`/api/auth/` | WebAuthn 挑战、Origin 严格校验、HttpOnly + SameSite=Strict 浏览器 Cookie。原生客户端专用接口集中在 `/api/client/`。 | [Passkey 服务](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/passkeyhttp/server.go) |
 | 管理台 `/admin/`、`/admin/api/` | 校验管理员浏览器会话与管理员角色，写请求额外校验 Origin。管理员角色仅可由服务器 CLI 变更。 | [管理台服务](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/adminhttp/server.go) |
-| 原生客户端 `/v1/` | `/v1/client-config` 为公开发现接口；其余目录、资料、设备、房间与附件接口均需当前有效的业务 Bearer；`/v1/identity/signals` 用于按 Origin 隔离中继 64 KiB 以内的不透明端到端加密信号，附件接口还须匹配精确的 `entry_id`。 | [业务 API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [身份社交路由](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/social.go) |
+| 原生客户端 `/v1/` | `/v1/client-config` 为公开发现接口；其余目录（`GET /v1/state`）、资料、设备、房间与附件接口均需当前有效的业务 Bearer；`/v1/identity/signals` 用于按 Origin 隔离中继 64 KiB 以内的不透明端到端加密信号，附件接口还须匹配精确的 `entry_id`（自定义 JSON 拒绝未知字段与重复键）。 | [业务 API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [身份设备路由](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/identity.go) |
 | 群组协调 `/v1/group/rooms/{room}/` | `GET config` 校验业务 Bearer；`POST action` 与 `POST events` 额外校验客户端 Ed25519 请求签名与请求预算。 | [群组路由](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/server.go) |
 | 授权日志 `/authorization/v5/` | `POST append` 校验设备签名与事件权限；`POST snapshot` 对绑定随机挑战的历史快照签名。读取个人完整社交正文另需设备签名读证明。 | [授权 HTTP](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) |
 | 健康监测 `/livez`、`/healthz`、`/authorization/healthz` | 分别检测进程存活（`200`）、两份 SQLite 可用性（`200`）、独立授权库可用性（`204`）。 | [顶层路由](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) |
@@ -70,7 +70,7 @@ Chirp 实行「**单账号单登录、单登录单入房**」的严格会话隔�
 
 | 持久化位置（容器路径） | 数据内容与管理策略 |
 | --- | --- |
-| `/data/chirp.db`（`data` 卷） | 主业务 SQLite（WAL 模式、`BEGIN IMMEDIATE` 写事务、仅支持空库或 schema `23`），存放成员、Passkey 公钥、登录摘要、登录恢复记录（`client_login_resumptions`）、房间、版本策略、黑名单及附件投递状态；后台每 5 分钟分批清理 6 类过期临时记录，并每小时执行 `optimize` 与 `PASSIVE` 检查点（`journal_size_limit = 16 MiB`）。[建表 SQL](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) · [定期维护](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/maintenance.go) |
+| `/data/chirp.db`（`data` 卷） | 主业务 SQLite（WAL 模式、`BEGIN IMMEDIATE` 写事务、仅支持空库建表或完全匹配 schema `24` 且通过启用 WAL 前的结构与必需行校验），存放成员、Passkey 公钥、登录摘要、登录恢复记录（`client_login_resumptions`）、平滑预留（`room_join_reservations`）、房间、版本策略、黑名单及附件投递状态；内置 `clear_login_grants` 触发器，后台每 5 分钟分批清理 6 类过期临时记录，并每小时执行 `optimize` 与 `PASSIVE` 检查点（`journal_size_limit = 16 MiB`）。[建表 SQL](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) · [结构检查](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/sqliteutil/initialize.go) · [定期维护](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/maintenance.go) |
 | `/data/authorization.db`（`data` 卷） | 独立授权日志 SQLite（`user_version=1` 按账号根与版本分行存储事件并维护 `receipt` 前缀摘要，支持增量快照读取），由 `CHIRP_AUTHORIZATION_KEY_FILE` 加载的种子签名。[授权数据库](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go) · [密钥加载](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go) |
 | `/data/attachments/`（`data` 卷） | 临时密文分块目录。服务重启时自动清理失去投递资格的对象和孤立文件。[附件协议](/reference/attachments) |
 | `/var/lib/chirp-media/keys.json`（`media-keys` 卷） | 首次启动由 `app` 随机生成并写入，供 `livekit` 只读共享的 API 凭据。[密钥生成](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/livekit_keys.go) |

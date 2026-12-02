@@ -35,7 +35,7 @@ All routes share `/v1/rooms/{room}/attachments` and require **`Authorization: Be
 | `GET /events` | Attachment SSE stream (`state` events pulse list refresh; latest stream replaces prior for same `entry_id`; idle unsubscribed rooms are reclaimed every minute, so `revision` may jump monotonically). |
 | `GET /{id}` | Returns object state, upload progress, and chunk digests (`chunk_sha256`). |
 | `PUT /{id}/chunks/{index}` | Sequential 0-indexed 1 MiB uploads (`application/octet-stream`, exact `Content-Length`). Idempotent retries return `204`. |
-| `GET /{id}/chunks/{index}` | Streams full chunks (`200`) or single byte `Range` reads (`206` + `Content-Range`, `416` on out-of-bounds). Clients request 128 KiB normally / 64 KiB when voice-constrained (Apple & Android fall back to `200`; Windows requires `206`), while the server runs a lightweight boolean SQLite check before every `≤ 64 KiB` write. |
+| `GET /{id}/chunks/{index}` | Streams full chunks (`200`) or single byte `Range` reads (`206` + `Content-Range`, `416` on out-of-bounds). All four native clients request 128 KiB segments normally / 64 KiB when voice-constrained using `Range` (even on short tail chunks) and strictly require `206` + matching `Content-Range`, while the server runs a lightweight boolean SQLite check before every `≤ 64 KiB` write. |
 | `POST /{id}/pause` / `cancel` | Empty POST pausing or cancelling an incomplete upload. |
 | `POST /{id}/complete` | Empty POST; verifies full chunk chain + `ciphertext_sha256` before transitioning to `completed`. |
 | `POST /{id}/received` | Strict JSON `{"ciphertext_sha256": "..."}`; called **only after disk write, full hash verification, and per-record AEAD check**. |

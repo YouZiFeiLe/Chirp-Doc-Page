@@ -68,6 +68,7 @@ export const zhSidebar: DefaultTheme.SidebarItem[] = [
     collapsed: false,
     items: [
       { text: '版本发布概览', link: '/changelog/' },
+      { text: '2026.12.2.N5-alpha · 破坏性大清洗与平滑入房', link: '/changelog/2026-12-02-n5-alpha' },
       { text: '2026.11.29-2 · 服务端升级与跨端同步', link: '/changelog/2026-11-29-2' },
       { text: '2026.11.27-1 · 登录恢复与本机解锁', link: '/changelog/2026-11-27-1' },
     ],
@@ -142,6 +143,7 @@ export const enSidebar: DefaultTheme.SidebarItem[] = [
     collapsed: false,
     items: [
       { text: 'Release Overview', link: '/en/changelog/' },
+      { text: '2026.12.2.N5-alpha · Cleanup & Smooth Join', link: '/en/changelog/2026-12-02-n5-alpha' },
       { text: '2026.11.29-2 · Server & Protocol Sync', link: '/en/changelog/2026-11-29-2' },
       { text: '2026.11.27-1 · Login Resumption', link: '/en/changelog/2026-11-27-1' },
     ],

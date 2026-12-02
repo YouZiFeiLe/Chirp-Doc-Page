@@ -15,7 +15,7 @@ V5 rests on **zero trust in transport, bounded trust in authorization history**:
 
 ## Authorization Endpoint Integration
 
-In Go, authorization endpoints share port `18115/TCP` inside the binary while isolating state inside **`authorization.db`** (`user_version=1` per-version row storage with cumulative `receipt` digests and bounded read/write concurrency slots) and a dedicated Ed25519 seed. [App Wiring](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [Auth Server](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [Auth DB](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
+In Go, authorization endpoints share port `18115/TCP` inside the binary while isolating state inside **`authorization.db`** (`PRAGMA user_version = 1`, empty-only creation with strict DDL verification; per-version row storage with cumulative `receipt` digests and bounded read/write concurrency slots) and a dedicated Ed25519 seed (business DB requires `PRAGMA user_version = 24`). [App Wiring](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [Auth Server](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [Auth DB](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
 
 | Route | Verification & Contract |
 | --- | --- |
@@ -36,7 +36,7 @@ Authorization appends reject cookies and login Bearers in place of device signat
 2. **Independent out-of-band SAS checks**: Compare all 3 safety code groups in person or via a separately verified channel—**never** confirm over the unverified call itself.
 3. **Never substitute nicknames or `ready` flags**: Trust binds `Origin + Account Root Key + Specific Device Key`.
 4. **Approve roster before group creation**: Clients approve exact rosters (`entry_id`, device identity, MLS key, fresh auth) locally before Rust calls OpenMLS `Create`/`Join` or accepts `Welcome`.
-5. **Mutual confirmation before media**: Roster shifts halt media and retire keys until all members confirm identical `epoch authenticator` digests and obtain fresh media leases.
+5. **Mutual confirmation before media**: Roster shifts halt media and retire keys until rekeyed (or pre-negotiated via smooth trusted room join `smooth_join`); the shared Rust MLS core directly verifies each peer's `ReadyProof` (`Chirp epoch ready v5`) signature and `confirmation` alignment with local `epoch_authenticator` before unlocking media leases.
 6. **Shared bundled verification root**: All builds embed `AuthorizationTrust.json` and derive `/authorization/v5/` from `passkey_origin`. Custom signing seeds require rebuilding and redistributing clients. [Trust JSON](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Resources/AuthorizationTrust.json)
 
 ## Authorization Log Chain, Caps & Freshness
@@ -63,7 +63,7 @@ The authorization state machine ([Source](https://github.com/YouZiFeiLe/Chirp/bl
 ### Key Timers & Hard Bounds
 
 - **Server rotation schedule**: Default **60 seconds** (`CHIRP_GROUP_ROTATION` configurable `30s` to `30m`).
-- **Client key-age law**: Clients trigger proactive rebuild at **90 seconds** and **hard-halt at 120 seconds** from initial key creation/decryption—immune to heartbeats, leases, or device sleep.
+- **Client key-age law**: Clients trigger proactive rebuild at **90 seconds** and **hard-halt at 120 seconds** from initial key creation/decryption—immune to heartbeats, leases, or device sleep; any monotonic clock read failure or rollback immediately invalidates both active and staged keys in the shared Rust MLS core.
 - **Candidate window**: Candidate prepare + activation allow up to **15 seconds**; old receive slots linger at most **1 second** for in-flight UDP packets without outliving leases or key caps.
 - **Effective send/play ceiling**: `min(media lease, login/cert expiry, 60s auth deadline, 120s hard key age)`.
 
@@ -86,6 +86,6 @@ The authorization state machine ([Source](https://github.com/YouZiFeiLe/Chirp/bl
 | --- | --- |
 | **Go race & vet** | `go test -race ./...` and `go vet ./...` on Linux/macOS covering routing, auth challenges, CAS chains, and fail-closed startup. |
 | **Apple SharedFSM** | `swift test --package-path Client/apple --scratch-path .build/swift-core` on macOS. |
-| **V5 Authorization** | `python3 scripts/test-v5-authorization.py` exercising live Go + Swift enrollment, read proofs, and revocations. |
-| **Key Age & Candidate Stall** | `python3 scripts/test-v5-key-age.py` (`--candidate` tests timeout) proving 90s rebuild and 120s retirement. |
+| **V5 Authorization** | `python3 scripts/test-apple-api.py authorization` exercising live Go + Swift enrollment, read proofs, and revocations. |
+| **Key Age & Candidate Stall** | `python3 scripts/test-group.py --key-age` and `--candidate-timeout` proving 90s rebuild, 120s retirement, and candidate timeout. |
 | **Cross-Platform Guides** | [Native Client Builds](/en/development/clients) · [Server Build & Testing](/en/development/building) · [Manual QA Checklist](/en/development/testing) |

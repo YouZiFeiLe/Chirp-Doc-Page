@@ -1,4 +1,4 @@
-<!-- 由 npm run sync:errors 从 upstream.json 指定的公开源码快照生成。 -->
+<!-- 由 npm run sync:errors 对齐 2026.12.2.N5-alpha（c6460e8）生成。 -->
 | 错误码 | 简体中文 | English |
 | --- | --- | --- |
 | `REGISTRATION_PENDING` | 注册申请正在等待管理员批准。 | Your registration is waiting for administrator approval. |
@@ -7,15 +7,13 @@
 | `IDENTITY_CONFLICT` | 此账号已绑定不同的根身份，请使用已有设备授权或正确恢复文件。 | The account is bound to a different root. Authorize from an existing device or use the correct recovery file. |
 | `CURRENT_DEVICE` | 不能自助撤销当前设备。 | You cannot revoke the current device yourself. |
 | `LAST_DEVICE` | 必须至少保留一台有效设备。 | Keep at least one valid device. |
-| `SOCIAL_CONFLICT` | 请先同步最新好友状态后重试。 | Sync the latest friend state and try again. |
 | `CLIENT_AUTHORIZATION_STALE` | 授权状态缺失或已过期，聊天已停止。 | Authorization is missing or expired. Chat has stopped. |
-| `DEVICE_IDENTITY_REQUIRED` | 请先由可信旧设备授权本设备，或建立首次身份，再登录。旧登录不会提前切换。 | Approve this device with a trusted old device, or create your first identity, before signing in. Your old sign-in stays active until then. |
+| `DEVICE_IDENTITY_REQUIRED` | 请先完成身份设置。已有账号身份可通过设备配对或恢复文件和密码恢复。 | Complete identity setup. For an existing identity, pair with another device or use your recovery file and password. |
 | `DEVICE_PAIRING_INVALID` | 设备配对已过期、取消或发生冲突，请重新生成二维码。 | Device pairing expired, was cancelled, or conflicts with another exchange. Generate a new QR code. |
 | `V5_IDENTITY_INVALID` | 设备身份、签名或授权证明无法验证，请检查设备身份并重试。不会自动重置已验证身份。 | The device identity, signature, or authorization proof could not be verified. Check your device identity and try again. Verified identities will not be reset automatically. |
-| `ROOM_IDENTITY_REQUIRED` | 请先通过独立可信渠道核验联系人和房主指纹，并导入有效的房间邀请。 | Verify the contact and room owner fingerprints through an independent trusted channel, then import a valid room invitation. |
-| `ROOM_AUTHORIZATION_INVALID` | 房间签名授权、身份或版本无效，请核验房主身份与最新授权。 | The signed room permission, identity, or version is invalid. Verify the owner identity and latest permission. |
-| `CLIENT_IDENTITY_CHANGED` | 已验证的身份或房间授权发生冲突，已停止通话。请核对身份和完整授权历史。 | A verified identity or room permission conflicts with trusted records. The call has stopped. Verify the identity and complete permission history. |
-| `CLIENT_IDENTITY_EXPIRED` | 设备证书或房间签名授权已到期，已停止通话。请由授权者续期。 | The device certificate or signed room permission has expired. The call has stopped. Ask the authorizer to renew it. |
+| `ROOM_IDENTITY_REQUIRED` | 请与待核验的成员当面或通过独立可信渠道核对全部三组安全码。 | Compare all three groups of digits with the other member in person or over an independent trusted channel. |
+| `CLIENT_IDENTITY_CHANGED` | 身份或授权记录与已核验的内容冲突。请核对设备和授权历史。 | The identity or authorization history conflicts with verified records. Check the devices and authorization history. |
+| `CLIENT_IDENTITY_EXPIRED` | 身份凭证已过期。请重新登录，必要时通过设备配对或恢复文件和密码恢复身份。 | The identity credential has expired. Sign in again. If needed, restore your identity by pairing or using your recovery file and password. |
 | `CLIENT_UNEXPECTED` | 操作未完成，请稍后重试 | Something went wrong. Please try again. |
 | `CLIENT_UNKNOWN_SERVER_ERROR` | 服务器返回了未识别的错误，请稍后重试 | The server returned an unrecognized error. Please try again. |
 | `CLIENT_INVALID_RESPONSE` | 服务器没有返回有效响应 | The server returned an invalid response. |
@@ -54,7 +52,6 @@
 | `CLIENT_INVALID_DEVICE_AUTHORIZATION` | 服务器返回的扫码登录信息无效，请重试 | The QR sign-in information is invalid. Please try again. |
 | `CLIENT_DEVICE_LOGIN_UNSUPPORTED` | 服务器暂不支持扫码登录，请使用 Passkey 登录或联系管理员 | The server does not support QR sign-in. Use your passkey or contact the administrator. |
 | `CLIENT_DEVICE_REQUEST_FAILED` | 服务器没有创建有效的扫码请求 | The server could not create a valid QR sign-in request. |
-| `CLIENT_DEVICE_STATUS_INVALID` | 扫码登录状态无效 | The QR sign-in status is invalid. |
 | `CLIENT_QR_GENERATION_FAILED` | 无法生成二维码，请重试 | The QR code could not be generated. Please try again. |
 | `CLIENT_CALL_BUSY` | 正在处理通话，请稍后再试 | A call operation is in progress. Please try again shortly. |
 | `CLIENT_SECURE_TRANSPORT_MISSING` | 客户端缺少必需的安全传输支持 | Required secure transport support is missing from this client. |
@@ -67,6 +64,7 @@
 | `CLIENT_AUDIO_DEVICE_CHANGE_FAILED` | 无法切换音频设备，请检查设备连接。 | Could not change the audio device. Check its connection. |
 | `CLIENT_MICROPHONE_TEST_FAILED` | 麦克风测试未完成，请停止后重试。 | The microphone test could not finish. Stop it and try again. |
 | `CLIENT_AUDIO_SERVICES_RESET` | 系统音频服务已重置，请重新加入语音。 | System audio services were reset. Rejoin the call. |
+| `CLIENT_AUDIO_TAKEN_OVER` | 其他应用占用了音频，已自动离开房间。你可以手动重新加入。 | Another app took over audio, so you left the room. Rejoin when you're ready. |
 | `CLIENT_AUDIO_DECRYPTION_RECOVERY_FAILED` | 音轨持续无法解密，请重新加入语音。 | Audio decryption could not recover. Rejoin the call. |
 | `CLIENT_AUDIO_PRESET_RECOVERY_FAILED` | 音频预设切换与恢复失败，已离开房间，请重新加入 | The audio preset could not be changed or restored. You have left the room; please rejoin. |
 | `CLIENT_SECURE_CONNECTION_NOT_READY` | 安全连接尚未就绪，麦克风保持暂停 | The secure connection is not ready. Your microphone remains paused. |
@@ -80,7 +78,6 @@
 | `CLIENT_AUDIO_ENCRYPTION_UNKNOWN` | 无法确认音频加密状态，请重新加入 | Audio encryption could not be verified. Please rejoin. |
 | `CLIENT_APPLE_AUDIO_UNAVAILABLE` | 当前音频策略不允许 Apple 系统处理，请选择 WebRTC 回声消除＋RNNoise | Apple audio processing is unavailable with the current audio policy. Select WebRTC echo cancellation + RNNoise. |
 | `CLIENT_AUDIO_PRESET_UNCONFIRMED` | 未能确认所选音频预设已生效，请重新加入或选择另一预设 | The audio preset could not be verified. Rejoin the room or select another preset. |
-| `CLIENT_NOISE_SUPPRESSION_FAILED` | RNNoise 降噪失败，已停止发送麦克风声音，请重新加入房间 | RNNoise failed. Microphone transmission has stopped; please rejoin. |
 | `CLIENT_NOISE_INITIALIZATION_FAILED` | RNNoise 降噪初始化失败，已停止发送麦克风声音 | RNNoise could not be initialized. Microphone transmission has stopped. |
 | `CLIENT_NOISE_FORMAT_INVALID` | RNNoise 音频格式异常，已停止发送麦克风声音，请重新加入房间 | RNNoise received an unsupported audio format. Microphone transmission has stopped; please rejoin. |
 | `CLIENT_NOISE_PROCESSING_FAILED` | RNNoise 音频处理失败，已停止发送麦克风声音，请重新加入房间 | RNNoise could not process audio. Microphone transmission has stopped; please rejoin. |
@@ -98,7 +95,6 @@
 | `CLIENT_GROUP_MEMBERSHIP_LOST` | 当前设备已不在安全群组中，请重新加入 | This device is no longer in the secure group. Please rejoin. |
 | `CLIENT_GROUP_AUTHORIZATION_LOST` | 无法恢复群组成员授权，请重新加入 | Group membership authorization could not be restored. Please rejoin. |
 | `CLIENT_GROUP_CONFIRMATION_MISMATCH` | 群组密钥确认不一致，已停止语音 | Group key confirmation does not match. Voice transmission has stopped. |
-| `CLIENT_GROUP_LEASE_RESPONSE_EXPIRED` | 安全连接授权响应已过期 | The secure connection authorization response has expired. |
 | `CLIENT_GROUP_UPDATE_TIMED_OUT` | 安全群组更新超时，请重新加入 | The secure group update timed out. Please rejoin. |
 | `CLIENT_GROUP_CRYPTO_FAILED` | 安全群组加密操作失败，已停止语音，请重新加入 | A secure group encryption operation failed. Voice transmission has stopped; please rejoin. |
 | `CLIENT_INVALID_MEDIA_LEASE` | 服务器返回的媒体授权期限无效 | The server returned an invalid media authorization lifetime. |
@@ -144,7 +140,6 @@
 | `MEDIA_SERVICE_UNAVAILABLE` | 语音服务暂时不可用，请稍后重试 | The voice service is unavailable. Please try again later. |
 | `DEVICE_AUTHORIZATION_EXPIRED` | 二维码已过期、取消或已使用，请刷新后重新扫码 | The QR code has expired, been cancelled, or already been used. Refresh it and scan again. |
 | `INVALID_AUTHORIZATION` | 本次客户端登录已失效，请重新登录 | This sign-in request is invalid or expired. Please sign in again. |
-| `LOGIN_NOT_ALLOWED` | 此账号尚未获得登录权限，请联系管理员 | This account is not approved for sign-in. Contact the administrator. |
 | `RETRY_LOGIN` | 登录信息已更新，请重新登录 | Your sign-in information has changed. Please sign in again. |
 | `TRY_LATER` | 暂时无法接收新操作，请稍后重试 | New requests cannot be accepted right now. Please try again later. |
 | `UNAVAILABLE` | 服务暂时不可用，请稍后重试 | The service is unavailable. Please try again later. |

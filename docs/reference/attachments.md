@@ -35,7 +35,7 @@ Apple、Android 与 Windows 严格遵循完全一致的密文记录格式、分�
 | `GET /events` | 建立附件在线 SSE 连接。收到含 `server_id`、`room_id`、`revision` 的 `state` 事件后重读列表。每个 `entry_id` 仅保留最新的一条 SSE 连接；空闲无订阅的房间目录每分钟会被回收，重新订阅后 `revision` 允许单调跳号。 |
 | `GET /{id}` | 查询单个对象的状态、已上传进度与各分块摘要（`chunk_sha256`）。 |
 | `PUT /{id}/chunks/{index}` | 按从 `0` 开始的顺序上传 1 MiB 网络块（`Content-Type: application/octet-stream` 及精确 `Content-Length`，尾块按实际长度）。首次提交或同内容幂等重试返回 `204`。 |
-| `GET /{id}/chunks/{index}` | 上传完成后按块或单字节 `Range`（返回 `206` 与 `Content-Range`，越界返回 `416`）分段下载密文。客户端正常每段请求 128 KiB、语音受限降至 64 KiB（Apple / Android 兼容旧服务端 `200` 回退，Windows 强制要求 `206`）；服务端**每写出至多 64 KiB**均执行一次轻量布尔 SQLite 核验入房、接收资格与在线状态。 |
+| `GET /{id}/chunks/{index}` | 上传完成后按块或单字节 `Range`（返回 `206` 与 `Content-Range`，越界返回 `416`）分段下载密文。四个端均按每段 128 KiB（语音受限降至 64 KiB）发起携带 `Range` 的分段请求并严格要求服务端返回 `206` 与精确 `Content-Range`；服务端**每写出至多 64 KiB**均执行一次轻量布尔 SQLite 核验入房、接收资格与在线状态。 |
 | `POST /{id}/pause` | 上传者主动暂停未完成对象（空正文、无查询参数）。 |
 | `POST /{id}/cancel` | 上传者取消未完成对象（空正文、无查询参数）。 |
 | `POST /{id}/complete` | 空正文。服务端核验全部网络块与完整密文 SHA-256 一致后切换为 `completed`。 |
