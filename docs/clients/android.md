@@ -29,5 +29,5 @@ Android 通过 `Client/android/patches/livekit-2.31.0.patch` 修改 LiveKit Andr
    - **入站防重放**：通过 C++ `voice_receiver.cpp` 挂接接收端拦截，在 Opus 解码前交由 `VoiceKeys` 用 `AES/GCM/NoPadding` 验签，并维护每发送者、每轮密钥的 96 位 Nonce 集合过滤重复帧，达到 65,536 帧上限后停止接收直至换钥；
    - **ABI 虚表适配注意**：由于 WebRTC `150.7871.09` 在 `arm64-v8a` 与 `x86_64` 上的 C++ 虚函数表布局不同，工程测试会专门在双 ABI 上验证 `VoiceTransportTest`。
 
-> [!TIP] Android 构建与开源发布签名
-> 关于 JDK/NDK 版本、Gradle 编译、开源版签名证书指纹（`FE:2C:66:...`）及真机联调脚本，请查看[各平台客户端构建手册 · Android](/development/clients#android)。
+> [!TIP] Android 构建与发布签名
+> 关于 JDK/NDK 版本、Gradle 编译、发布版签名证书说明及真机联调脚本，请查看[各平台客户端构建手册 · Android](/development/clients#android)。

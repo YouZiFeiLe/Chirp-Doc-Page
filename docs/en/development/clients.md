@@ -98,19 +98,18 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | Groups & Voice Crypto | [SecureGroup.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/SecureGroup.kt) · [CallService.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CallService.kt) · [VoiceKeys.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/VoiceKeys.kt) |
 | Chat, Files & Compose UI | [RoomChat.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomChat.kt) · [ChirpApp.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/ChirpApp.kt) |
 
-### Open-Source APK Signing & Fingerprint Verification {#android-release-signing}
+### Android Release Signing & Certificate Policy {#android-release-signing}
 
-The open-source branch includes the **Chirp Open Source** release keystore under `Client/android/signing/` for reproducible open-source updates (private forks may substitute their own keystore):
+Starting in **`2026.12.2.N5-alpha`**, to prevent attackers from abusing a publicly committed keystore to sign malicious APKs for phishing attacks, **the GitHub repository no longer stores the signing certificate used for prebuilt Release APKs**. Prebuilt APKs on GitHub Releases now sign with **`ChirpApp Github Version`** instead of the older `Chirp Open Source` certificate (requiring a clean uninstall of older builds first):
 
-| Field | Open-Source Release Value |
+| Field | Current Policy |
 | --- | --- |
 | Application ID | `cn.youzifeile.chirp.android` |
-| Keystore file & type | `Client/android/signing/chirp-release.p12` (`PKCS12`, alias `chirp-release`) |
-| Algorithm & Subject | RSA 4096-bit · `SHA256withRSA` · `CN=Chirp Open Source, OU=Android, O=Chirp Open Source` |
+| GitHub Prebuilt APK Certificate | **`ChirpApp Github Version`** (replaces legacy `Chirp Open Source`; uninstall older app before installing) |
+| Self-Hosted / Custom Builds | Configure your own private PKCS12 / JKS keystore for Gradle release builds |
 | Signing Schemes | APK Signature Scheme v2 / v3 only (v1 disabled) |
-| Cert SHA-256 Digest | `FE:2C:66:57:7E:28:56:A8:CA:5A:0C:F9:E8:50:2A:D3:AF:CA:0F:D5:AE:6E:7E:B2:9A:0A:0D:38:08:D1:57:42` |
 
-Build a release APK and verify signatures/fingerprint:
+After building a custom release APK, verify its signature scheme and certificate metadata with `apksigner`:
 
 ```sh
 ./gradlew :app:assembleRelease

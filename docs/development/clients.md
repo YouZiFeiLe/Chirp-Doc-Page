@@ -98,19 +98,18 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | 群组协调与媒体加密 | [SecureGroup.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/SecureGroup.kt) · [CallService.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CallService.kt) · [VoiceKeys.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/VoiceKeys.kt) |
 | 聊天、附件与界面 | [RoomChat.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomChat.kt) · [ChirpApp.kt](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/ChirpApp.kt) |
 
-### Android 开源发布签名与指纹验证 {#android-发布签名与验证}
+### Android 发布签名与证书策略变更 {#android-发布签名与验证}
 
-开源分支随仓库公开了 **Chirp Open Source** 的 Release APK 签名密钥库（位于 `Client/android/signing/`），使所有构建者都能产出一脉相承的开源版更新包（独立发行者亦可替换为自己的签名证书）：
+自 **`2026.12.2.N5-alpha`** 起，为了防止攻击者利用仓库中公开过的签名证书签发包含恶意代码的 APK 实施钓鱼攻击，**GitHub 仓库不再保存用于签发预编译版 APK 的签名证书**，且 GitHub Releases 发布的预编译 APK 证书名已从原先的 `Chirp Open Source` 更换为 **`ChirpApp Github Version`**：
 
-| 参数项 | 开源发布默认值 |
+| 参数项 | 当前发布规范 |
 | --- | --- |
 | 应用 ID | `cn.youzifeile.chirp.android` |
-| 密钥库文件与类型 | `Client/android/signing/chirp-release.p12`（`PKCS12`，别名 `chirp-release`） |
-| 算法与主体 | RSA 4096 位 · `SHA256withRSA` · `CN=Chirp Open Source, OU=Android, O=Chirp Open Source` |
+| GitHub 预编译版证书主体 | **`ChirpApp Github Version`**（替代早期公开的 `Chirp Open Source` 证书；升级安装前须先卸载旧版） |
+| 自编译 / 私有分发签名 | 构建者需自行提供 PKCS12 / JKS 签名证书并配置 Gradle Release 签名参数 |
 | 签名方案 | 仅启用 APK Signature Scheme v2 / v3，关闭 v1 |
-| 证书 SHA-256 指纹 | `FE:2C:66:57:7E:28:56:A8:CA:5A:0C:F9:E8:50:2A:D3:AF:CA:0F:D5:AE:6E:7E:B2:9A:0A:0D:38:08:D1:57:42` |
 
-构建 Release APK 并使用 `apksigner` 校验签名与证书指纹：
+构建自有 Release APK 后，可使用 `apksigner` 校验最终签名方案与证书信息：
 
 ```sh
 ./gradlew :app:assembleRelease

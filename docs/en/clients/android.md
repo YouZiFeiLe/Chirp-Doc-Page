@@ -29,5 +29,5 @@ Gradle patches LiveKit Android (`Client/android/patches/livekit-2.31.0.patch`) a
    - **Inbound replay guard**: C++ `voice_receiver.cpp` verifies `AES/GCM/NoPadding` before Opus decoding and tracks seen 96-bit IVs per sender/key up to 65,536 frames;
    - **Dual-ABI vtable testing**: Because WebRTC `150.7871.09` C++ vtables differ between `arm64-v8a` and `x86_64`, `VoiceTransportTest` runs separately on both ABIs.
 
-> [!TIP] Building & Open-Source Release Signing
-> See [Native Client Builds · Android](/en/development/clients#android) for JDK/NDK toolchains, Gradle tasks, and the public release key fingerprint (`FE:2C:66:...`).
+> [!TIP] Building & Release Signing
+> See [Native Client Builds · Android](/en/development/clients#android) for JDK/NDK toolchains, Gradle tasks, release signing changes, and protocol tests.
