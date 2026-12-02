@@ -1,4 +1,4 @@
-<!-- 由 npm run sync:errors 对齐 2026.12.2.N5-alpha（c6460e8）生成。 -->
+<!-- 由 npm run sync:errors 从 upstream.json 指定的公开源码快照生成。 -->
 | 错误码 | 简体中文 | English |
 | --- | --- | --- |
 | `REGISTRATION_PENDING` | 注册申请正在等待管理员批准。 | Your registration is waiting for administrator approval. |
