@@ -151,13 +151,13 @@ winapp run Client/windows/Chirp/Chirp.csproj --arch x64
 
 | Component | Key Source Files |
 | --- | --- |
-| **WinUI 3 Shell & Audio (`Chirp/`)** | Multi-window sync, PKCE callbacks, QR camera/image scanning (ZXing), WASAPI I/O, Concentus Opus, Fluent themes. [App.xaml.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml.cs) · [DesktopAudio.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DesktopAudio.cs) |
+| **WinUI 3 Shell & Audio (`Chirp/`)** | Single-window state, native Win32 system tray (`SystemTray.cs`), connection & audio diagnostics dialog, PKCE callbacks, QR camera/image scanning (ZXing), WASAPI I/O, Concentus Opus, Fluent themes. [App.xaml.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml.cs) · [DesktopAudio.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DesktopAudio.cs) |
 | **Go Engine (`engine/`)** | `stdin/stdout` JSON pipe protocol handling auth, friends, groups, LiveKit/Pion transport, attachments, and `.chirplog`. [ProtocolClient.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/ProtocolClient.cs) · [main_windows.go](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/main_windows.go) |
 | **Rust Audio & Crypto DLLs** | `audio/` (Sonora software AEC3/AGC2) + `Chirp.RNNoise.dll`; `chirp_mls_native.dll` for OpenMLS/SAS/`.chirpkey`; user **DPAPI** protects `identities.v5`. [vault_windows.go](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/vault_windows.go) |
 
 ### Regression Tests, Versioning & Installers
 
-- **Automated tests** (set `CHIRP_LIVEKIT_SERVER` to local `livekit-server.exe` to enable `TestNativeTwoPartyRoom`):
+- **Automated tests** (includes [`Test-Startup.ps1`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/tests/Test-Startup.ps1) launch/tray smoke checks; set `CHIRP_LIVEKIT_SERVER` to local `livekit-server.exe` to enable `TestNativeTwoPartyRoom`):
   ```powershell
   pwsh -NoProfile -File Client/windows/scripts/Build-Native.ps1 -Test
   dotnet run --project Client/windows/tests/DesktopBehavior.csproj -c Release

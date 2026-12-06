@@ -30,16 +30,16 @@ Apple、Android 与 Windows 严格遵循完全一致的密文记录格式、分�
 
 | 接口路径 | 请求要求与行为说明 |
 | --- | --- |
-| `POST`（根路径） | 严格 JSON 提交 `id`（16 字节随机小写 Hex）、`entry_id`、`ciphertext_size`、`ciphertext_sha256`（32 字节 SHA-256 小写 Hex）和 `recipients`（最多 256 个精确身份）。成功返回 `201`。 |
-| `GET`（根路径） | 返回当前入房可见的附件对象列表、`server_id` 与目录 `revision`。 |
+| `POST`（根路径） | 严格 JSON 提交 `id`（16 字节随机小写 Hex）、`entry_id`、`ciphertext_size`、`ciphertext_sha256`（32 字节 SHA-256 小写 Hex）和 `recipients`（最多 256 个精确身份）。维护窗口开启时新预留返回 `503 MAINTENANCE_ACTIVE`（同参数的幂等重试仍放行）。成功返回 `201`。 |
+| `GET`（根路径） | 返回当前入房可见的附件对象列表、`server_id` 与目录 `revision`；对原发送者的当次入房会话额外附带 `delivery`（`pending`/`received`/`skipped` 汇总计数，不含接收者身份）。 |
 | `GET /events` | 建立附件在线 SSE 连接。收到含 `server_id`、`room_id`、`revision` 的 `state` 事件后重读列表。每个 `entry_id` 仅保留最新的一条 SSE 连接；空闲无订阅的房间目录每分钟会被回收，重新订阅后 `revision` 允许单调跳号。 |
-| `GET /{id}` | 查询单个对象的状态、已上传进度与各分块摘要（`chunk_sha256`）。 |
+| `GET /{id}` | 查询单个对象的状态、已上传进度与各分块摘要（`chunk_sha256`）；原发送者还可读取 `delivery` 计数，并在对象进入终态（`delivered` / `cancelled` / `expired`）后获得磁盘暂存清理状态 `server_copy`（`removed` / `cleanup_pending` / `unknown`）。 |
 | `PUT /{id}/chunks/{index}` | 按从 `0` 开始的顺序上传 1 MiB 网络块（`Content-Type: application/octet-stream` 及精确 `Content-Length`，尾块按实际长度）。首次提交或同内容幂等重试返回 `204`。 |
 | `GET /{id}/chunks/{index}` | 上传完成后按块或单字节 `Range`（返回 `206` 与 `Content-Range`，越界返回 `416`）分段下载密文。四个端均按每段 128 KiB（语音受限降至 64 KiB）发起携带 `Range` 的分段请求并严格要求服务端返回 `206` 与精确 `Content-Range`；服务端**每写出至多 64 KiB**均执行一次轻量布尔 SQLite 核验入房、接收资格与在线状态。 |
 | `POST /{id}/pause` | 上传者主动暂停未完成对象（空正文、无查询参数）。 |
 | `POST /{id}/cancel` | 上传者取消未完成对象（空正文、无查询参数）。 |
 | `POST /{id}/complete` | 空正文。服务端核验全部网络块与完整密文 SHA-256 一致后切换为 `completed`。 |
-| `POST /{id}/received` | 提交严格 JSON `{"ciphertext_sha256": "..."}`。接收者**必须在本机完成写盘、完整哈希校验及逐记录 AEAD 解密认证后**才可调用（支持幂等重试）。 |
+| `POST /{id}/received` | 提交严格 JSON `{"ciphertext_sha256": "..."}`。接收者**必须在本机完成写盘、完整哈希校验及逐记录 AEAD 解密认证后**才可调用（支持幂等重试；重复回执不再触发全房目录 SSE 唤醒）。 |
 
 ::: info 状态裁决与常见状态码
 - 对象的 JSON 表示中固定带有 `protocol_version=3` 和 `chunk_bytes=1048576`。
@@ -80,5 +80,5 @@ Apple、Android 与 Windows 严格遵循完全一致的密文记录格式、分�
 
 ### 服务端暂存与客户端本地清理
 
-- **服务端文件隔离**：`CHIRP_ATTACHMENT_PATH` 必须指向专用独立目录（拒绝符号链接，并校验绝不与业务库、授权库或签名密钥共用目录），内部通过 `os.Root` 限制路径越界，全局并发限制 16 个分块句柄，同文件顺序写并 `fsync` 落盘后再提交 SQLite 块摘要。服务端重启会结束所有旧连接，将遗留 `pending` 标为 `skipped`，取消未完成上传并清理磁盘孤立密文（已成功落盘验签的客户端本地副本仍可正常查看和导出）。
+- **服务端文件隔离与按对象细粒度并发锁**：`CHIRP_ATTACHMENT_PATH` 必须指向专用独立目录（拒绝符号链接，并校验绝不与业务库、授权库或签名密钥共用目录），内部通过 `os.Root` 限制路径越界，全局并发信号量限制 16 个分块传输槽；采用按附件 ID 隔离的读写/创建锁与延迟清理（[`attachment_files.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/attachment_files.go)），同文件顺序写并 `fsync` 落盘后再提交 SQLite 块摘要，跨对象与跨房间互不阻塞；对象进入终态时若有在途读/写，会标记待回收并在最后一个句柄释放、复核 `AttachmentActive` 后安全删除磁盘目录。服务端重启会结束所有旧连接，将遗留 `pending` 标为 `skipped`，取消未完成上传并清理磁盘孤立密文（已成功落盘验签的客户端本地副本仍可正常查看和导出）。
 - **客户端缓存退役顺序**：Apple 在 `Caches/ChirpRoomAttachments`、Android 在 `chirp-attachments`、Windows 在应用数据 `session-*` 目录中仅以密文暂存（排除云备份）。离房、切房、会话失效或用户清空缓存时，客户端**先销毁内存中的 `AttachmentLease` 密钥租约**，再取消所有下载/回执任务、关闭预览并删除密文目录。用户导出文件时直接从校验后的密文解密写入目标路径，不覆盖同名文件，绝不在临时目录落地明文副本。[Apple 缓存](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCache.swift) · [Android 附件会话](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomAttachments.kt) · [Windows 附件会话](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/attachment_session_windows.go)

@@ -8,7 +8,7 @@
 
 ### 1. 代码与依赖审计基线
 
-- **服务端与协议核心**：Go `1.27.4`（`golang.org/x/crypto v0.59.0`、`go-webauthn/webauthn v0.18.2`、`modernc.org/sqlite v1.64.0`、`livekit/server-sdk-go/v2 v2.20.1`、`pion/ice/v4 v4.4.10`）。
+- **服务端与协议核心**：Go `1.27.4`（`golang.org/x/crypto v0.59.0`、`go-webauthn/webauthn v0.18.2`、`modernc.org/sqlite v1.64.0`、`livekit/server-sdk-go/v2 v2.20.1`、`pion/ice/v4 v4.4.10`、`prometheus/client_model v0.6.3`、`prometheus/common v0.74.0`）。
 - **四端共用 Rust 密码库**（`Client/apple/MLS/native/Cargo.toml`）：`openmls =0.9.2`、`vodozemac =0.11.2`、`ed25519-dalek 3.0.0`、`aes-gcm =0.11.1`（开启 `zeroize`）、`argon2 =0.6.0`（开启 `zeroize`）、[`zeroize`](https://docs.rs/zeroize/) `1.9.2`、`getrandom =0.4.3`（Rust 工具链 `1.100.1`）。
 - **原生端与 SDK 补丁**：Apple Swift 6（`CryptoKit` + 11 个 LiveKit Swift `2.20.1` 源码补丁 + WebRTC `150.7871.09` + nanopb `0.4.9.3` + `ChirpVoiceReceiver.mm`）、Android Kotlin（`AndroidKeyStore` + `livekit-2.31.0.patch` + WebRTC `150.7871.09` + FFI `0.16.0` + `voice_receiver.cpp`）、Windows WinUI 3 + Go 协议子进程（DPAPI + Pion WebRTC Go overlay + Sonora AEC3）。
 
@@ -17,8 +17,8 @@
 | 检查项 | 执行结果与覆盖说明 |
 | --- | --- |
 | `go vet ./...` | **通过（0 告警）**。全仓库 Go 代码静态类型与可疑构造检查无异常。 |
-| 核心安全包单元测试 | `internal/identity`、`internal/authorization`、`internal/config`、`internal/store`、`internal/room`、`internal/passkeyhttp`、`internal/adminhttp`、`cmd/chirp` **全部通过**（覆盖 V5 签名向量、证书链校验、CAS 事件链、密码 Argon2id 校验、管理台 Origin 保护及配置校验）。 |
-| 网络集成测试说明 | 涉及绑定 `127.0.0.1` 套接字的包（`internal/group`、`internal/httpapi`、`internal/httpserver`、`internal/httpstream`）需在允许回环端口监听的宿主/Docker 环境执行（`sh scripts/test-sqlite.sh local` / `test-open-source-compose.sh`）。 |
+| 核心安全包单元测试 | `internal/identity`、`internal/authorization`、`internal/config`、`internal/store`、`internal/room`、`internal/telemetry`、`internal/passkeyhttp`、`internal/adminhttp`、`cmd/chirp` **全部通过**（覆盖 V5 签名向量、证书链校验、CAS 事件链、密码 Argon2id 校验、管理台 Origin 保护、零隐私遥测边界及配置 SSRF 校验）。 |
+| 网络集成测试说明 | 涉及绑定 `127.0.0.1` 套接字的包（`internal/group`、`internal/httpapi`、`internal/httpserver`、`internal/httpstream`）需在允许回环端口监听的宿主/Docker 环境执行（`sh scripts/test-sqlite.sh local` / `python3 scripts/test-v5-docker.py`）。 |
 
 ---
 
@@ -28,7 +28,7 @@
 
 - **HTTPS/WSS 强制策略**：客户端配置加载阶段即拦截非 HTTPS 地址（仅 Debug 构建允许 `localhost` 回环开发例外）；HTTP 客户端显式配置 `CheckRedirect` 返回 `http.ErrUseLastResponse`，彻底拒绝自动跟随重定向导致的凭据泄露或降级。
 - **Web 安全响应头与 CSRF 防护**：`/register`、`/device` 与 `/admin/` 统一设置 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 以及严格的 [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP)（`default-src 'self'; frame-ancestors 'none'; base-uri 'none'`）。所有浏览器状态写入操作均启用 Go 标准库 `http.NewCrossOriginProtection()` 校验，且会话 Cookie 强制设置 `HttpOnly`、`SameSite=Strict`、`Secure`。
-- **内部管理面隔离**：反向代理与 Go 主路由均对 `/twirp/*` 与 `/internal/*` 返回 `404`，避免 LiveKit 管理接口暴露到公网；HTTP 服务端配置了明确的防慢速攻击超时（`ReadHeaderTimeout: 5s`、`ReadTimeout: 10s`、`WriteTimeout: 15s`、`IdleTimeout: 60s`）。
+- **内部管理面与监控端口隔离**：反向代理与 Go 主路由均对 `/twirp/*` 与 `/internal/*` 返回 `404`，LiveKit Prometheus 指标端口（`6789/TCP`）仅限容器内网访问且 `LIVEKIT_METRICS_URL` 启动时强制防 SSRF 校验并禁用重定向；HTTP 服务端配置了明确的防慢速攻击超时（`ReadHeaderTimeout: 5s`、`ReadTimeout: 10s`、`WriteTimeout: 15s`、`IdleTimeout: 60s`）。
 
 ### 2. Passkey 认证与设备身份授权链（评级：高）
 

@@ -151,13 +151,13 @@ winapp run Client/windows/Chirp/Chirp.csproj --arch x64
 
 | 模块 | 核心职责与源码 |
 | --- | --- |
-| **WinUI 3 界面与音频（`Chirp/`）** | 多窗口状态共享、PKCE 回调、二维码生成与 ZXing 识图、WASAPI 采集播放、Concentus / Opus 编解码与浅深/高对比度主题。[App.xaml.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml.cs) · [DesktopAudio.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DesktopAudio.cs) |
+| **WinUI 3 界面与音频（`Chirp/`）** | 单主窗口状态管理、原生 Win32 系统托盘（`SystemTray.cs`）、连接与音频诊断面板、PKCE 回调、二维码生成与 ZXing 识图、WASAPI 采集播放、Concentus / Opus 编解码与浅深/高对比度主题。[App.xaml.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml.cs) · [DesktopAudio.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DesktopAudio.cs) |
 | **Go 协议子进程（`engine/`）** | 通过标准输入/输出（stdin/stdout）JSON 管道与 WinUI 通信，负责认证、好友、群组状态机、LiveKit/Pion 连接、附件分块及 `.chirplog` 写入。[ProtocolClient.cs](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/ProtocolClient.cs) · [main_windows.go](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/main_windows.go) |
 | **Rust 音频与加密库** | `audio/` 中的 Sonora 模块提供软件 WebRTC AEC3 与 AGC2，`Chirp.RNNoise.dll` 提供降噪；`chirp_mls_native.dll` 提供 OpenMLS 与 `.chirpkey`，本机设备密钥由用户 **DPAPI** 加密保存于 `identities.v5`。[vault_windows.go](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/vault_windows.go) |
 
 ### 协议回归、版本号更新与打包分发
 
-- **运行 Windows 自动化测试**（包含真实 Rust DLL、DPAPI 与桌面行为测试；若需跑通双端语音用例 `TestNativeTwoPartyRoom`，请设置 `CHIRP_LIVEKIT_SERVER` 指向本机 `livekit-server.exe`）：
+- **运行 Windows 自动化测试**（包含真实 Rust DLL、DPAPI、桌面行为与启动托盘冒烟测试 [`Test-Startup.ps1`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/tests/Test-Startup.ps1)；若需跑通双端语音用例 `TestNativeTwoPartyRoom`，请设置 `CHIRP_LIVEKIT_SERVER` 指向本机 `livekit-server.exe`）：
   ```powershell
   pwsh -NoProfile -File Client/windows/scripts/Build-Native.ps1 -Test
   dotnet run --project Client/windows/tests/DesktopBehavior.csproj -c Release

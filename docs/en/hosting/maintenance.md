@@ -30,7 +30,7 @@ Persistent state spans these named volumes and host directories:
 | External Nginx host | Site `.conf`, TLS certificate chains, private keys, renewal hooks | Preserve ownership and symlinks. |
 | `chirp_logs` volume | Server JSON Lines logs (7-day retention) | Optional unless needed for audit retention. |
 
-To avoid SQLite WAL tearing, **always stop containers before copying files or snapshotting**:
+To avoid SQLite WAL tearing, **always stop containers before copying files or snapshotting**. For live production instances, you can first enable a maintenance window under **Admin → Status → Maintenance & Cleanup** (blocking new joins and uploads without cutting off active calls) and wait until drain status reaches `ready`:
 
 ```sh
 cd ~/chirp
@@ -98,4 +98,4 @@ Verify `sudo docker compose ps` and `chirp version`. If an external Nginx contai
 
 > [!IMPORTANT] Strict Schema Validation & Breaking Upgrade Policy
 > - **Do not restore stale backups**: Restoring an older `authorization.db` drops newer device revocations—and clients that already saw higher log sequence numbers **will reject** stale regressed snapshots. Always restore a matching, consistent backup set (`chirp.db`, `authorization.db`, `attachments/`, and keys). [Security Boundaries](/en/reference/security)
-> - **`2026.12.2.N5-alpha` (Business Schema `24` + Auth Schema `1`) drops in-place migrations**: The server only opens empty databases or exact Schema `24` / Auth Schema `1` stores, and `-upgrade-db` / `-restore-legacy-db` CLI flags have been removed. Schema `23` databases cannot start on `2026.12.2.N5-alpha` (startup aborts before enabling WAL, leaving files untouched). Stay on the previous image to keep Schema `23` data, or archive old volumes first to initialize fresh Schema `24` stores and run `admin bootstrap`.
+> - **`2026.12.6.B1-alpha` (Business Schema `26` + Auth Schema `2`) requires clean schema alignment**: The server only opens empty databases or exact Business Schema `26` / Authorization Schema `2` stores with no in-place migration from `2026.12.2.N5-alpha` (Schema `24` / `1`) or older releases (startup aborts read-only before enabling WAL, leaving files untouched). Stay on the previous image to keep existing Schema `24` / `1` data, or archive old volumes first to initialize fresh Schema `26` / `2` stores, update `compose.yaml` (including `LIVEKIT_METRICS_URL` and internal LiveKit `prometheus.port: 6789`), and run `admin bootstrap`.

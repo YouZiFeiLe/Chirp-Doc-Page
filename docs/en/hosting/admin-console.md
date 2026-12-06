@@ -18,7 +18,7 @@ Inspect every approved member's account status (**Active / Banned**), current ro
 
 - **Rename member**: Click **Edit** to open the **Rename member** dialog (1–80 chars, synced on next room join).
 - **Ban permanently**: Use the row-level **Ban permanently** action to immediately terminate active sessions, disconnect all voice rooms, and place the account and all associated devices on the immutable blacklist (username remains reserved).
-- **Sign out session**: Forces the current native client session to sign out without banning the account—the user can sign back in via Passkey anytime.
+- **Sign out session**: Forces the current native client session to sign out without banning the account—the user can sign back in via Passkey anytime. Starting in `2026.12.6.B1-alpha`, sign-out, room removal, and end-call actions freeze targets atomically in SQLite and return **`202 Accepted`** with a tracked cleanup operation processed asynchronously in two stages (group eviction before LiveKit media removal; monitor or retry under **Status → Maintenance & Cleanup**; stale targets return `409 ADMIN_TARGET_CHANGED`).
 - **Devices & permanent blacklist**: Click **Devices** to inspect registered hardware (name, platform, device fingerprint, first-registered and last sign-in timestamps), or audit the global **Permanent blacklist**.
   > [!CAUTION] Revoking a member's last valid device bans the account permanently (subject to Last-Admin Protection)
   > Self-service clients prevent users from revoking their own last device. In `/admin/`, admins can revoke member devices; revoking a non-sole-admin account's **final active device** places both account and device on the immutable blacklist permanently—the handle is never freed and `.chirpkey` cannot unban it. Starting in `2026.12.2.N5-alpha`, device revocation also enforces **Last-Administrator Protection**, rolling back with `409 LAST_ADMINISTRATOR` if the action would leave zero active admins (promote another admin via server CLI first).
@@ -41,7 +41,7 @@ Uses a master-detail workspace with a **Rooms** directory on the left and live s
   ::: info Password updates apply to new entries only
   Changing or removing a room password **affects only subsequent joins**; current callers remain connected, and passwords never participate in voice encryption. Use **Remove** or **End current call** to clear a room immediately.
   :::
-- **Active media connections & moderation**: View active LiveKit callers, kick individual members (**Remove** revokes that room entry only), or click **End current call** to close all secure groups and media sessions in that room.
+- **Active media connections & moderation**: View active LiveKit callers, kick individual members (**Remove** revokes that room entry only), or click **End current call** to freeze active targets atomically and enqueue background cleanup across secure groups and LiveKit media (monitor or retry under **Status → Maintenance & Cleanup**).
 
 ### 4. Versions (Client versions)
 
@@ -52,9 +52,16 @@ Four interactive platform selector cards (`iOS`, `macOS`, `Windows`, `Android`; 
 | **Latest version / build** | Three integers (e.g., `2026.11.24`) + positive build integer | Signals available updates to clients. |
 | **Minimum supported version / build** | Must not exceed the corresponding latest version/build | Compares 3-part tuple first, then build integer. Older clients fail discovery, code exchange, or QR claim with `CLIENT_UPDATE_REQUIRED`. |
 
-### 5. Status (Service status)
+### 5. Status (Runtime Monitoring, Call Quality & Maintenance)
 
-Four clickable overview cards at the top summarize **Active members**, **In voice rooms**, **Pending requests**, and **Voice service** health; the Status view displays LiveKit management API connectivity, SQLite engine version, transport (`UDP · End-to-end encrypted`), single-device session enforcement, and a quick **Health endpoint** link (`/healthz`).
+Starting in `2026.12.6.B1-alpha`, the **Status** view expands into four sub-views polling `/admin/api/runtime` and `/admin/api/operations` every 5 s (strictly zero-PII, never touching plaintext messages or member identities, with a 15 s staleness cutoff):
+
+- **Monitoring**: Displays 4 KPI cards (business API req/s, 5xx %, API P95 latency, active group members), interactive 1 min / 5 min traffic trend chart, utilization bars (attachment quota, transfer slots, DB pool), 7-operation server P95/P99 latency table, subsystem detail cards, and an automated **Capacity Warnings** banner (free space `< 1 GiB`, quota `≥ 90%`, near-limit authorization histories, LiveKit health, or cleanup failures).
+- **Call Quality**: Backed by LiveKit's internal Prometheus port (`LIVEKIT_METRICS_URL=http://livekit:6789/metrics`) and webhooks, plotting **5 min (15 s buckets)** and **1 hour (60 s buckets)** uplink/downlink packet loss, jitter P95, and RTT P95 curves alongside publish/subscribe timings, RTC join stability, and abnormal disconnect / 60 s short-rejoin counts.
+- **Maintenance & Cleanup**:
+  - **Maintenance window**: Schedule or extend a **1–1440 minute** (up to 24 h) maintenance window or reopen manually. Active maintenance shows a banner across `/admin/` and all clients, rejects new room joins and new attachments with `503 MAINTENANCE_ACTIVE`, and clears uncommitted reservations while preserving active calls and in-flight transfers. Planned deadlines are advisory only and never auto-reopen on expiry or restart. A live 10-counter **drain readiness** indicator (`off` / `draining` / `unknown` / `ready`) shows when it is safe to stop containers.
+  - **Async cleanup queue**: Lists up to 100 tracked member-removal, force sign-out, and end-room operations from the past 24 h with per-stage (`database` / `group` / `media`) status, 5× exponential backoff retries, and one-click retry for `needs_attention` entries.
+- **Configuration**: Displays LiveKit management API connectivity, SQLite engine version, transport (`UDP · End-to-end encrypted`), single-device session enforcement, the `/healthz` link, and the E2EE privacy boundary notice.
 
 ## Administrator CLI Reference
 

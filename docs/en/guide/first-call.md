@@ -41,8 +41,10 @@ Your account root private key **never leaves your devices**. Administrators cann
 3. **Compare codes out-of-band**: Look at each other's screens in person or read all **three code groups in order** over an already trusted channel (such as a phone call or existing encrypted chat). Tap **Confirm** only when every digit matches on both screens. Cancel immediately if even a single digit differs.
 4. **Key readiness & manual unmute**: As soon as every device in the room is mutually verified and OpenMLS finishes keying, the room switches to **Secure Connection Ready**. Everyone joins **muted by default**—click unmute, grant microphone permission, say hello, and enjoy your first encrypted call!
 
-::: tip When a third friend joins the room
-Device trust is **pairwise**. Even if you and Alex already trust each other, when Sam walks into the room with their device, both you and Alex must compare safety codes with Sam once. While any device remains unverified, voice, text chat, and file transfers automatically pause across the room until full keying completes.
+::: tip When a third friend joins the room (queued smooth join & normal-join confirmation)
+Device trust is **pairwise**. Even if you and Alex already trust each other, when Sam walks into the room with their device:
+- If Sam's current device already shares mutual device trust with both you and Alex, Chirp uses **smooth join** (concurrent trusted entrants queue FIFO up to 64 per room) so your call continues without interruption.
+- If any pair is unverified or smooth join falls back to a normal key-changing join, Sam sees a **"Join with a key change?"** confirmation prompt noting that room keys will rotate, audio may pause briefly, and safety verification continues normally; once confirmed, voice, chat, and files pause until everyone completes SAS verification and re-keying.
 :::
 
 ## Quick Troubleshooting

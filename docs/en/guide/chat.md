@@ -6,7 +6,7 @@ Once everyone in a room completes pairwise device verification, open the chat dr
 
 By design, **Chirp servers never store room chat history**. Every text message and attachment descriptor travels over an end-to-end encrypted [WebRTC](https://www.w3.org/TR/webrtc/) data channel solely between currently online participants in that room:
 
-- **Length cap**: Up to **4,096 UTF-8 bytes** per message (remember CJK characters typically take 3 bytes and emoji 4 bytes); whitespace-only messages are rejected.
+- **Length cap & clustering**: Up to **4,096 UTF-8 bytes** per message (remember CJK characters typically take 3 bytes and emoji 4 bytes); whitespace-only messages are rejected. Consecutive messages from the same sender within **2 minutes** cluster automatically with compact spacing and hidden duplicate headers.
 - **In-memory session buffer**: Each client keeps up to the **1,000 most recent** messages/attachment items during the active room stay.
 - **Immediate wipe on exit**: As soon as you **leave the room, switch rooms, get removed by an admin, switch login sessions, or quit the app**, chat history and unsent drafts vanish instantly. Rejoining or arriving late never surfaces older messages.
 - **Pause during security changes**: Whenever someone enters, leaves, or brings an unverified device, sending locks automatically until the room completes re-keying.
@@ -23,7 +23,7 @@ Chirp attachments use split end-to-end encryption: the sender generates a fresh 
 1. **Ensure recipients are online & ready**: Before picking a file, make sure intended recipients are **already inside the room** and the room is secure:
    - **Standard files**: Up to **100 MiB** plaintext (including 0-byte files; exceeding 100 MiB triggers `ATTACHMENT_TOO_LARGE`).
    - **Previewable images**: JPEG, PNG, HEIC, WebP, or GIF up to **20 MiB** and **60 megapixels** total. GIFs animate on export; inside chat bubbles only the first frame previews. Images larger than **20 MiB** (up to **100 MiB**) are automatically sent as standard downloadable files without inline thumbnails or previews.
-2. **Encrypt & upload**: Your client encrypts locally and uploads 1 MiB network blocks. Interrupted uploads can be resumed within **15 minutes** of creation.
+2. **Encrypt, upload & delivery summary**: Your client encrypts locally and uploads 1 MiB network blocks. Interrupted uploads can be resumed within **15 minutes** of creation (if an administrator activates a maintenance window, new attachments are paused while in-flight transfers finish cleanly). Senders can also expand outgoing attachment cards to view **Confirmed / Pending / Skipped** delivery counts and check whether the server staging directory has been removed after delivery ends.
 3. **Auto-download & verify**: Recipients who were online when sending began queue downloads automatically, verify the full ciphertext SHA-256 and per-record AEAD tags, and unlock preview/export.
 4. **Missed deliveries**: Friends who join **after you hit Send**, or stay disconnected past the **6-second** SSE grace window, are marked `skipped` and cannot fetch that file later—re-send once they are back and ready.
 

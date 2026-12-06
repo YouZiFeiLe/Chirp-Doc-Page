@@ -29,8 +29,8 @@ In **Voice Settings**, click **Local Mic Test** and **Stop & Listen** (mutually 
 
 ## Cross-Platform Window & Background Behavior
 
-- **macOS**: Closing the last window **keeps your call running in the background**; reopen any window to return to the same call, and press `Cmd + Q` to quit cleanly.
-- **Windows**: Clicking `×` on the last main window **ends the call immediately and terminates both `Chirp.exe` and `Chirp.Protocol.exe`**, notifying peers right away. If Windows Hello login resumption is enabled and within the original expiry window, relaunching prompts Windows Hello to restore the account session (room re-entry is still required).
+- **macOS**: Uses a single-instance single main window with an in-window blurred settings overlay (`⌘,`). Closing the window **keeps your call and chat drafts running in the background**; reopen the window to return to the same call, and press `Cmd + Q` to quit cleanly.
+- **Windows**: Uses a single main window paired with a native system tray icon (left-click brings the window to front; right-click opens **Exit Chirp**). Clicking `×` on the main window **ends the call immediately and terminates both `Chirp.exe` and `Chirp.Protocol.exe`**, notifying peers right away. If Windows Hello login resumption is enabled and within the original expiry window, relaunching prompts Windows Hello to restore the account session (room re-entry is still required).
 - **iOS / Android**: Calls and scheduled key rotations survive screen lock and backgrounding (Android uses Core-Telecom + foreground service), and returning while the process is alive skips extra prompts. If an external phone call, FaceTime call, or another app permanently takes over audio focus, Chirp automatically leaves the room and releases the mic (`CLIENT_AUDIO_TAKEN_OVER`). **Force-swiping Chirp out of Recents** terminates the call and RAM session immediately; if valid cold-launch resumption is stored within the 20-hour window, reopening prompts biometrics to resume (explicit sign-out or missing resumption falls back to Passkey).
 - **Smooth join & mic intent preservation**: When trusted peers join an active room or media keys rotate smoothly, existing participants stay connected without interruption, and your explicit muted/unmuted mic choice before or during the call is preserved across setup and rotations.
 
@@ -52,7 +52,8 @@ Adding someone as a friend does **not** authorize encrypted calls:
 
 In short: **Friends identify people; safety codes authenticate devices.** If a friend buys a new phone, they stay on your Friends list, yet everyone verifies their new device once.
 
-## Language Preference & Diagnostic Logs
+## Language Preference, In-App Diagnostics & Diagnostic Logs
 
 - **Interface language**: Choose **简体中文**, **English**, or **Follow System** under Settings. Switching takes effect immediately without dropping calls.
+- **Call & Sign-in Diagnostics panel**: Built into all four clients (accessible from the room toolbar or Settings), displaying local read-only sign-in and device certificate countdowns, current admission expiry and next key rotation, attachment stream and upload/download counts, OS microphone permissions, active I/O devices, and per-peer packet loss, jitter, RTT, and latest authenticated voice timestamp—kept strictly on device and never uploaded.
 - **Local diagnostic logs (`.chirplog`)**: **Off by default** and configurable both before and after login. When enabled, Chirp logs sanitized timing, status codes, and crypto frame stats locally on a **24-hour rolling window** (never chat plaintext, attachments, server URLs, Passkeys, or secrets). Click **Export Logs** to save a single 24h `.chirplog` archive, or **Clear Logs** anytime. [Client Log Specification](/en/reference/chirplog)

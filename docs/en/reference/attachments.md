@@ -30,15 +30,15 @@ All routes share `/v1/rooms/{room}/attachments` and require **`Authorization: Be
 
 | Endpoint | Request Rules & Behavior |
 | --- | --- |
-| `POST` (root) | Strict JSON: `id` (16B lowercase hex), `entry_id`, `ciphertext_size`, `ciphertext_sha256` (32B hex), `recipients` (≤ 256). Returns `201`. |
-| `GET` (root) | Lists entry-visible objects, `server_id`, and `revision`. |
+| `POST` (root) | Strict JSON: `id` (16B lowercase hex), `entry_id`, `ciphertext_size`, `ciphertext_sha256` (32B hex), `recipients` (≤ 256). Returns `503 MAINTENANCE_ACTIVE` for new reservations while maintenance is active (exact retries succeed). Returns `201`. |
+| `GET` (root) | Lists entry-visible objects, `server_id`, and `revision`; attaches sender-only `delivery` (`pending`/`received`/`skipped` counts, zero recipient identities) for the sender's active entry. |
 | `GET /events` | Attachment SSE stream (`state` events pulse list refresh; latest stream replaces prior for same `entry_id`; idle unsubscribed rooms are reclaimed every minute, so `revision` may jump monotonically). |
-| `GET /{id}` | Returns object state, upload progress, and chunk digests (`chunk_sha256`). |
+| `GET /{id}` | Returns object state, upload progress, and chunk digests (`chunk_sha256`); senders also receive `delivery` and, once terminal (`delivered`/`cancelled`/`expired`), `server_copy` (`removed`/`cleanup_pending`/`unknown`). |
 | `PUT /{id}/chunks/{index}` | Sequential 0-indexed 1 MiB uploads (`application/octet-stream`, exact `Content-Length`). Idempotent retries return `204`. |
 | `GET /{id}/chunks/{index}` | Streams full chunks (`200`) or single byte `Range` reads (`206` + `Content-Range`, `416` on out-of-bounds). All four native clients request 128 KiB segments normally / 64 KiB when voice-constrained using `Range` (even on short tail chunks) and strictly require `206` + matching `Content-Range`, while the server runs a lightweight boolean SQLite check before every `≤ 64 KiB` write. |
 | `POST /{id}/pause` / `cancel` | Empty POST pausing or cancelling an incomplete upload. |
 | `POST /{id}/complete` | Empty POST; verifies full chunk chain + `ciphertext_sha256` before transitioning to `completed`. |
-| `POST /{id}/received` | Strict JSON `{"ciphertext_sha256": "..."}`; called **only after disk write, full hash verification, and per-record AEAD check**. |
+| `POST /{id}/received` | Strict JSON `{"ciphertext_sha256": "..."}`; called **only after disk write, full hash verification, and per-record AEAD check** (idempotent duplicates no longer trigger redundant room SSE wakeups). |
 
 ::: info State Transitions & HTTP Status Codes
 - JSON payloads fix `protocol_version=3` and `chunk_bytes=1048576`.
@@ -68,4 +68,4 @@ All routes share `/v1/rooms/{room}/attachments` and require **`Authorization: Be
 - **256 KiB AES-256-GCM records** (16B tag appended per record, decoupled from 1 MiB HTTP chunks; even 0-byte files emit 1 authenticated record).
 - **12B Nonce & AAD**: `4 zero bytes + 64-bit big-endian record index`. UTF-8 AAD (`Chirp attachment AES256GCM v1`) binds **room ID, sender identity, object ID, plaintext size, record count, and record index**—stopping truncation, reordering, or splicing completely.
 - **Thumbnail subkey**: Derived via `HKDF-SHA256` (`salt = object ID`, `info = "Chirp attachment thumbnail v1"`) using random Nonce and `index = -1` AAD.
-- **Server `os.Root` & client `AttachmentLease` teardown**: Server rejects symlinks and colocated DB paths, caps global chunk handles at 16, `fsync`s sequential writes before SQLite commit, and cleans orphans on boot. Clients hold ciphertext solely in cloud-excluded directories and **destroy in-memory `AttachmentLease` keys before cancelling transfers and scrubbing disk files**. [Apple Cache](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCache.swift) · [Android Attachments](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomAttachments.kt) · [Windows Attachments](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/attachment_session_windows.go)
+- **Server `os.Root`, per-ID locking & client `AttachmentLease` teardown**: Server rejects symlinks and colocated DB paths, caps global transfer slots at 16, uses per-attachment read/write/create locks with deferred `discard` cleanup ([`attachment_files.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/attachment_files.go)) so cross-object transfers never block each other, `fsync`s sequential writes before SQLite commit, and cleans orphans on boot. Clients hold ciphertext solely in cloud-excluded directories and **destroy in-memory `AttachmentLease` keys before cancelling transfers and scrubbing disk files**. [Apple Cache](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCache.swift) · [Android Attachments](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomAttachments.kt) · [Windows Attachments](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/attachment_session_windows.go)

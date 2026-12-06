@@ -38,8 +38,8 @@ Probe health and discovery endpoints in a second terminal (`X-Chirp-*` headers m
 ```sh
 curl --fail http://localhost:18115/healthz
 curl --fail --include http://localhost:18115/authorization/healthz
-curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.2' \
-  -H 'X-Chirp-Build: 5' http://localhost:18115/v1/client-config
+curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.6' \
+  -H 'X-Chirp-Build: 1' http://localhost:18115/v1/client-config
 ```
 
 ## Server & Web UI Automated Tests
@@ -48,7 +48,7 @@ Run race detection, Go tests, `go vet`, and frontend unit tests on Linux/macOS: 
 
 ```sh
 sh scripts/test-sqlite.sh local
-node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs
+node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs internal/adminhttp/runtime_test.mjs
 ```
 
 On native **Windows**, run router, store, and frontend tests directly (POSIX `0400`/`0600` seed permission tests run inside Docker via `sh scripts/test-sqlite.sh docker`): [Key Permission Check](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go)
@@ -57,7 +57,7 @@ On native **Windows**, run router, store, and frontend tests directly (POSIX `04
 go run ./cmd/chirp version
 go test ./internal/httpapi ./internal/passkeyhttp ./internal/adminhttp ./internal/group ./internal/store
 go vet ./...
-node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs
+node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs internal/adminhttp/runtime_test.mjs
 ```
 
 ## Shared Rust & Cross-Language Vector Tests
@@ -82,25 +82,24 @@ Run sequentially from repo root once Swift and native artifacts are built (they 
 
 ### Local Open-Source Docker Image Verification
 
-Simulate CI by building the `public` target, verifying embedded trust offline, and running HTTP-01 + DNS-01 Compose smoke tests: [Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [Compose Verification Script](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-open-source-compose.sh)
+Simulate CI by building the `public` target and verifying embedded trust offline: [Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [Docker Regression Script](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py)
 
 ```sh
 docker build --platform linux/amd64 --target public -f deploy/Dockerfile -t chirp-server:local-check .
 docker run --rm -i --network none --read-only chirp-server:local-check authorization \
   -key-file /usr/share/chirp/authorization-key.default -verify-trust /dev/stdin \
   < Client/apple/Shared/Resources/AuthorizationTrust.json
-sh scripts/test-open-source-compose.sh chirp-server:local-check
 ```
 
-::: info Source-build Compose suites in repo
-`scripts/test-ci.py` and `scripts/test-v5-docker.py` target the source-built `deploy/compose.yaml` stack. Always validate published `scratch` release images with `test-open-source-compose.sh`.
+::: info Source-build Compose suite in repo
+`scripts/test-v5-docker.py` exercises the source-built `deploy/compose.yaml` container stack. Use root `compose.yaml` for production prebuilt deployments.
 :::
 
 ## Offline UI & Web Previews
 
 Preview Sign-In, Registration, Admin Console, and macOS views without running SQLite or LiveKit:
 
-- **Web previews**: Run `python3 design-system/preview-web.py` (Python 3.9+), then browse `http://127.0.0.1:18761/` (`?appearance=dark`, `/register?state=receipt`) and `http://127.0.0.1:18762/admin/`. [Preview Script](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/preview-web.py) · [Design Tokens](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/design-tokens.json)
+- **Web previews**: Run `python3 Client/Branding/design-system/preview-web.py` (Python 3.9+), then browse `http://127.0.0.1:18761/` (`?appearance=dark`, `/register?state=receipt`) and `http://127.0.0.1:18762/admin/` (includes mock runtime monitoring, call quality, and maintenance window data). [Preview Script](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/preview-web.py) · [Design Tokens](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/design-tokens.json)
 - **macOS offline previews**: Run `./scripts/build_and_run.sh --design-preview`, or append `--identity-setup-preview`, `--attachment-transfer-preview`, `--room-information-preview`, or `--device-verification-preview`. [Icon Export Script](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/export-apple-icons.py)
 
 ## Localization & Error Code Sync

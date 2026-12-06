@@ -37,7 +37,7 @@ Chirp 将「向服务器证明准入资格的凭证」与「终端之间加密�
 > [!NOTE] 不同平台的本地身份库与后台行为差异
 > - **Windows** 将设备私钥、证书和检查点以当前用户 DPAPI 加密保存于 `identities.v5`。[Vault 源码](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/vault_windows.go)
 > - **Android** 使用 Android Keystore 密钥保护身份库与进行中的浏览器授权状态；若从系统最近任务中强行划掉应用进程，通话与内存 Bearer 会立即销毁，下次打开在有效 20 小时恢复窗口内通过 `BIOMETRIC_STRONG` 解锁并经设备签名恢复（主动退出或无恢复记录时需重新 Passkey 登录）。[IdentityVault 源码](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/IdentityVault.kt) · [BiometricLoginVault 源码](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/BiometricLoginVault.kt)
-> - **Android APK 签名说明**：开源版 Android 签名密钥库随源码公开，因此任何持有源码的人都能签出相同指纹的 APK，安装包来源仍需通过可信分发渠道核实。[Android 签名详情](/development/clients#android-发布签名与验证)
+> - **Android APK 签名说明**：自 `2026.12.2.N5-alpha` 起，GitHub Releases 预编译 APK 已切换为不随源码仓库公开私钥的 `ChirpApp Github Version` 证书（替代早期随源码公开的 `Chirp Open Source` 测试签名）；安装时仍建议通过官方 GitHub Releases 或可信自建管理员渠道核实安装包来源。[Android 签名详情](/development/clients#android-发布签名与验证)
 
 ## 设备身份、配对与 SAS 互认机制
 
@@ -100,7 +100,7 @@ Chirp V5（协议标识 `chirp-mls-authenticated-v5`）仅支持去中心化的�
 
 服务端默认每 **60 秒**触发一次例行密钥轮换；为防止长周期配置或服务端异常导致旧密钥超龄，客户端还会独立执行硬性兜底：**本地密钥年龄满 90 秒时主动发起重建，满 120 秒则强制停发退役**（不受服务端配置干扰），且遇到单调时钟读取失败或倒退时立即作废当前轮与候选轮全部密钥。
 
-所有签名入房（`join`）与平滑预备（`admit_prepare`）请求**必须**同时声明 `smooth_join: true` 与 `smooth_rotation: true`。当在场全员设备彼此互信时，既可在稳定名单下无断麦切换，也可通过 `Chirp smooth join consent v1` 同意声明让新互信成员在房外预配钥后无缝接入（流程详情见[已互信设备平滑入房](/changelog/2026-12-02-n5-alpha#smooth-join)）。
+所有签名入房（`join`）与平滑预备（`admit_prepare`）请求**必须**同时声明 `smooth_join: true` 与 `smooth_rotation: true`。当在场全员设备彼此互信时，既可在稳定名单下无断麦切换，也可通过 `Chirp smooth join consent v1` 同意声明让新互信成员在房外预配钥后无缝接入（多成员并发请求自动进入单房最多 64 人的有界 FIFO 队列，队列满返回 `429 JOIN_QUEUE_FULL`；若回退普通换钥入房且房间非空或正处于通话中，客户端会弹出二次确认框避免无意中断他人通话；详见[已互信设备平滑入房](/changelog/2026-12-02-n5-alpha#smooth-join)与[入房排队说明](/changelog/2026-12-06-b1-alpha#join-queue)）。
 
 - **提前预装**：服务端在轮换点前 `min(12 秒, 轮换间隔 / 2)` 开启候选轮，并通过 `rotation_revision` 通知各端在隔离的原生存储中生成候选密钥。客户端校验成员集合完全一致后，将新密钥**预装到备用槽位**（LiveKit 提供器使用 2 个槽位，自动棘轮窗口设为 0，并禁用 SIF 明文绕过），随后提交确认。
 - **零中断切换**：到达轮换点且全员确认后，服务端进入 `switching`。各客户端将发送槽索引切换至新槽并报告 `activation`，期间**无需重建 RTP 加密器，也不会重置帧计数器或中断音频采集**。旧接收槽会额外保留 **1 秒**以兼容网络在途旧帧，随后用安全随机材料彻底覆盖擦除。

@@ -6,7 +6,7 @@ Chirp 的四个原生客户端（macOS、iOS、Android、Windows）以及 Passke
 
 ## 统一设计规范（Chirp — Together）
 
-所有端共享 [`design-tokens.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/design-tokens.json)（v2）定义的品牌语义视觉规范，确保浅色、深色与系统高对比度模式下都能保持柔和克制的阅读与通话体验：
+所有端共享 [`design-tokens.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/design-tokens.json)（v2）定义的品牌语义视觉规范，确保浅色、深色与系统高对比度模式下都能保持柔和克制的阅读与通话体验：
 
 | 视觉维度 | 跨端统一标准（`design-tokens.json` v2） |
 | --- | --- |
@@ -36,13 +36,13 @@ Chirp 的四个原生客户端（macOS、iOS、Android、Windows）以及 Passke
 
 在实际运行中，客户端之间并不是孤立运行的，而是通过以下五条精确的协议联动链路实现**跨平台无缝互通**：
 
-1. **服务发现与版本准入联动**：四端启动确认地址时均请求 `GET /v1/client-config` 并携带 `X-Chirp-Platform`、`X-Chirp-Version`、`X-Chirp-Build`，使服务端可按平台精准下发版本策略与统一端点。
+1. **服务发现与版本准入联动**：四端启动确认地址时均请求 `GET /v1/client-config` 并携带 `X-Chirp-Platform`、`X-Chirp-Version`、`X-Chirp-Build`，强制核验 `diagnostics`、`attachment_delivery_summary`、`join_queue`、`maintenance` 等能力标记，使服务端可按平台精准下发版本策略与统一端点。
 2. **跨平台登录与授权接力联动**：
    - 桌面端（macOS / Windows）或 Android 可生成一次性登录二维码，由持有 Passkey 的手机访问同域 `/device` 完成授权；
    - 换机时任意两台设备（例如 iPhone 与 Windows 电脑）可通过 `chirp-device-pair-v1` 互相扫码或导入 PNG 二维码图片签发设备证书，或跨平台通用导入 `.chirpkey`。
-3. **目录 SSE 与状态快照联动**：四端均订阅 `GET /v1/events` SSE 事件流；当管理员在 `/admin/` 修改房间名、描述、移除成员或有新成员加入时，服务端推送 `revision` 变化，各端随即拉取 `GET /v1/state` 刷新权威状态。
-4. **群组状态机、平滑换钥与平滑入房联动**：四端在签名 `join` 中均声明 `smooth_rotation: true` 与 `smooth_join: true`。当房间内混用 macOS、iOS、Android 与 Windows 客户端时，Go 群组协调器协同全员提前预装候选轮密钥并在 `switching` 阶段同步切换发送槽；成员加入时默认通过平滑入房与同意信号协同接入，保持现存成员的持续通话体验与麦克风意图；若发生异常掉线则广播新 `generation` 重建群组。
-5. **媒体加密与聊天/附件互通联动**：四端均使用相同的 [Opus](https://opus-codec.org/) 帧尾密封格式（`TOC | ciphertext | tag | IV | 12 | key index`）、相同 [HKDF](https://datatracker.ietf.org/doc/html/rfc5869) 密钥派生（`LKFrameEncryptionKey`）、相同的可靠数据通道 JSON 信封（`RoomChat`）、相同 v3 附件协议（256 KiB AES-256-GCM 分片 + 1 MiB HTTPS 分块与严格 HTTP `206` 128/64 KiB `Range` 分段流控下载）以及统一支持 `Chirp-Authorization-Cursors` 增量授权校验，实现完全透明的跨系统语音与文件互传。
+3. **目录 SSE、维护窗口与个人诊断联动**：四端均订阅 `GET /v1/events` SSE 事件流并在变动时拉取 `GET /v1/state`（含 `server_time` 与 `maintenance`），及时响应管理员房间配置、移出操作与维护窗口状态，并通过只读 `GET /v1/diagnostics` 在本机诊断面板聚合展示登录/证书倒计时、附件流与音轨质量。
+4. **群组状态机、平滑换钥与排队平滑入房联动**：四端在签名 `join` 中均声明 `smooth_rotation: true` 与 `smooth_join: true`。当房间内混用 macOS、iOS、Android 与 Windows 客户端时，Go 群组协调器协同全员提前预装候选轮密钥并在 `switching` 阶段同步切换发送槽；成员加入时通过平滑入房（并发自动进入单房最多 64 人的 FIFO 排队槽）与同意信号协同接入，回退普通换钥入房且房间非空或正处于通话中时四端均弹窗二次确认，保持现存成员的持续通话体验与麦克风意图；若发生异常掉线则广播新 `generation` 重建群组。
+5. **媒体加密与聊天/附件互通联动**：四端均使用相同的 [Opus](https://opus-codec.org/) 帧尾密封格式（`TOC | ciphertext | tag | IV | 12 | key index`）、相同 [HKDF](https://datatracker.ietf.org/doc/html/rfc5869) 密钥派生（`LKFrameEncryptionKey`）、相同的可靠数据通道 JSON 信封（`RoomChat`，全端统一 2 分钟同发送者消息聚合）、相同 v3 附件协议（256 KiB AES-256-GCM 分片 + 1 MiB HTTPS 分块、严格 HTTP `206` 128/64 KiB `Range` 分段流控下载及发送者投递摘要/暂存回收核查）以及统一支持 `Chirp-Authorization-Cursors` 增量授权校验，实现完全透明的跨系统语音与文件互传。
 
 ## 按平台深入阅读
 

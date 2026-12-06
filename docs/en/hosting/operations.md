@@ -23,6 +23,7 @@ The root `compose.yaml` reads `.env` in the same directory (recommended host: De
 | `CHIRP_LOG_SERVER_URL` | empty | Base HTTP(S) endpoint for VictoriaLogs (no query string, auth, or fragment). |
 | `CHIRP_TOKEN_TTL` | `5m` | Short-lived LiveKit room [JWT](https://datatracker.ietf.org/doc/html/rfc7519) lifetime (`1s` to `15m`). |
 | `CHIRP_GROUP_ROTATION` | `60s` | Scheduled E2EE room key rotation period (`30s` to `30m`). |
+| `LIVEKIT_METRICS_URL` | `http://livekit:6789/metrics` | Optional internal LiveKit Prometheus endpoint powering **Admin → Status → Call Quality**. Leave empty to disable; startup validation blocks public plaintext HTTP, URL credentials/queries/fragments, and LiveKit Cloud domains, and scraping disables HTTP redirects. |
 | `CHIRP_AUTHORIZATION_KEY_FILE` | `/usr/share/chirp/authorization-key.default` | Authorization snapshot signing seed path. Prebuilt image embeds the open-source default seed; mount your own key for private trust control. [Signing Keys](/en/reference/authorization-keys) |
 
 ## Public Compose vs. Source-Build Compose
@@ -47,7 +48,7 @@ Apply these exact routing rules whether using bundled SWAG or your own [Nginx](h
 | --- | --- | --- |
 | `/rtc` and `/rtc/*` | `livekit:7880/TCP` | Preserve full path and query string, pass `Upgrade` / `Connection` WebSocket headers, set long timeout (`3600s`). |
 | `/authorization/v5/*` | `app:18115/TCP` | Preserve raw path, enforce rate limit (e.g., `10r/s`) and small body cap (`64k`), disable caching. |
-| `/twirp/*`, `/internal/*` | Return `404` at proxy | Internal `app` ↔ `livekit` traffic only (Twirp admin RPCs and LiveKit callbacks to `http://app:18115/internal/livekit/webhook`)—never expose publicly. |
+| `/twirp/*`, `/internal/*`, LiveKit `6789/TCP` | Return `404` at proxy / internal only | Internal `app` ↔ `livekit` traffic only (Twirp RPCs, LiveKit webhooks to `http://app:18115/internal/livekit/webhook`, and LiveKit Prometheus `http://livekit:6789/metrics`)—never publish or reverse-proxy publicly. |
 | All other HTTP (`/register`, `/admin/`, `/v1/`, etc.) | `app:18115/TCP` | Forward `Host`, `X-Forwarded-Proto`, `X-Real-IP`, and disable buffering (`proxy_buffering off`) so [SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html) streams instantly. |
 | Encrypted voice media | Direct to media host `7882/UDP` | Bypasses Nginx completely. TURN, media TCP fallback, and public IP probing remain disabled. |
 
@@ -105,7 +106,7 @@ Apply with `docker compose up -d nginx`, then target `app:18115` and `livekit:78
 
 ## Ephemeral Dev / Clean-Slate Stacks
 
-Chirp initializes only empty databases; existing files must exactly match **business Schema `24`** and **authorization Schema `1`** along with exact `sqlite_schema` DDL and required rows before WAL is enabled (no automatic migrations; prunes 6 expiring tables every 5m and runs hourly `optimize` + `PASSIVE` checkpoints). To test bootstrap or schema creation cleanly without touching production volumes, stop conflicting port listeners and start a separate project name:
+Chirp initializes only empty databases; existing files must exactly match **business Schema `26`** and **authorization Schema `2`** along with exact `sqlite_schema` DDL and required rows before WAL is enabled (no automatic migrations; prunes 7 expiring tables every 5m and runs hourly `optimize` + `PASSIVE` checkpoints). To test bootstrap or schema creation cleanly without touching production volumes, stop conflicting port listeners and start a separate project name:
 
 ```sh
 sudo docker compose -p chirp-dev up -d --wait

@@ -15,7 +15,7 @@ V5 rests on **zero trust in transport, bounded trust in authorization history**:
 
 ## Authorization Endpoint Integration
 
-In Go, authorization endpoints share port `18115/TCP` inside the binary while isolating state inside **`authorization.db`** (`PRAGMA user_version = 1`, empty-only creation with strict DDL verification; per-version row storage with cumulative `receipt` digests and bounded read/write concurrency slots) and a dedicated Ed25519 seed (business DB requires `PRAGMA user_version = 24`). [App Wiring](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [Auth Server](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [Auth DB](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
+In Go, authorization endpoints share port `18115/TCP` inside the binary while isolating state inside **`authorization.db`** (`PRAGMA user_version = 2`, empty-only creation with strict DDL verification; per-version row storage with cumulative `receipt` digests, verified `account_bytes` capacity tracking, and bounded read/write concurrency slots) and a dedicated Ed25519 seed (business DB requires `PRAGMA user_version = 26`). [App Wiring](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [Auth Server](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [Auth DB](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
 
 | Route | Verification & Contract |
 | --- | --- |

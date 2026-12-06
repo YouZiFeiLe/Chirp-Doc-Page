@@ -145,3 +145,6 @@
 | `UNAVAILABLE` | 服务暂时不可用，请稍后重试 | The service is unavailable. Please try again later. |
 | `INVALID_PROOF` | 客户端签名或请求时效无效，请重新加入 | The client signature is invalid or the request has expired. Please rejoin. |
 | `ADMISSION_EXPIRED` | 本次入房已失效，请重新加入 | Your room entry authorization has expired. Please rejoin. |
+| `MAINTENANCE_ACTIVE` | 服务维护中，暂停新入房和发送新附件。请在维护解除后重试。 | Maintenance is in progress. Try joining or sending a new attachment again after maintenance ends. |
+| `JOIN_QUEUE_FULL` | 入房队列已满，请稍后重试。 | The room queue is full. Try again shortly. |
+| `CLIENT_JOIN_WAIT_EXPIRED` | 本次入房等待已超时，请重新申请加入。 | This join request timed out. Please request to join again. |

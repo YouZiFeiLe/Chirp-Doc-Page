@@ -15,7 +15,7 @@ V5 协议的设计前提是「**零信任传输层，有界信任授权历史**�
 
 ## 授权服务集成与端口规范
 
-在 Go 主服务进程中，授权模块与业务模块共享同一个 HTTP 监听端口（公开 Compose 容器内为 `18115/TCP`），但使用**完全独立的 `authorization.db` 数据库**（`PRAGMA user_version = 1`，仅空库初始化且结构不符拒绝启动；按账号根与版本分行存储事件并保留前缀摘要 `receipt`，为公开读取、追加与内部撤销复核分配独立有界并发名额）与独立的 Ed25519 签名种子（业务库要求 `PRAGMA user_version = 24`）。[应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [授权处理器](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [授权数据库](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
+在 Go 主服务进程中，授权模块与业务模块共享同一个 HTTP 监听端口（公开 Compose 容器内为 `18115/TCP`），但使用**完全独立的 `authorization.db` 数据库**（`PRAGMA user_version = 2`，仅空库初始化且结构不符拒绝启动；按账号根与版本分行存储事件并保留前缀摘要 `receipt` 与已校验的 `account_bytes` 容量计数，为公开读取、追加与内部撤销复核分配独立有界并发名额）与独立的 Ed25519 签名种子（业务库要求 `PRAGMA user_version = 26`）。[应用组装](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) · [授权处理器](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) · [授权数据库](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go)
 
 | HTTP 路由 | 职责与验证逻辑 |
 | --- | --- |

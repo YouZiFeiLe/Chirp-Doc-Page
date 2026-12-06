@@ -8,7 +8,7 @@ This evaluation summarizes static code analysis, dependency hardening review, an
 
 ### Code & Dependency Inventory
 
-- **Server & protocol core**: Go `1.27.4` (`golang.org/x/crypto v0.59.0`, `go-webauthn/webauthn v0.18.2`, `modernc.org/sqlite v1.64.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/ice/v4 v4.4.10`).
+- **Server & protocol core**: Go `1.27.4` (`golang.org/x/crypto v0.59.0`, `go-webauthn/webauthn v0.18.2`, `modernc.org/sqlite v1.64.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/ice/v4 v4.4.10`, `prometheus/client_model v0.6.3`, `prometheus/common v0.74.0`).
 - **Shared Rust crypto crate** (`Client/apple/MLS/native/Cargo.toml`): `openmls =0.9.2`, `vodozemac =0.11.2`, `ed25519-dalek 3.0.0`, `aes-gcm =0.11.1` (`zeroize` feature), `argon2 =0.6.0` (`zeroize` feature), [`zeroize`](https://docs.rs/zeroize/) `1.9.2`, `getrandom =0.4.3` (Rust `1.100.1`).
 - **Native clients & SDK patches**: Apple Swift 6 (`CryptoKit` + 11 patches for LiveKit Swift `2.20.1` + WebRTC `150.7871.09` + nanopb `0.4.9.3` + `ChirpVoiceReceiver.mm`), Android Kotlin (`AndroidKeyStore` + `livekit-2.31.0.patch` + WebRTC `150.7871.09` + FFI `0.16.0` + `voice_receiver.cpp`), Windows WinUI 3 + Go engine (DPAPI + Pion Go overlay + Sonora AEC3).
 
@@ -17,8 +17,8 @@ This evaluation summarizes static code analysis, dependency hardening review, an
 | Check | Result & Scope |
 | --- | --- |
 | `go vet ./...` | **Passed (0 warnings)** across the entire repository. |
-| Core security packages | `internal/identity`, `internal/authorization`, `internal/config`, `internal/store`, `internal/room`, `internal/passkeyhttp`, `internal/adminhttp`, `cmd/chirp` **all passed** (covering V5 test vectors, cert chains, CAS history chains, Argon2id room passwords, admin CSRF Origin protection, and config validation). |
-| Loopback socket suites | Packages binding `127.0.0.1` listeners (`internal/group`, `internal/httpapi`, `internal/httpserver`, `internal/httpstream`) require host/Docker environments permitting loopback socket binding (`sh scripts/test-sqlite.sh local` / `test-open-source-compose.sh`). |
+| Core security packages | `internal/identity`, `internal/authorization`, `internal/config`, `internal/store`, `internal/room`, `internal/telemetry`, `internal/passkeyhttp`, `internal/adminhttp`, `cmd/chirp` **all passed** (covering V5 test vectors, cert chains, CAS history chains, Argon2id room passwords, admin CSRF Origin protection, zero-PII telemetry bounds, and SSRF URL validation). |
+| Loopback socket suites | Packages binding `127.0.0.1` listeners (`internal/group`, `internal/httpapi`, `internal/httpserver`, `internal/httpstream`) require host/Docker environments permitting loopback socket binding (`sh scripts/test-sqlite.sh local` / `python3 scripts/test-v5-docker.py`). |
 
 ---
 
@@ -28,7 +28,7 @@ This evaluation summarizes static code analysis, dependency hardening review, an
 
 - **HTTPS/WSS enforcement**: Release clients reject `http://` at server discovery (only Debug permits `localhost`); HTTP clients configure `CheckRedirect` → `http.ErrUseLastResponse` to prevent redirect-based credential leakage or downgrade.
 - **Security headers & CSRF protection**: `/register`, `/device`, and `/admin/` serve `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and strict [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP) (`default-src 'self'; frame-ancestors 'none'; base-uri 'none'`). State mutations enforce Go stdlib `http.NewCrossOriginProtection()` alongside `HttpOnly; SameSite=Strict; Secure` session cookies.
-- **Internal isolation & Slowloris defense**: Reverse proxy rules and the Go mux return `404` for `/twirp/*` and `/internal/*`; HTTP server configures explicit timeouts (`ReadHeaderTimeout: 5s`, `ReadTimeout: 10s`, `WriteTimeout: 15s`, `IdleTimeout: 60s`).
+- **Internal isolation, metrics SSRF guards & Slowloris defense**: Reverse proxy rules and the Go mux return `404` for `/twirp/*` and `/internal/*`, LiveKit Prometheus (`6789/TCP`) stays internal-only, and `LIVEKIT_METRICS_URL` rejects public plaintext HTTP, credentials/queries, LiveKit Cloud domains, and redirects; HTTP server configures explicit timeouts (`ReadHeaderTimeout: 5s`, `ReadTimeout: 10s`, `WriteTimeout: 15s`, `IdleTimeout: 60s`).
 
 ### 2. Passkey Auth & Authorization History Chain (Rating: High)
 

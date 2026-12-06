@@ -32,5 +32,5 @@ Pair combinations across macOS, iOS, Android, and Windows, swapping talker/liste
 4. Exchange CJK text, images, and standard files both ways; export and compare SHA-256 digests.
 5. While in an active call, enter a wrong room password or cancel password prompt for `R2`—confirm the **active call continues undisturbed**; then enter the valid password and confirm clean single-room switch.
 6. Bring member C into the room, verify missing pairs, confirm post-keying default mute state, and confirm re-keying when C leaves.
-7. Test lifecycle behavior while transmitting audio/files: closing Mac window retains active call; closing Windows `×` tears down both processes immediately; test mobile lock/backgrounding.
+7. Test lifecycle behavior while transmitting audio/files: closing the single Mac window retains active call and chat drafts; on Windows verify tray left-click restore and right-click exit, and confirm closing `×` tears down both processes immediately; test mobile lock/backgrounding.
 8. Verify admin kick, new-device takeover, room re-entry, and force-quit/close relaunch (room chat wiped; explicit sign-out or missing resumption requires Passkey, while valid resumption triggers local biometric/Hello unlock).

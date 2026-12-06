@@ -38,8 +38,8 @@ chirp_run="$(mktemp -d "${TMPDIR:-/tmp}/chirp-dev.XXXXXXXX")"
 ```sh
 curl --fail http://localhost:18115/healthz
 curl --fail --include http://localhost:18115/authorization/healthz
-curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.2' \
-  -H 'X-Chirp-Build: 5' http://localhost:18115/v1/client-config
+curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.6' \
+  -H 'X-Chirp-Build: 1' http://localhost:18115/v1/client-config
 ```
 
 ## 服务端与网页自动化测试
@@ -48,7 +48,7 @@ curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.2' \
 
 ```sh
 sh scripts/test-sqlite.sh local
-node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs
+node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs internal/adminhttp/runtime_test.mjs
 ```
 
 如果在 **Windows 原生环境**开发，可直接运行路由、数据库与网页测试；注意由于签名种子强制校验 POSIX `0400`/`0600` 文件权限，包含完整密钥权限用例的测试须在 Linux 容器（`sh scripts/test-sqlite.sh docker`）中完成：[密钥权限校验](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go)
@@ -57,7 +57,7 @@ node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs 
 go run ./cmd/chirp version
 go test ./internal/httpapi ./internal/passkeyhttp ./internal/adminhttp ./internal/group ./internal/store
 go vet ./...
-node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs
+node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs internal/adminhttp/runtime_test.mjs
 ```
 
 ## 共享 Rust 库与跨语言向量测试
@@ -82,25 +82,24 @@ cargo test --locked --manifest-path Client/apple/MLS/native/Cargo.toml
 
 ### 本地构建并验证开源 Docker 镜像
 
-发布或修改 Dockerfile 前，本地模拟 CI 构建 `public` 目标镜像，离线校验内置默认种子与各端公钥是否一致，并跑通 HTTP-01 与 DNS-01 两套 Compose 冒烟测试：[Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [Compose 集成校验](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-open-source-compose.sh)
+发布或修改 Dockerfile 前，本地模拟 CI 构建 `public` 目标镜像，离线校验内置默认种子与各端公钥是否一致：[Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [Docker 回归脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py)
 
 ```sh
 docker build --platform linux/amd64 --target public -f deploy/Dockerfile -t chirp-server:local-check .
 docker run --rm -i --network none --read-only chirp-server:local-check authorization \
   -key-file /usr/share/chirp/authorization-key.default -verify-trust /dev/stdin \
   < Client/apple/Shared/Resources/AuthorizationTrust.json
-sh scripts/test-open-source-compose.sh chirp-server:local-check
 ```
 
-::: info 关于仓库保留的源构建校验脚本
-`scripts/test-ci.py` 与 `scripts/test-v5-docker.py` 用于回归早期的源码构建配置 `deploy/compose.yaml`；公开的 `scratch` 成品镜像验收请以 `test-open-source-compose.sh` 为准。
+::: info 关于源码构建 Compose 校验脚本
+`scripts/test-v5-docker.py` 可用于回归验证源码构建版 `deploy/compose.yaml` 与容器编排流程；公网正式部署请以根目录 `compose.yaml` 为准。
 :::
 
 ## 网页与界面离线预览
 
 无需启动数据库或 LiveKit，即可在本地直接预览 Passkey 网页、管理台与 Mac 客户端界面样式：
 
-- **网页离线预览**：运行 `python3 design-system/preview-web.py`（依赖 Python 3.9+），随后在浏览器访问 `http://127.0.0.1:18761/` 查看登录与注册页（支持 `?appearance=dark`、`/register?state=receipt` 等参数），或访问 `http://127.0.0.1:18762/admin/` 查看管理台界面。[预览脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/preview-web.py) · [设计令牌](https://github.com/YouZiFeiLe/Chirp/blob/main/design-system/design-tokens.json)
+- **网页离线预览**：运行 `python3 Client/Branding/design-system/preview-web.py`（依赖 Python 3.9+），随后在浏览器访问 `http://127.0.0.1:18761/` 查看登录与注册页（支持 `?appearance=dark`、`/register?state=receipt` 等参数），或访问 `http://127.0.0.1:18762/admin/` 查看管理台界面（内置运行监控、通话质量与维护窗口模拟数据）。[预览脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/preview-web.py) · [设计令牌](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/design-tokens.json)
 - **macOS 客户端离线预览**：在 Mac 运行 `./scripts/build_and_run.sh --design-preview`，也可附加 `--identity-setup-preview`、`--attachment-transfer-preview`、`--room-information-preview` 或 `--device-verification-preview` 查看各关键交互流。[图标导出脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/export-apple-icons.py)
 
 ## 国际化文案与错误码维护

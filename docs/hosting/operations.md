@@ -23,6 +23,7 @@
 | `CHIRP_LOG_SERVER_URL` | 空 | 当开启日志服务器时填写 VictoriaLogs 的 HTTP(S) 基地址（不含查询参数、认证信息或片段）。 |
 | `CHIRP_TOKEN_TTL` | `5m` | 签发给客户端的 LiveKit 入房 [JWT](https://datatracker.ietf.org/doc/html/rfc7519) 有效期，合法范围 `1s` 至 `15m`。 |
 | `CHIRP_GROUP_ROTATION` | `60s` | 房间端到端加密密钥的计划轮换周期，合法范围 `30s` 至 `30m`。 |
+| `LIVEKIT_METRICS_URL` | `http://livekit:6789/metrics` | 可选。LiveKit 内部 Prometheus 指标地址，用于向管理台「状态 → 通话质量」提供零隐私语音网络指标。留空则关闭；启动时严格校验并拒绝公网明文 HTTP、带认证/查询参数的 URL 以及 LiveKit Cloud 域名，且抓取过程禁用重定向。 |
 | `CHIRP_AUTHORIZATION_KEY_FILE` | `/usr/share/chirp/authorization-key.default` | 授权快照签名种子的路径。成品镜像内置开源默认种子；需独占签名权时请挂载自定义密钥。[授权签名密钥](/reference/authorization-keys) |
 
 ## 公开成品 Compose 与源码构建 Compose 对比
@@ -47,7 +48,7 @@ Chirp 仓库中存在两份 `compose.yaml`，用途不同，请勿混用：
 | --- | --- | --- |
 | `/rtc` 及 `/rtc/*` | `livekit:7880/TCP` | 必须保留完整路径、查询参数及 `Upgrade` / `Connection` WebSocket 升级头，并配置长连接超时（如 `3600s`）。 |
 | `/authorization/v5/*` | `app:18115/TCP` | 保留原始路径，建议开启速率限制（如 `10r/s`）与小请求体限制（`64k`），禁用缓存。 |
-| `/twirp/*`、`/internal/*` | 公网入口直接返回 `404` | 仅允许 `app` 与 `livekit` 通过容器内网通信（包含 `app` 管理 LiveKit 的 Twirp RPC，以及 LiveKit 回调 `http://app:18115/internal/livekit/webhook`），禁止暴露至公网。 |
+| `/twirp/*`、`/internal/*` 及 LiveKit `6789/TCP` | 公网入口直接返回 `404` / 仅限内网 | 仅允许 `app` 与 `livekit` 通过容器内网通信（包含 Twirp RPC、Webhook `http://app:18115/internal/livekit/webhook` 及 LiveKit Prometheus `http://livekit:6789/metrics`），严禁暴露或反向代理至公网。 |
 | 其余 HTTP 请求（`/register`、`/admin/`、`/v1/` 等） | `app:18115/TCP` | 透传 `Host`、`X-Forwarded-Proto`、`X-Real-IP`，并**关闭代理缓冲**（`proxy_buffering off`）以确保 [SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html) 事件流实时推送。 |
 | 实时语音媒体流 | 直达媒体主机 `7882/UDP` | 不经过 Nginx。配置显式禁用 TURN、媒体 TCP 监听与外部 IP 探测。 |
 
@@ -105,7 +106,7 @@ networks:
 
 ## 开发与测试数据重建
 
-当前数据库引擎仅允许打开空数据库或与本版本 schema（业务库 schema `24`、授权库 schema `1`）及 `sqlite_schema` 结构定义、必需行完全一致的库（不再自动迁移或升级旧库，每 5 分钟清理 6 类过期临时记录并每小时执行 `optimize` 与 `PASSIVE` 检查点）。如果需要测试全新初始化或首管引导流程而又不希望影响生产卷，可以直接使用独立的 Compose 项目名启动一套隔离测试环境（先停掉占用了相同端口的旧实例）：
+当前数据库引擎仅允许打开空数据库或与本版本 schema（业务库 schema `26`、授权库 schema `2`）及 `sqlite_schema` 结构定义、必需行完全一致的库（不再自动迁移或升级旧库，每 5 分钟清理 7 类过期临时记录并每小时执行 `optimize` 与 `PASSIVE` 检查点）。如果需要测试全新初始化或首管引导流程而又不希望影响生产卷，可以直接使用独立的 Compose 项目名启动一套隔离测试环境（先停掉占用了相同端口的旧实例）：
 
 ```sh
 sudo docker compose -p chirp-dev up -d --wait
