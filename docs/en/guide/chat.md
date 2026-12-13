@@ -1,44 +1,81 @@
-# Ephemeral Room Chat & File Transfers
+---
+description: Send E2EE room chat messages and attachments up to 100 MiB, manage resumable transfers and local saves, and read the 60-second Key Rotation Details view.
+---
 
-Once everyone in a room completes pairwise device verification, open the chat drawer or side panel to send text messages and files. Text and attachment transfers run independently from voice mute state—you can message and share files even while muted.
+# Chat, Files & Rotation Details
 
-## Ephemeral In-Room Chat
+Room text messages and files in Chirp V6 are **ephemeral and scoped strictly to the currently admitted roster**: there are no private 1-on-1 DMs inside a room, waiting or late-joining members never see earlier messages, and leaving a room wipes local chat history, drafts, and attachment cache.
 
-By design, **Chirp servers never store room chat history**. Every text message and attachment descriptor travels over an end-to-end encrypted [WebRTC](https://www.w3.org/TR/webrtc/) data channel solely between currently online participants in that room:
+## 1. Sending Text Messages
 
-- **Length cap & clustering**: Up to **4,096 UTF-8 bytes** per message (remember CJK characters typically take 3 bytes and emoji 4 bytes); whitespace-only messages are rejected. Consecutive messages from the same sender within **2 minutes** cluster automatically with compact spacing and hidden duplicate headers.
-- **In-memory session buffer**: Each client keeps up to the **1,000 most recent** messages/attachment items during the active room stay.
-- **Immediate wipe on exit**: As soon as you **leave the room, switch rooms, get removed by an admin, switch login sessions, or quit the app**, chat history and unsent drafts vanish instantly. Rejoining or arriving late never surfaces older messages.
-- **Pause during security changes**: Whenever someone enters, leaves, or brings an unverified device, sending locks automatically until the room completes re-keying.
+Open the room **Chat** panel. Before sending, tap the **recipient bar above the composer** to inspect every admitted device and its full fingerprint.
 
-<figure class="product-figure">
-  <a href="/images/windows-chat.png" aria-label="Open full-size Windows room chat screenshot"><img src="/images/windows-chat.png" width="1662" height="1161" loading="lazy" alt="Windows client room chat drawer on the right showing text input and attachment button" /></a>
-  <figcaption>The room chat panel in the Windows client, with message input and attachment picker at the bottom.</figcaption>
+<div class="phone-gallery">
+  <figure>
+    <a href="/images/ios-chat.png"><img src="/images/ios-chat.png" loading="lazy" alt="iOS room chat view showing Send to 2 devices above the composer, E2EE ready indicator, and amber waiting banner" /></a>
+    <figcaption>iOS Room Chat: live recipient count locked directly above the message box</figcaption>
+  </figure>
+</div>
+
+### Rules & Composer Behavior
+
+- **4096 UTF-8 Byte Limit**: Messages must contain non-whitespace UTF-8 text; only LF and TAB control characters are allowed. Pasting text over the limit preserves your previous draft so you can trim it safely.
+- **1000-Message In-Memory Buffer**: Each room visit keeps up to 1000 recent messages (including file cards) in RAM. Routine 60s key rotations do not clear displayed chat; leaving the room clears everything.
+- **Reading Position & Draft Safety**: Scrolling up preserves your reading position until you tap **Jump to Latest**. During brief key-rotation transitions, drafts stay in the composer and are never auto-sent without your explicit action.
+- **Why Failed Messages Are Never Auto-Resent**:
+  - Text messages and file descriptors share a single per-sender forward symmetric chain (`chirp-v6-chat-step`). Sealing a message advances the chain; if a network drop leaves the result uncertain (“Could not confirm sending”), **some peers may already have received it**.
+  - Clients never rewind chain keys or auto-retry. Confirm the current recipient list and whether peers saw it; if you choose to resend and the composer is empty, tap **Restore to Draft** on the failed message.
+
+## 2. Sending Photos & Attachments (Up to 100 MiB)
+
+Once the call is active and at least one other admitted peer is present, tap `+` (or the paperclip button on Mac/Windows) to pick a photo or file:
+
+<figure class="compact-figure">
+  <a href="/images/mac-file-review.png" aria-label="Open full-size macOS attachment confirmation screenshot"><img src="/images/mac-file-review.png" loading="lazy" alt="Chirp V6 macOS attachment confirmation dialog listing filename, individual recipient devices with short fingerprints, and Send to 2 Devices button" /></a>
+  <figcaption>Attachment confirmation sheet: reviews exact recipient devices and short fingerprints; if the admitted roster changes before sending, Chirp halts and asks you to re-confirm.</figcaption>
 </figure>
 
-## Sending & Auto-Receiving Attachments
+### Limits & Previews
 
-Chirp attachments use split end-to-end encryption: the sender generates a fresh random file key locally, encrypts chunks on disk, and uploads ciphertext—**the server relays opaque encrypted blobs and never sees real filenames, thumbnails, or file keys**. File keys travel exclusively inside the encrypted room data channel to peers already present in that room.
-
-1. **Ensure recipients are online & ready**: Before picking a file, make sure intended recipients are **already inside the room** and the room is secure:
-   - **Standard files**: Up to **100 MiB** plaintext (including 0-byte files; exceeding 100 MiB triggers `ATTACHMENT_TOO_LARGE`).
-   - **Previewable images**: JPEG, PNG, HEIC, WebP, or GIF up to **20 MiB** and **60 megapixels** total. GIFs animate on export; inside chat bubbles only the first frame previews. Images larger than **20 MiB** (up to **100 MiB**) are automatically sent as standard downloadable files without inline thumbnails or previews.
-2. **Encrypt, upload & delivery summary**: Your client encrypts locally and uploads 1 MiB network blocks. Interrupted uploads can be resumed within **15 minutes** of creation (if an administrator activates a maintenance window, new attachments are paused while in-flight transfers finish cleanly). Senders can also expand outgoing attachment cards to view **Confirmed / Pending / Skipped** delivery counts and check whether the server staging directory has been removed after delivery ends.
-3. **Auto-download & verify**: Recipients who were online when sending began queue downloads automatically, verify the full ciphertext SHA-256 and per-record AEAD tags, and unlock preview/export.
-4. **Missed deliveries**: Friends who join **after you hit Send**, or stay disconnected past the **6-second** SSE grace window, are marked `skipped` and cannot fetch that file later—re-send once they are back and ready.
-
-> [!TIP] Voice-first automatic throttling
-> By default, transfers run up to 8 MiB/s per direction. If live call quality drops to `poor` or network jitter reaches 40 ms, Chirp throttles transfers to 512 KiB/s so large files never starve voice clarity.
-
-## Always Export Files Before Leaving a Room
-
-**Seeing a thumbnail or "Downloaded" badge only means the encrypted copy sits in this room session's temporary cache.** Uploaded ciphertext stays on the server for at most a **15-minute** delivery window and is **purged immediately once all recipients confirm receipt or leave**.
-
-To keep a photo or document permanently, click **Export** on its chat card before leaving or switching rooms, choose your Downloads folder or Photo Library, and verify it saved cleanly.
-
-| Scenario | What happens to the attachment |
+| Item | Limit / Behavior |
 | --- | --- |
-| **Sender leaves mid-upload** | Incomplete uploads cancel immediately; already-completed uploads continue delivering to remaining online recipients. |
-| **Recipient clears attachment cache** | Temporary local cache and file keys wipe immediately with no server fallback; newer transfers still work. |
-| **Recipient leaves or switches rooms** | The previous room's chat history and encrypted attachment cache are destroyed; the new room starts clean. |
-| **Recipient already exported** | Exporting decrypts straight to your chosen OS location outside Chirp's sandbox—leaving or clearing cache leaves exported files untouched. |
+| **File Size** | `0` to **100 MiB** (empty files still produce one 16-byte authenticated record) |
+| **Image Previews & Thumbnails** | JPEG, PNG, HEIC, HEIF, WebP, GIF up to **20 MiB** and ≤ 60 MP generate an encrypted thumbnail (≤ **6 KiB**) delivered inside the type-1 chat descriptor; larger images transfer as regular files up to 100 MiB |
+| **Local Cache Quota** | Combined sent & received ciphertext reserved up to **512 MiB** or **1000 items** per room visit |
+| **15-Minute Server TTL** | Single **15-minute** deadline counted from initial `/files/reserve` (covers upload, pauses, and downloads; completing upload does not extend it) |
+| **Roster Lock** | Delivered only to devices admitted at reservation time; newcomers who join mid-upload or members who leave and rejoin (new `entry_id`) cannot fetch earlier files |
+
+::: tip Why can recipients see a thumbnail before the file finishes uploading?
+The encrypted thumbnail (derived via HKDF-SHA384 from the file key) rides inside the chat descriptor first, while full encrypted chunks upload over outer HTTPS. Cancelling an upload later cannot retract an already-delivered filename, thumbnail, or file key. Also check photos for EXIF location/author metadata before sharing.
+:::
+
+### Downloading, Resuming, Saving & Cache Clearing
+
+1. **Voice-First Throttling**: Eligible receivers typically auto-download once upload completes (up to 2 concurrent downloads on Apple, 1 auto slot). If any unmuted audio track reports poor quality or jitter ≥ 40 ms, attachment throughput throttles from `8 MiB/s` down to `512 KiB/s` (and pauses on lost audio) to protect live voice.
+2. **Pause & Resume**: Pause, resume, or retry within the 15-minute window. Manually paused downloads never auto-resume. Resumed transfers verify every chunk’s SHA-384 and every 256 KiB record’s AES-256-GCM tag.
+3. **Delivery Counts (`Confirmed / Pending / Skipped`)**: Receivers send `/files/received` after verifying and caching locally; leaving, >6s disconnect, cancellation, or expiration count as `skipped`. These counts are client reports—**not cryptographic proof that someone viewed the file**.
+4. **Save to Folder Before Leaving**:
+   - Select **Save to Folder** to export verified plaintext to permanent storage (never overwrites an existing file of the same name—choose another folder on collision).
+   - “Server copy expired; local copy still available” means your in-room cache is intact and can still be previewed or exported until you leave.
+   - Leaving wipes in-room keys and cache; you can also clear cache manually under **Account & Settings → Attachment Cache** without affecting your call, text messages, or previously exported files.
+
+## 3. Reading Key Rotation Details
+
+During a call, open **Room Details** (top-right info icon on iOS; **Encryption & Key Rotation** toolbar button on Mac) to inspect live V6 rotation progress:
+
+<figure class="compact-figure">
+  <a href="/images/mac-rotation.png" aria-label="Open full-size Key Rotation Details screenshot"><img src="/images/mac-rotation.png" loading="lazy" alt="Chirp V6 Key Rotation Details panel showing Round 2, 60-second schedule, Ready 3/3, Confirmed 2/3, and Chirp V6 MLS scope notice" /></a>
+  <figcaption>Key Rotation Details sheet: live local round number, server-collected ready/confirm progress bars, timeline timestamps, and E2EE scope notice.</figcaption>
+</figure>
+
+| Field | What It Means |
+| --- | --- |
+| **Current Local Key (Round N)** | Counts consecutive rounds for the current roster, resetting to **Round 1** whenever membership changes (separate from the internal OpenMLS epoch). |
+| **Next Rotation (~60s Schedule)** | Same-roster rekey starts preparing at ~48s and targets ~60s; member joins or recovery can happen earlier, while slow confirmations can extend it. |
+| **Ready / Confirmed Reports** | Counts how many target devices reported `ready` and final `accept` to the server. Receiving full counts slightly precedes each device’s local `switch`. |
+| **Waiting to Switch / Rotating** | Target time reached; waiting for the ordered `switch` event and a fresh 3-second media permit before updating the counter. |
+| **Restoring Voice** | Shown if waiting for a new permit after switch reaches ~1 second; preserves your mute/deafen choices once granted. |
+
+::: info Why does the sheet note that speaking indicators alone cannot prove speaker identity?
+Voice frames use a per-sender binary key tree shared among all members of the round (without per-recipient tags), whereas text messages carry per-recipient symmetric HMAC-SHA384 tags. Read [V6 Post-Quantum E2EE](/en/reference/e2ee-v6) and [Cryptographic Deniability](/en/reference/deniability) for the complete analysis.
+:::

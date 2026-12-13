@@ -1,108 +1,120 @@
-# 本地构建与服务端开发
+---
+description: 从源码构建 Chirp V6 Go 服务端与共享 Rust 核心，启动临时本机测试站，并运行竞态测试、SQLite 校验、跨语言向量与 10 人可否认性模拟。
+---
 
-本文面向希望修改服务端代码、调试协议或运行自动化测试的开发者。所有命令均在 **Chirp 产品源码仓库**的根目录执行；如果需要构建或调试四个原生客户端，请继续阅读[各平台客户端构建手册](/development/clients)。[查看源码仓库](https://github.com/YouZiFeiLe/Chirp/tree/main) · [系统架构](/reference/architecture)
+# 服务端构建与协议回归
 
-## 工具链与依赖入口
+本文命令均在 [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp) **源码仓库根目录**执行。以下临时站点仅适用于本机开发验证，**切勿将生产站点目录带入测试**（`chirp serve` 启动时会自动重置旧会话与在途传输）。
 
-| 研发模块 | 工具链与核心文件 |
+## 一、工具链与依赖要求
+
+| 工具 | 仓库锁定版本 / 说明 |
 | --- | --- |
-| **Go 服务端、管理台与 Passkey 页** | [Go](https://go.dev/) 1.27.4（启用 cgo）、[Node.js](https://nodejs.org/)（用于运行网页前端单元测试）。业务、群组与测试夹具位于同一 Go 模块中。[go.mod](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [Go 测试脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh) |
-| **四端共用 Rust 加密库** | [Rust](https://www.rust-lang.org/) 1.100.1 + [OpenMLS](https://openmls.tech/) 0.9.2。Apple 与 Android 编译目标声明在根工具链，Windows 单独使用 MSVC 工具链；升级原生依赖时须同步更新锁文件与第三方许可清单。[根工具链](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml) · [Cargo.toml](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [Cargo.lock](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) |
-| **容器构建与发布** | 支持 `linux/amd64` 的 Docker Engine 与 Compose 2.26+。公开成品镜像来自 `deploy/Dockerfile` 的 `public` 目标。[Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [公开 Compose](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) |
-| **四大原生客户端** | macOS / iOS（Xcode 27 / Swift 6.4）、Android（JDK 27 / NDK 30 / CMake 4.1）、Windows（.NET 11 / WinUI 3 / MSVC）。详细步骤见[各平台客户端构建手册](/development/clients)。 |
+| **Go** | **`1.27.5`**（[`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod)）；[`scripts/go.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/go.sh) 默认缓存于 `.build/go-mod` 与 `.build/go-cache` |
+| **Rust** | **`1.100.1`**（[`rust-toolchain.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml)），附 Cargo 与 `cc`；Go 跨语言互通测试通过 C 桥编译 [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) |
+| **Python 3** | `3.12+` 推荐（准备依赖、运行 `scripts/test-ci.py` 与项目自检脚本） |
+| **Docker** | 运行 Linux `amd64` 镜像测试与 [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) 构建（Apple Silicon 需开启 amd64 模拟支持） |
 
-## 启动本地独立开发实例
+## 二、编译并在空目录启动本机临时站
 
-在 Linux 或 macOS 上，可以用以下命令在临时目录启动一个干净的本地 Go 服务（监听回环地址 `127.0.0.1:18115`），自动生成临时签名种子、SQLite 数据库与凭据文件：
+### 1. 编译并核对协议与 Schema 版本
 
 ```sh
 mkdir -p .build
 sh scripts/go.sh build -o .build/chirp ./cmd/chirp
-chirp_bin="$PWD/.build/chirp"
-chirp_run="$(mktemp -d "${TMPDIR:-/tmp}/chirp-dev.XXXXXXXX")"
-"$chirp_bin" authorization -generate-key -key-file "$chirp_run/authorization-key"
+.build/chirp help
+.build/chirp version
+```
+
+确认输出 JSON 中包含 **`"protocol":6`** 与 **`"schema":101`**。
+
+### 2. 初始化并运行临时网关
+
+确认本机 `18115` 端口空闲，在第一个终端运行（交互提示输入两次 16～1024 字节测试口令）：
+
+```sh
 (
-  cd "$chirp_run" || exit 1
-  exec env -i PATH="$PATH" \
-    CHIRP_DATABASE_PATH=chirp.db CHIRP_PUBLIC_ORIGIN=http://localhost:18115 \
-    LIVEKIT_HTTP_URL=http://127.0.0.1:7880 LIVEKIT_API_KEY=chirp \
-    CHIRP_LIVEKIT_KEYS_FILE="$PWD/livekit-keys.json" "$chirp_bin" serve
+  set -eu
+  umask 077
+  bin="$PWD/.build/chirp"
+  dir=$(mktemp -d)
+  printf '测试目录 %s\n' "$dir"
+  cd "$dir"
+  export CHIRP_DATABASE_PATH="$PWD/data/chirp.db"
+  export CHIRP_LISTEN_ADDR=127.0.0.1:18115 CHIRP_LOG_LEVEL=info
+  unset CHIRP_ROOM_WAIT_IDLE CHIRP_ROOM_WAIT_BUILD
+  "$bin" init --origin https://localhost --root "$PWD/test.chirproot"
+  "$bin" invite
+  exec "$bin" serve
 )
 ```
 
-> [!TIP] 测试原生客户端连入本地实例
-> 上述命令生成了一把全新的临时签名种子，因此只能用于测试网页注册、数据库和发现接口。如果要用原生客户端登录这个本地实例，需导出公钥替换 `AuthorizationTrust.json` 后重编译客户端（或改用仓库里的 `deploy/authorization-key.default`），完整语音测试还需同时启动本地 LiveKit Server。[配置客户端授权公钥](/reference/authorization-keys)
-
-在第二个终端验证健康接口与发现接口（注意需携带有效的 `X-Chirp-*` 平台与版本请求头，具体数值随当前客户端版本更新）：[发现接口实现](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/client_config.go) · [Windows 版本声明](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/network_windows.go)
+### 3. 在第二个终端检查端点（仅用 `GET`，勿用 `curl -I`）
 
 ```sh
-curl --fail http://localhost:18115/healthz
-curl --fail --include http://localhost:18115/authorization/healthz
-curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.6' \
-  -H 'X-Chirp-Build: 1' http://localhost:18115/v1/client-config
+.build/chirp healthcheck
+for endpoint in livez healthz .well-known/chirp/v6 rtc; do
+  curl --noproxy '*' -sS -o /dev/null \
+    -w "$endpoint %{http_code} %{content_type} %{size_download}\n" \
+    "http://127.0.0.1:18115/$endpoint"
+done
 ```
 
-## 服务端与网页自动化测试
+预期结果：`/livez` `200`、`/healthz` `200`、`/.well-known/chirp/v6` `200 application/cbor`（长度 > 0）、`/rtc` **`404`**。结束后 `Ctrl+C` 停止并删除临时目录。
 
-在安装了 C 编译器（启用 cgo）的 Linux 或 macOS 上运行竞态检测、全部 Go 测试、静态检查与网页前端单元测试（Go 编译缓存默认放在 `.build/`，可用 `GOCACHE` / `GOMODCACHE` 覆盖）：[SQLite 测试脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh) · [Go 包装脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/go.sh)
+## 三、全量核心、SQLite 与跨语言回归
+
+日常修改可先跑短测试（会跳过需编译 Rust 库的互通测试）：
 
 ```sh
-sh scripts/test-sqlite.sh local
-node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs internal/adminhttp/runtime_test.mjs
+sh scripts/go.sh test -short -count=1 ./...
 ```
 
-如果在 **Windows 原生环境**开发，可直接运行路由、数据库与网页测试；注意由于签名种子强制校验 POSIX `0400`/`0600` 文件权限，包含完整密钥权限用例的测试须在 Linux 容器（`sh scripts/test-sqlite.sh docker`）中完成：[密钥权限校验](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go)
-
-```powershell
-go run ./cmd/chirp version
-go test ./internal/httpapi ./internal/passkeyhttp ./internal/adminhttp ./internal/group ./internal/store
-go vet ./...
-node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs internal/adminhttp/runtime_test.mjs
-```
-
-## 共享 Rust 库与跨语言向量测试
-
-当修改设备证书、SAS 核验、`.chirpkey` 恢复文件格式或 OpenMLS 协议边界时，请同步运行 Rust 测试以及 Go / Swift 的跨语言共享向量回归测试：[共享测试向量](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/identity/testdata) · [Rust 核心源码](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native/src)
+涉及协议、加密、房间调度或 SQLite 改动时，依次运行完整回归套件：
 
 ```sh
+export CARGO_HOME="$PWD/.build/cargo-home" CARGO_TARGET_DIR="$PWD/.build/mls-native"
 cargo test --locked --manifest-path Client/apple/MLS/native/Cargo.toml
+sh scripts/test-sqlite.sh local
+python3 scripts/test-ci.py
 ```
 
-## 端到端隔离联调与容器镜像验收
+- `cargo test`：运行 Rust 核心全部身份、恢复、OpenMLS 建组、逐接收人 MAC 聊天与语音树乱序测试。
+- `sh scripts/test-sqlite.sh local`：执行 `go test -race -count=1 -timeout=30m ./...` 与 `go vet ./...`（覆盖 10 人并发房模拟、真实 60 秒换钥与 100 MiB 附件流传输）；另有 `sh scripts/test-sqlite.sh docker` 在 Linux `amd64` 容器中复验。
+- `python3 scripts/test-ci.py`：用临时目录与模拟 Docker/SSH/curl 验证发布与回滚脚本逻辑（不连接真实服务器）。
 
-### Python 端到端联调脚本（macOS）
-
-在已经准备好 Swift 与原生库的 Mac 上，从仓库根目录依次运行下列集成脚本（因为脚本共用构建路径，请勿并发执行）：
-
-| 验证目标 | 联调脚本与覆盖范围 |
-| --- | --- |
-| **入房准入与授权历史** | [test-apple-api.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) 统一收口了 `admission`（密码预校验、切房与旧 `entry_id` 隔离）、`attachments`（密文分块上传、严格 `206` 断点续传、回执与回收）与 `authorization`（快照签名、增量游标与永久撤销）三套子测试。 |
-| **群组状态机、平滑入房与密钥年龄** | [test-group.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-group.py) 联调 Go、Swift 与 Rust 覆盖成员名单、重连、平滑轮换、租约过期以及 90s/120s 密钥年龄与候选超时（`--key-age` / `--candidate-timeout`）；[test-apple-smooth-join.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-smooth-join.py) 验证平滑入房同意流；[test-identity-device.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-identity-device.py) 验证设备身份与签名流程。 |
-| **真实语音媒体与聊天数据通道** | [test-chat.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-chat.py) 启动真实 LiveKit 转发合成音频与聊天数据包（可指定 `--ios-simulator UDID`）；跨语言向量与编解码一致性由 Go / Rust / Swift / Android 单元测试同步守护。 |
-
-### 本地构建并验证开源 Docker 镜像
-
-发布或修改 Dockerfile 前，本地模拟 CI 构建 `public` 目标镜像，离线校验内置默认种子与各端公钥是否一致：[Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [Docker 回归脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py)
+## 四、按问题精准选用高价值测试用例
 
 ```sh
-docker build --platform linux/amd64 --target public -f deploy/Dockerfile -t chirp-server:local-check .
-docker run --rm -i --network none --read-only chirp-server:local-check authorization \
-  -key-file /usr/share/chirp/authorization-key.default -verify-trust /dev/stdin \
-  < Client/apple/Shared/Resources/AuthorizationTrust.json
+# 1. CLI、SQLite 事务与 HTTP 代理边界
+sh scripts/go.sh test -race -count=1 ./cmd/chirp ./internal/store ./internal/httpapi
+
+# 2. Go ↔ Rust 身份、COSE_Sign1、恢复格式与内层 PQ TLS 握手互通
+sh scripts/go.sh test -race -count=1 -v ./internal/identity ./scripts/identity-vectors
+
+# 3. 满员 10 人模拟、平滑增员、跨轮内容、三人离房与附件向量
+sh scripts/go.sh test -race -count=1 -timeout=30m -v \
+  -run '^(TestRoomAdmissionAtCutover|TestAdditionPreservesNativeRound|TestContentAcrossAdmission|TestTenConcurrentReservations|TestTenMemberRoomSimulation|TestThreeMemberDeparture|TestAppleAttachmentVector)$' \
+  ./internal/testv6
+
+# 4. 十人单轮离线可否认性模拟（请勿加 -short）
+sh scripts/go.sh test -race -count=1 -timeout=30m -v -run '^TestRoomDeniabilitySimulation$' ./internal/testv6
+
+# 5. 复核 OpenMLS 传递性依赖树
+cargo tree --locked --manifest-path Client/apple/MLS/native/Cargo.toml -e normal -i ed25519-dalek
 ```
 
-::: info 关于源码构建 Compose 校验脚本
-`scripts/test-v5-docker.py` 可用于回归验证源码构建版 `deploy/compose.yaml` 与容器编排流程；公网正式部署请以根目录 `compose.yaml` 为准。
-:::
+## 五、跨语言二进制测试向量
 
-## 网页与界面离线预览
+仓库锁定了四组跨语言向量（严禁为了跑通测试而随意重写预期向量）：
 
-无需启动数据库或 LiveKit，即可在本地直接预览 Passkey 网页、管理台与 Mac 客户端界面样式：
+| 领域 | 向量文件 | 核验入口 |
+| --- | --- | --- |
+| **身份与恢复 v2** | [`internal/identity/testdata/v6.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/testdata/v6.cbor)（15 项）与 `nist.cbor` | `scripts/identity-vectors/interop_test.go`、Rust `tests.rs`、Swift `IdentityTests.swift` / `RecoveryVectorTests.swift` |
+| **附件记录与缩略图** | [`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor) | `TestAppleAttachmentVector` 与 Apple `AttachmentTests.swift` |
+| **逐帧语音与状态** | `voice-frame-ratchet-vectors.json` / `voice-frame-state-vectors.json` | Rust `include_str!` 与 Go `internal/testv6/voice_sample_test.go` |
+| **增员与切换事件流** | [`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata) | Go `TestReportWireSample` / `TestAdditionWireSample` / `TestSwitchWireSample` 与 Apple `GroupSessionTests.swift` |
 
-- **网页离线预览**：运行 `python3 Client/Branding/design-system/preview-web.py`（依赖 Python 3.9+），随后在浏览器访问 `http://127.0.0.1:18761/` 查看登录与注册页（支持 `?appearance=dark`、`/register?state=receipt` 等参数），或访问 `http://127.0.0.1:18762/admin/` 查看管理台界面（内置运行监控、通话质量与维护窗口模拟数据）。[预览脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/preview-web.py) · [设计令牌](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/design-tokens.json)
-- **macOS 客户端离线预览**：在 Mac 运行 `./scripts/build_and_run.sh --design-preview`，也可附加 `--identity-setup-preview`、`--attachment-transfer-preview`、`--room-information-preview` 或 `--device-verification-preview` 查看各关键交互流。[图标导出脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/export-apple-icons.py)
+---
 
-## 国际化文案与错误码维护
-
-- **Web 文案**：字典与样式位于 [`internal/webui`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/webui)，修改后务必运行上方的 `node --test` 验证中英双语键、占位符与错误映射一致性。
-- **客户端错误码**：修改 [`ClientError.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientError.swift) 后，必须同步更新中英文 `Errors.strings`，并运行 `python3 -X utf8 Client/apple/Scripts/check-localizations.py` 检查覆盖率；同时将更新同步至[客户端错误码表](/reference/error-codes)。
+**参考源码**：[`cmd/chirp/main.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) · [`scripts/test-sqlite.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh) · [`scripts/identity-vectors`](https://github.com/YouZiFeiLe/Chirp/tree/main/scripts/identity-vectors) · [`internal/testv6`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6)

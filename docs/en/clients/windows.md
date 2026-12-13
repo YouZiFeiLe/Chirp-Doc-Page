@@ -1,42 +1,65 @@
-# Windows Client Architecture
+---
+description: "Chirp V6 Windows x64 client architecture: .NET 11 WinUI 3 (Chirp.exe) + Go IPC protocol process (Chirp.Protocol.exe) + shared Rust DLL + Sonora AEC3/AGC2 + DPAPI / Windows Hello + Inno Setup 7."
+---
 
-Targeting **Windows 11 x64 24H2 (Build ≥ `26100`)**, the Windows client pairs a **C# / [WinUI 3](https://learn.microsoft.com/windows/apps/winui/winui3/) desktop UI shell** with a **dedicated Go protocol subprocess (`Chirp.Protocol.exe`)** communicating exclusively over anonymous `stdin/stdout` JSON pipes—opening zero local TCP callback listeners.
+# Windows Client
 
-## Why Split WinUI 3 from a Go Engine Subprocess?
+Chirp for Windows V6 is a native **`x64`** desktop client built on `net11.0-windows10.0.26100.0` with a runtime minimum of **Windows 10 1809 (Build `17763`)** — including Enterprise LTSC 2019 and Windows 11 (older 2015/2016 LTSC releases are unsupported).
 
-1. **Best tool for each boundary**: WinUI 3 delivers native Fluent windows, high-contrast theming, WASAPI low-latency audio, [Concentus](https://github.com/lostromb/concentus) Opus coding, and camera/image QR handling; meanwhile `Chirp.Protocol.exe` **directly shares Go validation packages (`internal/identity`, `internal/store`)** alongside Go HTTP/SSE and LiveKit / [Pion WebRTC](https://github.com/pion/webrtc).
-2. **Zero local port exposure**: Spawned by [`ProtocolClient.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/ProtocolClient.cs) over inherited `stdin`/`stdout` pipes, **nothing binds `127.0.0.1` ports**, preventing local port hijacking by untrusted co-located software.
-3. **Deterministic shutdown**: Uses a single-instance single main window with a native Win32 system tray icon (left-click restores the window, right-click exits). Closing the main window signals clean teardown, wiping temporary caches, removing the tray icon, and terminating both `Chirp.exe` and `Chirp.Protocol.exe`.
+::: info Current Verification Scope
+Self-contained EXE and installer builds pass automated checks (`Check-Static.py`, `CoreChecks`, native DLL + C#/Go IPC tests, `DesktopBehavior`) on Windows 11. Physical LTSC 2019 hardware checks, cross-client Apple calls, and audio hardware verification remain ongoing targets (see test harnesses under [`Client/windows/tests`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/windows/tests)).
+:::
 
-## Two-Process Module Breakdown
+## Dual-Process & Native DLL Architecture
 
-### 1. Desktop UI & Native Audio (`Client/windows/Chirp/`)
+Windows cleanly isolates UI from protocol execution: `Chirp.exe` launches the companion Go engine `Chirp.Protocol.exe` and communicates strictly over inherited stdin/stdout pipes (credentials and media frames never appear on command lines):
 
-| File | Responsibility & Implementation Notes |
+```mermaid
+flowchart LR
+    UI["Chirp.exe<br/>.NET 11 · WinUI 3<br/>UI · Hello · WASAPI · Tray"] <-->|"Inherited stdio pipes<br/>Bounded JSON control + fast audio path"| GO["Chirp.Protocol.exe<br/>Go Protocol Engine<br/>Tunnel · Vault · Rooms · Files · Signal"]
+    UI --> AUD["chirp_windows_audio.dll<br/>Sonora AEC3 + AGC2 (0–50 dB)"]
+    UI --> RNN["Chirp.RNNoise.dll + opus.dll"]
+    GO --> MLS["chirp_mls_native.dll<br/>Shared Rust PQC Core"]
+    GO --> LK["Private LiveKit Go Overlay<br/>Single PeerConnection · UDP 7882"]
+```
+
+| Component | Responsibilities |
 | --- | --- |
-| [`App.xaml.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml.cs) · [`MainWindow.xaml.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/MainWindow.xaml.cs) · [`SystemTray.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/SystemTray.cs) | Single-instance protocol activation (`cn.youzifeile.chirp.windows://auth/callback`), single-window state (`DesktopState.cs`), native Win32 system tray icon (left-click restore, right-click "Exit Chirp", DPI & Explorer-restart resilient), static DWM preview protection, and responsive panes. |
-| [`App.xaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml) · [`RoomAttachments.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/RoomAttachments.cs) · [`Delivery.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Delivery.cs) | Three semantic resource dictionaries (`Light`, `Dark`, `HighContrast`) matching `design-tokens.json` v2 forest-green palette, 2-minute chat clustering, 350 ms non-flashing send spinner, and in-place attachment status & sender delivery details inside chat cards. |
-| [`Diagnostics.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Diagnostics.cs) · [`DiagnosticsPanel.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DiagnosticsPanel.cs) · [`Feedback.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Feedback.cs) | 4-tab Connection & Audio Diagnostics dialog (Audio + Windows mic privacy status / Tracks / Room / Account), maintenance banners, two-tier expiry reminders, join-queue progress, and normal-join confirmation dialog. |
-| [`WindowsHelloLoginKey.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/WindowsHelloLoginKey.cs) · [`LoginResumption.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/LoginResumption.cs) · [`LoginLock.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/LoginLock.cs) | Opt-in Microsoft Passport KSP RSA key enrollment in Settings (verifies `NCryptDecrypt` blocks silent reads), cold-launch lock state, clock-checked foreground Windows Hello unlock, and background interruption handling. |
-| [`DesktopAudio.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DesktopAudio.cs) · [`AudioService.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/AudioService.cs) | NAudio WASAPI I/O playing room audio as standard media (avoiding communication ducking of other apps; defaults playback to the media device and mic to the communications input), Concentus (+ `OpusSharp.Natives` DTX decode) Opus coding, and P/Invoke bindings to `Chirp.RNNoise.dll` and `chirp_windows_audio.dll` (Rust Sonora AEC3/AGC2). |
-| [`PairingCamera.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/PairingCamera.cs) · [`PairingImages.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/PairingImages.cs) | Camera capture & single-frame image QR scanning via QRCoder / ZXing.Net, gated behind [Windows Hello](https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/) local user verification. |
+| **`Chirp.exe`** | Single-instance WinUI 3 desktop shell: views, Windows Hello, camera QR scan, file pickers, WASAPI audio capture/playback, system tray, and shortcuts |
+| **`Chirp.Protocol.exe`** | Go protocol engine holding site, login, room, waiting, and attachment state; lifecycle commands preempt slow work while realtime audio uses a dedicated fast path |
+| **`chirp_mls_native.dll`** | Shared Rust core compiled from `Client/apple/MLS/native` handling inner PQ TLS, COSE chains, `.chirpkey`, PQ-SAS, OpenMLS `0x0022`, chat MACs, and per-frame voice ratchet |
+| **Private LiveKit Go Overlay** | Prepared in `.build/winui-native` by `Client/windows/scripts/Prepare-LiveKit.py`; binds one PeerConnection to admitted `/room/signal` with external discovery/validation/reconnect disabled |
+| **`chirp_windows_audio.dll` + `Chirp.RNNoise.dll`** | Software DSP chain: **Sonora AEC3** acoustic echo cancellation + **AGC2** adaptive voice gain (`0–50 dB` in `1 dB` steps, default `50 dB`; `0 dB` disables auto gain while keeping AEC3, limiter, and RNNoise) + **RNNoise**, followed by manual input gain multiplier (default `100%`) |
 
-### 2. Protocol, Identity & Media Subprocess (`Client/windows/engine/`)
+## Vault Protection, NTP Clock Gate & Idle Startup Login
 
-| File | Responsibility & Implementation Notes |
+- **DPAPI + Optional Windows Hello (`vault.go`)**: Local private keys, site pins, and anti-rollback floors are protected per Windows user via **DPAPI** under `%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\V6`, with general preferences in `HKCU\Software\cn.youzifeile.Chirp\Windows\V6`. The protocol process holds an exclusive vault lock file across Windows sessions.
+- **Three-Source Concurrent NTP (`network_time.go`)**: Queries `time.windows.com`, `ntp.aliyun.com`, and `time.cloudflare.com` (`UDP 123`) in parallel (4s timeout, 10m refresh on success, 1m retry on failure, 15m sample validity, ≥16s between manual retries). Skew over **2 seconds** or missing samples blocks login and device authorization.
+- **Opt-In Idle Startup Login (`startup.go`)**: Disabled by default. When enabled, it attempts a single **`only_if_idle`** sign-in only if clock sync is valid, the app unlocks in the foreground, and no external `chirp:` link or manual input intervened — stopping immediately if another device holds an active session, and **never auto-rejoining rooms or unmuting**. Manual sign-out turns startup login off.
+- **Lock-Screen & Sleep Guard (`LocalProtection.cs`)**: Masks content and terminates active logins and calls on screen lock, session switch, or sleep; resuming never auto-unmutes or rejoins.
+
+## Fluent UI, High Contrast & Keyboard Shortcuts
+
+- **Artwork & Accessibility**: Reuses Apple's light/dark Tide panoramas on the connect view and ships deterministic offline room covers (lighthouse, sailboat, moonlit sea, seagull) keyed by room ID. Supports Light, Dark, and Windows **High-Contrast themes**, and honors disabled OS animations.
+- **Window & System Tray**: Opens centered at `1184 × 780 DIP`; splits room directory/details at `≥ 720 DIP` and call members/chat at `≥ 760 DIP`. Closing the window defaults to **muting and minimizing to tray** (configurable); minimizing preserves mic state.
+
+| Shortcut | Action |
 | --- | --- |
-| [`main_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/main_windows.go) · [`login_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/login_windows.go) · [`resumption_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/resumption_windows.go) | Dispatches JSON pipe commands, Passkey login (including up-to-60s exponential-backoff browser handoff polling `POST /api/auth/login/windows-handoff`), phone QR polling, `.chirpkey` handling, and AES-256-GCM + Hello-RSA-wrapped cold-launch login resumption (keeping business Bearers strictly in engine RAM). |
-| [`vault_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/vault_windows.go) | Protects per-user `identities.v5` via **[Windows DPAPI](https://learn.microsoft.com/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) (`CryptProtectData`)** with strict validation of non-empty 32B `Receipt` and origin-scoped `Blacklists` (no legacy record migration), atomic write + `fsync`, immediately `clear()`ing plaintext buffers and transient signing seeds. |
-| [`authority_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/authority_windows.go) · [`authorization_trust_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/authorization_trust_windows.go) · [`authorization_history_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/authorization_history_windows.go) | Loads sibling `AuthorizationTrust.json`, verifies `Chirp-Authorization-Cursors` incremental deltas, and persists `(version, hash, receipt)` checkpoints and revocation markers. |
-| [`room_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/room_windows.go) · [`smooth_join_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/smooth_join_windows.go) · [`join_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/join_windows.go) · [`media_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/media_windows.go) | Room state machine, SAS verification, queued smooth room join (`smooth_join`), re-entrant normal-join confirmation pauses, mic intent preservation, dual-slot smooth rotation, and encrypted Pion WebRTC audio/chat transport. |
-| [`files_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/files_windows.go) · [`attachment_transport_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/attachment_transport_windows.go) · [`attachment_session_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/attachment_session_windows.go) · [`delivery_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/delivery_windows.go) · [`feedback_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/feedback_windows.go) | Manages transient `session-*` ciphertext cache, dedicated `http.Transport` 128/64 KiB strict-`206` (`Content-Range`) Range downloads, AES-256-GCM record encryption, sender delivery/staging detail polling, and `GET /v1/diagnostics` fetches. |
-| [`chirplog_store_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/chirplog_store_windows.go) | Async batched UTC hourly `.chirplog` writer and 24-hour exporter. |
+| `Ctrl+1` / `2` / `3` / `4` | Switch Rooms / Active Call / Friends / My Account |
+| `Ctrl+,` | Open Settings (login options before sign-in) |
+| `Ctrl+F` | Focus Friends/Admin search, or Lobby room search |
+| `Ctrl+Alt+I` / `Ctrl+Enter` | Open selected room details / Join muted or switch |
+| `Ctrl+Shift+M` / `Ctrl+Shift+D` | Toggle microphone / Toggle listening |
+| `Ctrl+Shift+B` / `Ctrl+Shift+C` | Toggle chat pane / Focus chat composer |
+| `Ctrl+Shift+L` | Leave room or cancel waiting (confirms when admitted) |
+| `Enter` / `Shift+Enter` | Send message / Insert newline (IME-safe) |
 
-## Windows E2EE & Audio Pipeline Details
+## Self-Contained Installer (Inno Setup 7) & Safe Uninstall
 
-1. **No unready or plaintext DataChannel writes**: A custom Go SDK overlay exposes only `ChirpReliable()` and re-checks lease deadlines and provider state immediately prior to writing `DataChannel` frames, while clearing all external ICE servers on connect.
-2. **Dual-slot crypto & replay map**: `mediaSession` holds two `keySlot` buffers derived via HKDF into `cipher.AEAD` alongside per-sender `seen map[[12]byte]struct{}` replay sets, overwriting retiring slots after rotation.
-3. **Sleep-aware clock & software AEC**: `chirp_mls_native.dll` tracks monotonic elapsed time including system sleep via Win32 `GetTickCount64()`, while Rust Sonora ([`lib.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/audio/src/lib.rs)) delivers software AEC3 and AGC2 for desktop mics lacking hardware processing.
+- [`Build-Installer.ps1`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Build-Installer.ps1) bundles self-contained Windows App SDK artifacts, MSVC x64 CRT (`Stage-Runtime.ps1`), and verified PE exports (`Check-Payload.py`) into `.build/releases/Chirp-Windows-<ver>-x64-Setup.exe`, installing per-user to `%LOCALAPPDATA%\Programs\Chirp` without elevation.
+- Registers the per-user `chirp:` URI handler and `.chirpkey` / `.chirplog` document icons without hijacking default file associations.
+- Uninstall waits for app exit, acquires the exclusive vault lock to remove Windows Hello keys and `%LOCALAPPDATA%` vault data while **explicitly skipping symlink targets**, and preserves externally exported recovery files, attachments, and logs.
 
-> [!WARNING] Uninstaller removes local identity state
-> Unlike macOS Keychain persistence, the Windows `Setup.exe` [Inno Setup](https://jrsoftware.org/isinfo.php) uninstaller ([`Chirp.iss`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/installer/Chirp.iss)) cleans the local app data directory (including `identities.v5`) as well as per-user Windows Hello keys and login resumption records. Keep a valid `.chirpkey` backup and passphrase ready before uninstalling or reinstalling. See [Native Client Builds · Windows](/en/development/clients#windows).
+---
+
+**Source references**: [`Client/windows`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/windows) · [`Client/windows/Chirp/Chirp.csproj`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Chirp.csproj) · [`Client/windows/engine/main_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/main_windows.go) · [`Client/windows/audio/src/lib.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/audio/src/lib.rs) · [`Client/windows/installer/Chirp.iss`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/installer/Chirp.iss)

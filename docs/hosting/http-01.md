@@ -1,44 +1,85 @@
-# 用 HTTP-01 配置内置 Nginx
+---
+description: 使用 Chirp V6 根目录 compose.yaml 内置的 SWAG（Nginx + Certbot）通过 HTTP-01 自动申请并续期 Let's Encrypt 证书。
+---
 
-当你的域名 A 记录已经直接指向这台 Chirp 服务器，且服务器可以对外开放公网 `80/TCP` 时，这是最省心的部署路线：Compose 会同时拉起内置的 SWAG（Nginx + Certbot）容器，自动向 Let's Encrypt 申请 TLS 证书并定时续期。
+# 内置 Nginx · HTTP-01 自动证书
 
-::: info 端口要求
-此方案需要宿主机对外开放 **80/TCP**（证书签发与续期验证、HTTP 自动跳转 HTTPS）、**443/TCP**（业务、Passkey 与信令）以及 **7882/UDP**（加密语音媒体流）。如果宿主机的 `80` 或 `443` 端口已被其他站点占用，请改用[接入已有 Nginx](./existing-nginx.md)路线。
+如果服务器尚未安装 Nginx、域名已通过 A 记录直连这台主机，并且公网可以访问 **`80/TCP`** 与 **`443/TCP`**，可以直接启用根目录 [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) 内置的 `https` profile（基于 `linuxserver/swag:5.10.0-ls503`），自动完成证书签发、续期与 V6 路由代理。
+
+## 前置条件
+
+1. 域名（例如 `voice.example.org`）的 `A` 记录已指向当前主机公网 IP，且**未经过会拦截 ACME HTTP-01 或阻断 WebSocket 的前置代理**。
+2. 主机 `80/TCP`、`443/TCP`、`7882/UDP` 未被其他进程占用，且云安全组与宿主机防火墙已放行这三个端口。
+3. 本机已安装 Docker、Docker Compose v2、`python3` 和 `flock`。
+
+## 第一步：编写 `.env`
+
+在包含根目录 `compose.yaml` 与 `deploy/` 的部署目录中创建 `.env`：
+
+<<< @/.vitepress/snippets/http-01.env
+
+变量说明：
+
+| 变量 | 说明 |
+| --- | --- |
+| `COMPOSE_PROFILES=https` | 激活内置 `nginx`（SWAG）服务 |
+| `CHIRP_DOMAIN` | 真实站点域名（不含 `https://`）。`app` 会自动将其拼装为 `CHIRP_PUBLIC_ORIGIN=https://${CHIRP_DOMAIN}`，且不允许使用示例占位域名 |
+| `CHIRP_ACME_EMAIL` | Let's Encrypt 证书到期与异常通知邮箱 |
+| `CHIRP_RTC_NODE_IP` | LiveKit 所在主机可达的**公网 IPv4** |
+| `CHIRP_ACME_METHOD=http` | 使用 HTTP-01 验证方式 |
+
+::: tip 默认路由策略差异
+根目录 `compose.yaml` 内置的 `nginx_site` 配置出于最小暴露原则，**仅代理 V6 必需路由**（`/livez`、`/healthz`、`/.well-known/chirp/v6`、`/v6/tunnel` 和 `/v6/transfers/{64-hex}/chunks/{index}`），访问 `/` 会返回 `404`。这是预期行为，不会影响任何客户端连接。
 :::
 
-开始前，请确保已完成[域名、端口与 Docker 准备](./index.md)。[了解 Let’s Encrypt HTTP-01 验证原理](https://letsencrypt.org/docs/challenge-types/#http-01-challenge)
+## 第二步：启动并自动初始化
 
-## 第一步：编写 `.env` 配置文件
-
-登录服务器，进入部署目录并创建权限受限的 `secrets` 目录与 `.env` 文件：
+在 `compose.yaml` 所在目录执行：
 
 ```sh
-cd ~/chirp
-sudo install -d -m 0700 secrets
-touch .env && chmod 600 .env
-nano .env
+sh deploy/start.sh
 ```
 
-写入以下配置内容。请把域名、ACME 联系邮箱以及媒体主机的公网 IPv4 替换为你自己的真实值。注意：`CHIRP_DOMAIN` 只填写纯主机名（不含 `https://`），并保留 `CHIRP_PUBLIC_ORIGIN` 中的 `${CHIRP_DOMAIN}` 引用。
+脚本会依次执行以下动作：
+1. 校验挂载目录不是符号链接、无残留 `.initializing` 或冲突容器/卷。
+2. 拉取 `chirp-server`、`livekit-server:v1.13.11` 与 `linuxserver/swag:5.10.0-ls503`。
+3. 如为空站点，在 `--network none` 的一次性容器中执行 `chirp init`，生成第一代站点证书、数据库 `data/chirp.db`、`data/keys/livekit.keys`，并将加密根备份和随机口令写入 `root-backup/`。
+4. 创建 `65532:65532` 权限的 `log/` 目录并执行 `docker compose up -d --no-build --pull never --wait --wait-timeout 600`。
 
-<<< @/.vitepress/snippets/http-01.env{dotenv}
+首次签发证书通常需要 20～90 秒。内置 `nginx` 健康检查会通过 `--resolve "$URL:443:127.0.0.1"` 验证 `https://<你的域名>/healthz` 返回 `200`（最长等待 `start_period: 5m`）。
 
-## 第二步：签发证书并启动全部服务
+### 关于自动续期与 `20-wait-for-nginx` 预钩子
 
-核对启用的服务清单，并带 `--wait` 启动整套服务栈：
+根目录 `compose.yaml` 已内置 `nginx_http_pre_hook`（挂载至 `/defaults/etc/letsencrypt/renewal-hooks/pre/20-wait-for-nginx`）：当 Certbot 发起 HTTP-01 续期并通知 SWAG 停止 Nginx 时，钩子会通过 `s6-svc -wd -T 30000 -d` 等待 Nginx 完全退出并释放 `80/TCP`（最长 30 秒），避免 Certbot 绑定 80 端口发生竞争失败。
+
+## 第三步：立即取回并销毁 `root-backup/`
+
+启动完成后（或即使证书签发超时退出），请立即检查部署目录下的 `root-backup/`：
 
 ```sh
-sudo docker compose config --services
-sudo docker compose up -d --wait --wait-timeout 600
-sudo docker compose ps
+ls -la root-backup/
+sha256sum root-backup/server-root.chirproot root-backup/root-password.txt
 ```
 
-启用 `COMPOSE_PROFILES=https` 后，`config --services` 会列出 `app`、`livekit` 与 `nginx` 三个服务。首次启动时，容器需要拉取镜像并等待 Certbot 完成 HTTP-01 域名验证，通常需要 1 至 3 分钟。全部就绪后，三个容器都会显示为 `healthy`（内置 Nginx 的健康检查会直接通过本机 443 端口携带你的域名验证 `/healthz` 接口与受信任证书）。
+1. 通过安全通道下载 `server-root.chirproot` 与 `root-password.txt` 并比对 SHA-256 摘要。
+2. 将备份文件与口令**分开离线保存**（站点在线证书 1 年后轮换时必须用到）。
+3. 确认已妥善离线归档后，立即删除服务器上的 `root-backup/` 目录及其中两份文件：
 
-::: tip 如果等待超时或 `nginx` 处于 `unhealthy`
-运行 `sudo docker compose logs --tail=100 nginx` 查看 Certbot 输出的详细原因。最常见的阻塞原因包括：域名 A 记录尚未生效、云服务商安全组未开放 `80/TCP`，或宿主机已有其他进程占用了 `80` / `443` 端口。[按症状排障](./troubleshooting.md)
-:::
+```sh
+rm -f root-backup/server-root.chirproot root-backup/root-password.txt
+rmdir root-backup
+```
 
-## 证书文件保存位置
+## 第四步：查看证书签发日志（如超时）
 
-签发成功后的证书链、私钥、ACME 账户及续期配置均保存在部署目录下的 `secrets/swag/`。后续升级或迁移服务器时，请务必将整个 `secrets/swag/` 连同数据卷一并备份。[公网验收与首位管理员](./verification.md) · [升级、备份与恢复](./maintenance.md)
+`app` 和 `livekit` 的 Docker 日志驱动均为 `none`（日志在 `./log/`），而内置 `nginx` 容器保留了 `json-file` 日志驱动（最大 `10m × 3`）。若证书签发异常，可直接查看 SWAG 日志：
+
+```sh
+docker compose logs --tail 100 nginx
+```
+
+证书就绪且 `docker compose ps` 显示 `app`、`livekit`、`nginx` 全部为 `healthy` 后，继续前往 [上线验收与首位管理员引导](/hosting/verification)。
+
+---
+
+**参考源码**：[`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [`deploy/start.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/start.sh) · [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh)

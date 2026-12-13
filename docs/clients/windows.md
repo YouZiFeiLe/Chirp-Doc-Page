@@ -1,42 +1,65 @@
-# Windows 客户端架构与实现
+---
+description: Chirp V6 Windows x64 客户端架构：.NET 11 WinUI 3（Chirp.exe）+ Go 协议子进程（Chirp.Protocol.exe）+ 共享 Rust DLL + Sonora AEC3/AGC2 + DPAPI / Windows Hello + Inno Setup 7。
+---
 
-Windows 客户端面向 **Windows 11 x64 24H2（内部版本 ≥ `26100`）**，采用独特的「**C# / [WinUI 3](https://learn.microsoft.com/windows/apps/winui/winui3/) 桌面壳 + 独立 Go 协议子进程**（`Chirp.Protocol.exe`）」双进程架构，通过匿名标准输入输出（`stdin/stdout`）JSON 管道通信，不监听任何本地 TCP 端口。
+# Windows 客户端
 
-## 为什么采用 WinUI 3 + Go 子进程的双进程架构？
+Chirp for Windows V6 是面向 **`x64`** 架构的原生桌面客户端，构建目标 `net11.0-windows10.0.26100.0`，安装与运行下限为 **Windows 10 1809（内部版本 `17763`）**（涵盖 Enterprise LTSC 2019 与 Windows 11；旧版 2015/2016 LTSC 不在支持范围内）。
 
-1. **各取所长，职责纯净**：C# / WinUI 3 擅长实现高响应的原生桌面窗口、高对比度语义主题、WASAPI 独占/通信级低延迟音频采集、[Concentus](https://github.com/lostromb/concentus) Opus 编解码以及硬件摄像头/图片渲染；而 Go 子进程则可以**直接复用 `chirp-go` 服务端同一套 `internal/identity` 与 `internal/store` 校验库**、成熟的 HTTP/SSE 栈以及 LiveKit / [Pion WebRTC](https://github.com/pion/webrtc) 传输引擎。
-2. **零本地端口攻击面**：`Chirp.Protocol.exe` 由主窗口通过 [`ProtocolClient.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/ProtocolClient.cs) 拉起，仅继承 `stdin`/`stdout` 管道传递指令与事件，**不在本机开启任何本地 HTTP/WebSocket 服务**，彻底规避了同机其他恶意进程探测本地回调端口的风险。
-3. **干净彻底的生命周期**：采用单实例单主窗口与原生 Win32 系统托盘（左键唤回主窗口、右键退出）。关闭主窗口时，主程序向管道发送关闭信号并等待退出，`Chirp.exe` 与 `Chirp.Protocol.exe` 会同步清理临时附件与托盘图标并退出进程。
+::: info 当前测试范围说明
+独立安装包与 EXE 已在 Windows 11 完成编译及核心自动化检查（静态检查、`CoreChecks`、原生 DLL 与跨进程管道用例、`DesktopBehavior`）；Windows 10 LTSC 2019 真机、与 Apple 跨端联调及实体音频硬件回归仍需在目标硬件上持续实测（测试套件见 [`Client/windows/tests`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/windows/tests)）。
+:::
 
-## 双进程模块分工
+## 双进程与多原生库架构
 
-### 1. 前端交互与原生桌面层（`Client/windows/Chirp/`）
+Windows 端采用 **UI 与协议解耦的双进程设计**：界面层 `Chirp.exe` 通过继承的标准输入输出流与同目录下的 Go 协议引擎 `Chirp.Protocol.exe` 通信（凭据与媒体帧绝不经命令行传递）：
 
-| 文件 | 职责与实现要点 |
+```mermaid
+flowchart LR
+    UI["Chirp.exe<br/>.NET 11 · WinUI 3<br/>界面 · Hello · WASAPI · 托盘"] <-->|"继承标准流<br/>有界 JSON 控制 + 快速音频通道"| GO["Chirp.Protocol.exe<br/>Go 协议进程<br/>隧道 · 身份库 · 房间 · 文件 · 信令"]
+    UI --> AUD["chirp_windows_audio.dll<br/>Sonora AEC3 + AGC2 (0–50 dB)"]
+    UI --> RNN["Chirp.RNNoise.dll + opus.dll"]
+    GO --> MLS["chirp_mls_native.dll<br/>共享 Rust 后量子核心"]
+    GO --> LK["私有 LiveKit Go 覆盖层<br/>单 PeerConnection · UDP 7882"]
+```
+
+| 组件 | 核心职责 |
 | --- | --- |
-| [`App.xaml.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml.cs) · [`MainWindow.xaml.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/MainWindow.xaml.cs) · [`SystemTray.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/SystemTray.cs) | 管理单实例协议激活（`cn.youzifeile.chirp.windows://auth/callback`）、单主窗口状态（`DesktopState.cs`）、原生 Win32 系统托盘图标（左键唤回主窗口、右键「退出 Chirp」菜单，支持 DPI 与 Explorer 重启恢复）、DWM 静态预览保护以及窗口尺寸自适应布局。 |
-| [`App.xaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml) · [`RoomAttachments.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/RoomAttachments.cs) · [`Delivery.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Delivery.cs) | 基于 `design-tokens.json` v2 森林绿语义色板定义浅色（`Light`）、深色（`Dark`）及系统高对比度画刷资源字典，实现 2 分钟消息聚合、350 ms 防闪烁发送状态与聊天卡片内原地刷新附件传输及投递摘要。 |
-| [`Diagnostics.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Diagnostics.cs) · [`DiagnosticsPanel.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DiagnosticsPanel.cs) · [`Feedback.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Feedback.cs) | 提供四页签「连接与音频诊断」面板（音频与 Windows 麦克风隐私权限 / 成员音轨 / 房间连接 / 账号）、维护窗口横幅、分级到期提醒、入房排队进度与普通入房二次确认对话框。 |
-| [`WindowsHelloLoginKey.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/WindowsHelloLoginKey.cs) · [`LoginResumption.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/LoginResumption.cs) · [`LoginLock.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/LoginLock.cs) | 在设置中按需启用 Microsoft Passport KSP 本机 RSA 密钥（通过 `NCryptDecrypt` 验证拒绝静默解密），协调冷启动锁定、网络校时后触发 Windows Hello 解锁及切后台中断处理。 |
-| [`DesktopAudio.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DesktopAudio.cs) · [`AudioService.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/AudioService.cs) | 通过 NAudio WASAPI 采集与播放，将房间语音作为常规媒体播放（避免触发系统通信闪避压低其他应用音量；扬声器默认媒体播放设备，麦克风默认通信输入设备），使用 Concentus（辅以 `OpusSharp.Natives` 解码 DTX 静音帧）完成 Opus 编解码，并通过 P/Invoke 调用 `Chirp.RNNoise.dll` 与 `chirp_windows_audio.dll`（Rust Sonora AEC3/AGC2）。 |
-| [`PairingCamera.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/PairingCamera.cs) · [`PairingImages.cs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/PairingImages.cs) | 调用系统摄像头或按文件内容读取单帧图片，借助 QRCoder 生成二维码、ZXing.Net 识别二维码，并通过 [Windows Hello](https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/) / 用户系统验证批准配对。 |
+| **`Chirp.exe`** | 单实例 WinUI 3 桌面壳：界面交互、Windows Hello 认证、摄像头扫码、系统文件选择器、WASAPI 采集/播放、托盘与全局快捷键 |
+| **`Chirp.Protocol.exe`** | Go 协议引擎：持有站点、登录、房间、候场与文件状态；生命周期命令可即时取消耗时操作，实时编码音频走独立快速通道 |
+| **`chirp_mls_native.dll`** | 由 `Client/apple/MLS/native` 编译的共享 Rust 核心，负责内层后量子 TLS、COSE 证书链、`.chirpkey`、PQ-SAS、OpenMLS `0x0022`、群聊 MAC 与每帧语音棘轮 |
+| **私有 LiveKit Go 覆盖层** | 由 `Client/windows/scripts/Prepare-LiveKit.py` 构造于 `.build/winui-native` 的私有模块副本，将单 PeerConnection 绑定到已准入的 `/room/signal`，关闭外部验证、区域发现与自主重连 |
+| **`chirp_windows_audio.dll` + `Chirp.RNNoise.dll`** | 软件音频处理管线：**Sonora AEC3** 消除扬声器回声 + **AGC2** 自适应人声增益（`0～50 dB`，步进 `1 dB`，默认上限 `50 dB`；设为 `0 dB` 时关闭自动放大但保留 AEC3、限幅与降噪）+ **RNNoise** 降噪，随后叠加可调手动输入增益倍率（默认 `100%`） |
 
-### 2. 协议、身份与媒体引擎子进程（`Client/windows/engine/`）
+## 身份存储、校时、启动登录与本地防护
 
-| 文件 | 职责与实现要点 |
+- **DPAPI + 可选 Windows Hello（`vault.go`）**：所有本地私钥、站点信任与历史版本通过当前 Windows 用户的 **DPAPI** 加密保存至 `%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\V6`，普通偏好存于 `HKCU\Software\cn.youzifeile.Chirp\Windows\V6`。协议进程独占打开身份锁文件，跨 Windows 会话亦禁止并发写入同一身份库。
+- **三源并行 NTP 校时（`network_time.go`）**：启动时并发向 `time.windows.com`、`ntp.aliyun.com`、`time.cloudflare.com`（`UDP 123`）校时（每轮最多 4 秒，成功后每 10 分钟刷新、失败每分钟重试，样本 15 分钟有效；两次手动检查间隔 ≥ 16 秒）。若本机时间偏差超过 **2 秒** 或无有效样本，阻止登录与设备授权。
+- **克制的启动自动登录（`startup.go`）**：默认关闭；即便开启，也仅在有有效校时样本、应用处于前台解锁且未处理外部链接/手动输入时，附带 **`only_if_idle`** 尝试一次空闲续登（若该账号已在其他设备活动则自动停止，**绝不自动重入房间或开麦**）。手动退出登录会自动关闭启动登录。
+- **锁屏与休眠防护（`LocalProtection.cs`）**：检测到 Windows 锁屏、切换会话或系统休眠时，立即遮盖界面并中断当前登录与通话；恢复后不会自动开麦或自动重进原房间。
+
+## Fluent 界面、高对比度与键盘快捷键
+
+- **视觉与离线插画**：连接页直接复用 Apple 端明暗两套海鸥全景原画；房间封面按房间 ID 确定性分配灯塔、帆船、月夜或海鸥四套离线插画（改名或重排不跳图）；完整支持浅色、深色与 Windows **系统高对比度主题**，关闭系统动效时直接呈现无动画状态。
+- **窗口与托盘**：首次打开在工作区居中，目标尺寸 `1184 × 780 DIP`；内容区 `≥ 720 DIP` 时房间目录与详情并排，`≥ 760 DIP` 时通话成员与聊天并排；点击关闭默认**静音并收起至系统托盘**（可在设置更改为直接退出），最小化不改变麦克风状态。
+
+| 快捷键 | 操作 |
 | --- | --- |
-| [`main_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/main_windows.go) · [`login_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/login_windows.go) · [`resumption_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/resumption_windows.go) | 解析来自 WinUI 的 JSON 指令，执行 Passkey 浏览器认证（含最长 60 秒指数退避浏览器接力轮询 `POST /api/auth/login/windows-handoff`）、手机扫码轮询、`.chirpkey` 导入导出，以及 AES-256-GCM + Hello 公钥封装的冷启动恢复引擎（业务 Bearer 始终仅存引擎内存）。 |
-| [`vault_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/vault_windows.go) | 使用 **[Windows DPAPI](https://learn.microsoft.com/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)（`CryptProtectData`）** 加密保存当前用户的 `identities.v5`，严格校验非空 32 字节 `Receipt` 与按 origin 隔离的 `Blacklists`（不再迁移旧格式记录）；写入采用临时文件 + `fsync` + 原子重命名，加载与保存后立即 `clear()` 清零内存明文切片，且每台设备的签名私钥也在签名完成后即时清零。 |
-| [`authority_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/authority_windows.go) · [`authorization_trust_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/authorization_trust_windows.go) · [`authorization_history_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/authorization_history_windows.go) | 从同级目录加载并严格校验 `AuthorizationTrust.json`，支持 `Chirp-Authorization-Cursors` 增量历史重放与本机 `(version, hash, receipt)` 检查点及撤销标记持久化。 |
-| [`room_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/room_windows.go) · [`smooth_join_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/smooth_join_windows.go) · [`join_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/join_windows.go) · [`media_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/media_windows.go) | 维护房间状态机、SAS 互认、平滑入房排队（`smooth_join`）、普通入房确认挂起重入循环、麦克风意图保持与双槽平滑换钥，通过 Pion WebRTC 传输加密语音帧和加密聊天数据包。 |
-| [`files_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/files_windows.go) · [`attachment_transport_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/attachment_transport_windows.go) · [`attachment_session_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/attachment_session_windows.go) · [`delivery_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/delivery_windows.go) · [`feedback_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/feedback_windows.go) | 管理临时 `session-*` 密文缓存目录、独立 `http.Transport` 的 128/64 KiB 严格 `206`（含完整 `Content-Range`）分段下载、AES-256-GCM 逐记录加解密、发送者投递摘要与服务端暂存查询以及 `GET /v1/diagnostics` 诊断拉取。 |
-| [`chirplog_store_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/chirplog_store_windows.go) | 异步批量写入 UTC 小时 `.chirplog` 分片并生成单文件导出报告。 |
+| `Ctrl+1` / `2` / `3` / `4` | 切换「房间 / 当前通话 / 好友 / 我的账号」 |
+| `Ctrl+,` | 打开设置（登录前显示登录选项） |
+| `Ctrl+F` | 聚焦好友/管理搜索，其他页面返回房间搜索 |
+| `Ctrl+Alt+I` / `Ctrl+Enter` | 查看所选房间详情 / 申请静音加入或切房 |
+| `Ctrl+Shift+M` / `Ctrl+Shift+D` | 切换麦克风 / 切换收听 |
+| `Ctrl+Shift+B` / `Ctrl+Shift+C` | 展开收起聊天 / 聚焦聊天输入框 |
+| `Ctrl+Shift+L` | 离房或取消候场（正式成员二次确认） |
+| `Enter` / `Shift+Enter` | 发送聊天 / 换行（尊重 IME 组字） |
 
-## Windows 端 E2EE 与音频链路实现细节
+## 独立安装程序（Inno Setup 7）与安全卸载
 
-1. **禁止未就绪或明文数据通道发送**：`media_windows.go` 通过自定义 Go SDK overlay 仅暴露 `ChirpReliable()` 安全可靠通道，并在实际写入 WebRTC `DataChannel` 前再次检查发送租约截止时间与加密提供器是否退役；同时在连接阶段屏蔽所有外部 ICE 服务器。
-2. **双槽位加密与重放保护**：`mediaSession` 内部维护长度为 2 的 `keySlot` 数组，使用标准 32 字节发送者材料经 HKDF 派生出 `cipher.AEAD`，并按发送者维护 `seen map[[12]byte]struct{}` 过滤重放帧；切换槽位后定时退役并清零旧槽位密钥。
-3. **休眠感知单调时钟与零化边界**：在 Rust `chirp_mls_native.dll` 中通过 Win32 `GetTickCount64()` 计算包含系统休眠在内的单调耗时；而在 Rust `audio/` 模块（[`lib.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/audio/src/lib.rs)）通过 Sonora 为无硬件回声消除的桌面麦克风提供软件 AEC3 与 AGC2。
+- [`Build-Installer.ps1`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Build-Installer.ps1) 生成自包含部署包 `.build/releases/Chirp-Windows-<版本>-x64-Setup.exe`（经 `Check-Payload.py` 校验 PE 架构、MSVC x64 CRT 及全部 DLL 导出符号），默认安装至 `%LOCALAPPDATA%\Programs\Chirp`（无需管理员权限）。
+- 仅在当前用户下注册 `chirp:` URI 协议及 `.chirpkey` / `.chirplog` 文件图标（不劫持默认打开方式）。
+- 卸载时等待应用退出，独立核对并独占身份锁以安全清理 Windows Hello 密钥与 `%LOCALAPPDATA%` 身份目录，且**显式跳过符号链接目标**；用户另存到外部文件夹的恢复文件、附件与日志会安全保留。
 
-> [!WARNING] Windows 卸载时的身份清理特性
-> 与 macOS 保留钥匙串项不同，Windows 版 `Setup.exe` 的 [Inno Setup](https://jrsoftware.org/isinfo.php) 卸载脚本（[`Chirp.iss`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/installer/Chirp.iss)）会清除应用数据目录（包含 DPAPI 加密的 `identities.v5`）以及当前用户的 Windows Hello 密钥和登录恢复记录。重新安装或迁移前请务必确保持有有效的 `.chirpkey` 与密码。构建与打包细节见[各平台客户端构建手册 · Windows](/development/clients#windows)。
+---
+
+**参考源码**：[`Client/windows`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/windows) · [`Client/windows/Chirp/Chirp.csproj`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Chirp.csproj) · [`Client/windows/engine/main_windows.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/main_windows.go) · [`Client/windows/audio/src/lib.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/audio/src/lib.rs) · [`Client/windows/installer/Chirp.iss`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/installer/Chirp.iss)

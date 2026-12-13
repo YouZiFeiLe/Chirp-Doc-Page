@@ -3,8 +3,10 @@ import type { Theme } from 'vitepress'
 import './style.css'
 
 import NetworkTopologyDiagram from './components/NetworkTopologyDiagram.vue'
+import PqTunnelDiagram from './components/PqTunnelDiagram.vue'
 import AuthAndJoinSequence from './components/AuthAndJoinSequence.vue'
 import KeyHierarchyAndRotation from './components/KeyHierarchyAndRotation.vue'
+import DeniabilityDiagram from './components/DeniabilityDiagram.vue'
 import AttachmentLifecycleDiagram from './components/AttachmentLifecycleDiagram.vue'
 import ChirpKeyLayoutDiagram from './components/ChirpKeyLayoutDiagram.vue'
 import AudioPipelineDiagram from './components/AudioPipelineDiagram.vue'
@@ -12,7 +14,6 @@ import VerificationFlowDiagram from './components/VerificationFlowDiagram.vue'
 import ChirpLogDiagram from './components/ChirpLogDiagram.vue'
 import CrossPlatformMatrixDiagram from './components/CrossPlatformMatrixDiagram.vue'
 import E2eeAuditChainDiagram from './components/E2eeAuditChainDiagram.vue'
-import PasskeyQrLoginDiagram from './components/PasskeyQrLoginDiagram.vue'
 import DeviceTrustTreeDiagram from './components/DeviceTrustTreeDiagram.vue'
 import GroupStateMachineDiagram from './components/GroupStateMachineDiagram.vue'
 import AdminSessionCascadeDiagram from './components/AdminSessionCascadeDiagram.vue'
@@ -23,8 +24,10 @@ export default {
   enhanceApp({ app }) {
     app.component('DocUpdatedMeta', DocUpdatedMeta)
     app.component('NetworkTopologyDiagram', NetworkTopologyDiagram)
+    app.component('PqTunnelDiagram', PqTunnelDiagram)
     app.component('AuthAndJoinSequence', AuthAndJoinSequence)
     app.component('KeyHierarchyAndRotation', KeyHierarchyAndRotation)
+    app.component('DeniabilityDiagram', DeniabilityDiagram)
     app.component('AttachmentLifecycleDiagram', AttachmentLifecycleDiagram)
     app.component('ChirpKeyLayoutDiagram', ChirpKeyLayoutDiagram)
     app.component('AudioPipelineDiagram', AudioPipelineDiagram)
@@ -32,7 +35,6 @@ export default {
     app.component('ChirpLogDiagram', ChirpLogDiagram)
     app.component('CrossPlatformMatrixDiagram', CrossPlatformMatrixDiagram)
     app.component('E2eeAuditChainDiagram', E2eeAuditChainDiagram)
-    app.component('PasskeyQrLoginDiagram', PasskeyQrLoginDiagram)
     app.component('DeviceTrustTreeDiagram', DeviceTrustTreeDiagram)
     app.component('GroupStateMachineDiagram', GroupStateMachineDiagram)
     app.component('AdminSessionCascadeDiagram', AdminSessionCascadeDiagram)

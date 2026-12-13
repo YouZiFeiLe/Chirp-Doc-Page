@@ -1,48 +1,49 @@
-# Choosing & Installing Clients
+---
+description: Supported operating systems, V6 integration status, installation notes, and permission behavior across Apple, Android, and Windows clients.
+---
 
-Everything core to Chirp—encrypted live audio, ephemeral room chat, E2EE attachments, and hardware-backed device keys—runs inside **native client apps**. Browsers are used solely for registration, Passkey login ceremonies, and the administrator web console.
+# Clients & Supported Platforms
 
-::: tip Match the client build to your server's signing key
-Ask your administrator for both the server HTTPS URL and matching installers. If the administrator replaced the default [authorization signing key](/en/reference/authorization-keys) with a private key, clients must be compiled with the matching public key embedded—otherwise sign-in will block at snapshot signature verification.
+Chirp V6 is a breaking post-quantum release. **No V5 client—and no browser Passkey login—can connect to a V6 server.** Always install or build a V6 client matching your server.
+
+::: warning No Browser Call Client
+Opening your V6 site URL (`https://your-domain`) in a web browser displays only a static [bilingual onboarding & FAQ guide](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/home/index.html). Registration, sign-in, Space Management, verification, and voice calls all run inside native clients; the web page never asks for your connection link, password, or `.chirpkey` file.
 :::
 
-## Platform Requirements & Distribution
+## Platform Requirements & Status
 
-| Platform | Minimum OS & Architecture | Installation Method | Good to Know |
-| --- | --- | --- | --- |
-| **macOS** | macOS 27+<br>Apple Silicon (`arm64`) | Open the distributed `.dmg` image and drag **Chirp** into Applications. | Open-source releases are signed and notarized by Apple. Closing windows keeps active calls running in the background; press `Cmd + Q` to quit completely. |
-| **iOS** | iOS 27+ (`arm64`) | Obtain the `.ipa` build from your administrator. | Distributed outside the App Store; re-sign with your Apple Developer account or sideloading workflow before installing on iPhone. |
-| **Windows** | Windows 11 24H2+<br>`x64` (OS Build ≥ `26100`) | Run the per-user `Setup.exe` installer or `MSIX` package. | `Setup.exe` bundles the required .NET and [WinUI 3](https://learn.microsoft.com/windows/apps/winui/winui3/) runtime. Default open-source builds do not include an Authenticode signature—verify SHA-256 checksums with your admin if SmartScreen prompts. Windows Arm64 is untested. |
-| **Android** | Android 15 (API 35)+<br>`arm64-v8a` or `x86_64` | Install the universal `.apk` provided by your administrator. | On **Android 17**, grant local-network access inside **Me → Preferences** if connecting to a LAN server. Keep background/battery restrictions relaxed for uninterrupted calls. |
+All platforms share the same Rust post-quantum cryptographic core ([`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native)), ensuring identical protocol wire bytes, `.chirpkey` v2 backups, and `.chirplog` diagnostics:
 
-### Quickly Check OS Version & Architecture
+| Platform | Minimum OS & Architecture | UI & Audio Stack | Current V6 Source Version | Current Verification Status |
+| --- | --- | --- | --- | --- |
+| **macOS** | **macOS 27.0+** · Apple Silicon (`arm64`) | Swift 6 / SwiftUI · Apple System Audio + RNNoise `0.2` · LiveKit Swift `2.21.0` | `2026.12.12` (Build `7`) | **V6 Reference Client** (complete flows, host tests & isolated integration verified) |
+| **iOS / iPadOS** | **iOS 27.0+** · `arm64` (iPhone / iPad) | Swift 6 / SwiftUI · Apple System Audio + RNNoise `0.2` · LiveKit Swift `2.21.0` | `2026.12.12` (Build `7`) | **V6 Reference Client** (includes foreground recovery, biometric re-auth & thumbnail extension) |
+| **Android** | **Android 15+ (API 35+)** · `arm64-v8a` / `x86_64` | Kotlin / Jetpack Compose Material 3 · Core-Telecom · LiveKit `2.31.0` + RNNoise | `2026.12.12` (Build `1` / `versionCode 26`) | **V6 Integrated (Dev)** (verified on API 35/37 emulators with local Go gateway & SFU; real-device acoustic & cross-OS QA tracked in [QA Checklist](/en/development/testing)) |
+| **Windows** | **Windows 10 1809 (17763)+** (incl. LTSC 2019) & Windows 11 · `x64` | `.NET 11` WinUI 3 + Go protocol child process · WASAPI / Sonora AEC3 + AGC2 + RNNoise | `2026.12.13.1` | **V6 Integrated (Dev)** (standalone EXE built & tested on Windows 11; LTSC hardware & Apple cross-device QA in progress) |
 
-- **Mac**: Open the Apple menu ` → About This Mac` to verify Apple Silicon (`M`-series) and macOS 27+.
-- **Windows**: Press `Win + R`, run `winver`, and confirm OS Build is at least `26100`. Under **Settings → System → About**, verify **64-bit operating system, x64-based processor**.
+## Obtaining Clients
 
-## First Launch & Sign-In Flows
+1. **GitHub Releases**: Download V6 prebuilt artifacts from [YouZiFeiLe/Chirp Releases](https://github.com/YouZiFeiLe/Chirp/releases) and verify the release version and checksums.
+2. **Build from Source**: Follow [Native Client Builds](/en/development/clients) if you prefer to compile locally and sign builds with your own Apple Development team, Android release keystore, or Windows Authenticode certificate.
 
-1. **Enter the full HTTPS origin**: Paste your server's exact HTTPS URL. Preserve non-standard port numbers if any (e.g., `https://voice.example.com:8443`). Release clients enforce HTTPS—only local Debug builds allow `http://localhost`.
-2. **Confirm discovery & choose a sign-in method**: Chirp fetches discovery endpoints and enforces version policies automatically, then offers two sign-in paths:
-   - **Local Passkey sign-in**: Opens the system browser to authenticate with a synced or local [Passkey](https://fidoalliance.org/passkeys/) and returns via custom scheme (`cn.youzifeile.chirp://`, `cn.youzifeile.chirp.windows://`, or `cn.youzifeile.chirp.android://`). On Windows, the browser completion page also runs a **up-to-60s exponential-backoff handoff poll** (`POST /api/auth/login/windows-handoff`) to confirm the native client caught the redirect reliably.
-   - **Phone QR sign-in** (macOS, Windows, Android): Generates a single-use QR code valid for **3 minutes**. Scan it on a phone carrying your Passkey to approve login at `/device`—ideal when your desktop lacks a synced Passkey.
-3. **Complete approval or identity setup**: Pending accounts wait for administrator approval; approved accounts proceed to generate a root key or authorize the new device. [Your First Encrypted Call](/en/guide/first-call)
+## Platform Installation & Permission Notes
 
-<PasskeyQrLoginDiagram />
+### macOS and iOS / iPadOS
 
-::: tip Cold-Launch Resumption & Local Unlock (Starting `2026.11.27-1`)
-Once you complete a Passkey sign-in on a supported device (and enroll Windows Hello in General Settings if using Windows), closing or force-restarting Chirp within the original credential lifetime (the earlier of **20 hours** or device leaf certificate expiry) automatically prompts local OS verification (Face ID / Touch ID / Mac password, Android strong biometrics, or Windows Hello) to resume your session without reopening a browser. Explicitly signing out or letting the 20-hour window expire still requires Passkey authentication. [Release Notes (`2026.11.27-1`)](/en/changelog/2026-11-27-1)
-:::
+- **On-Demand Permissions**: Joining a room muted never requests microphone access; Chirp requests microphone permission only when you manually unmute or run a local mic test (declining still lets you listen). Camera permission is needed only for live QR scanning—you can always use **Import from Image** instead.
+- **macOS Single Instance**: Closing the main macOS window **mutes your microphone while keeping the call active**. Reopen via the **Call** menu or click **Leave** to disconnect.
+- **iOS Physical Devices**: When signing from source, both the main app and its embedded `cn.youzifeile.chirp.thumbnails` extension must share the same Apple signing team.
 
-## Common Installation & Login Issues
+### Android
 
-- **Windows installer refuses to run**
-  Verify Windows 11 24H2 (Build ≥ `26100`) and `x64` architecture via `winver`.
-  > [!WARNING] Uninstalling on Windows wipes local device keys
-  > The `Setup.exe` uninstaller deletes the app's local data directory (including your DPAPI-encrypted device keys). Before reinstalling or removing Chirp on Windows, double-check that you have a valid `.chirpkey` backup + passphrase or another live authorized device!
-- **Client says "Update Required"**
-  Your administrator raised `minimum_version` or `minimum_build` for your platform in the admin console. Ask your admin for an updated build. Active sessions stay connected until sign-out, but new logins require the newer version.
-- **"Invalid server configuration" or `NETWORK_TIME_REQUIRED`**
-  - Verify the server URL spelling and network reachability.
-  - `NETWORK_TIME_REQUIRED` means your device clock has drifted from real network time or [NTP](https://datatracker.ietf.org/doc/html/rfc5905) (`123/UDP`) is blocked; enable automatic date/time sync and retry.
-  - If authorization signature checks fail against a reachable server, confirm your client embeds the server's active public key. [Troubleshooting](/en/hosting/troubleshooting)
+- **Fresh V6 Storage**: Both Debug and Release builds use application ID `cn.youzifeile.chirp.android` with dedicated V6 local storage—no V5 import or downgrade fallback exists.
+- **Permissions & Signing**: Microphone, camera, call notifications, and local network access (on API 37 for LAN test servers) are requested only when needed. Default source release builds are unsigned unless explicit signing credentials are supplied.
+
+### Windows
+
+- **Standalone Installer**: The Inno Setup 7 installer (`Chirp-Windows-<ver>-x64-Setup.exe`) ships a self-contained Windows App SDK deployment and installs per-user under `%LOCALAPPDATA%\Programs\Chirp` without requiring Administrator elevation.
+- **Uninstall Warning**: Local vault data resides under `%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\V6` (protected by DPAPI and optional Windows Hello). **Running the uninstaller removes the local identity vault and associated Windows Hello keys.** Always ensure you have another signed-in device or a verified `.chirpkey` backup and password before uninstalling.
+
+## Ready to Connect?
+
+Once you have a `chirp://connect` link from your admin, continue to [Your First Call](/en/guide/first-call).

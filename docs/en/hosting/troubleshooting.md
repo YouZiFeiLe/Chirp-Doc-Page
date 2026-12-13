@@ -1,70 +1,91 @@
-# Troubleshooting by Symptom
+---
+description: "Symptom-based Chirp V6 troubleshooting: startup failures, directory locks, logging driver none, 503 discovery, 60-second expiry cutoff, waiting-room stalls, silent UDP audio, and chunk failures."
+---
 
-Whenever deployment or voice calls misbehave, check service status and recent container logs inside `~/chirp` (`https` profile runs `app`, `livekit`, `nginx`; external proxy setups run `app` and `livekit`):
+# Troubleshooting
 
-```sh
-cd ~/chirp
-sudo docker compose config --services
-sudo docker compose ps --all
-sudo docker compose logs --tail=80 app livekit
-```
+Isolate which layer failed first: outer HTTPS discovery, inner post-quantum WebSocket tunnel, authorization snapshots, direct `7882/UDP` voice media, and `1 MiB` attachment chunks each follow distinct paths.
 
-## 1. Config Download or Image Pull Fails
+::: danger Do Not "Fix" by Re-Initializing or Wiping
+**Never** run `chirp init` again, delete `chirp.db`, or wipe client local identities to troubleshoot a connection issue — doing so breaks monotonic generation/revision histories or strands clients permanently.
+:::
 
-| Symptom | Cause & Fix |
+## Quick Symptom Index
+
+| Symptom | Start Here |
 | --- | --- |
-| `curl` returns **404** for `compose.yaml` | Confirm URL points to root `compose.yaml` on `main`. [View Compose](https://raw.githubusercontent.com/YouZiFeiLe/Chirp/main/compose.yaml) |
-| Image pull says `manifest unknown` | Check `CHIRP_IMAGE` repo and tag in `.env` against [Docker Hub Tags](https://hub.docker.com/r/youzifeile/chirp-server/tags). |
-| Architecture mismatch or syntax error | Check `dpkg --print-architecture` equals `amd64` and `sudo docker compose version` is `2.26+`. [Getting Started](./index.md) |
+| Missing containers or immediate crash loop | [Service Won't Start](#not-running) |
+| `docker logs` prints nothing for `app` or `livekit` | [Where Are the Logs?](#where-are-logs) |
+| Schema or key generation mismatch after upgrade | Stop immediately; check [V6 Clean-Slate Rules](/en/hosting/) and [Read-Only Check](/en/hosting/maintenance#readonly-db-check) |
+| `/livez` returns `200`, `/healthz` or discovery returns `503` | [Web OK, App Cannot Connect](#cannot-connect) |
+| Lobby works, but stuck in waiting room or no audio | [Room or Audio Issues](#room-and-audio) |
+| Chat works, attachments fail to upload or download | [Attachment Issues](#attachment-issues) |
+| Init or certificate rotation aborted with error | Follow [Interrupted Ops Forensics](/en/hosting/maintenance#interrupted-ops) before touching files |
 
-## 2. Bundled Nginx Certificate Issuance Fails or Stays `unhealthy`
-
-Inspect `nginx` logs and host TCP listeners:
+## 1. Service Won't Start {#not-running}
 
 ```sh
-sudo docker compose logs --tail=100 nginx
-sudo ss -ltnp
+docker compose ps -a
+docker compose config --quiet
+ls -ldn data data/keys log
+ls -ln data/chirp.db* data/keys/livekit.keys
 ```
 
-| Log / Status Symptom | What to Check |
+1. **No containers found**: Confirm working directory and Compose project name (`chirp`). Manual deployments require running `chirp init` before `up`. If data vanished, inspect disk mounts first.
+2. **`app` restart loop**: Verify UID/GID `65532:65532` can read `data/keys/` and `livekit.keys` and write `data/` (plus WAL/SHM), `log/`, and attachments. Check for symlinks, loose permissions, clock skew, or missing active-generation files. Errors like `unexpected key directory` or `unfinished key issuance` indicate leftover rotation state — follow [Interrupted Ops Forensics](/en/hosting/maintenance#interrupted-ops).
+3. **`lock data directory for serve`**: [`cmd/chirp/lock_unix.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/lock_unix.go) enforces one `serve` process per data directory even on different ports. Stop duplicate processes cleanly; never launch a second `serve` just to run `chirp invite`.
+4. **Only `livekit` fails**: Verify `CHIRP_RTC_NODE_IP` / `rtc.node_ip` is a valid public IPv4 (no placeholder), `7882/UDP` is free, and `data/keys/livekit.keys` is `0600` readable by `65532:65532`. `app` healthchecks do not probe LiveKit.
+
+## 2. Where Are the Logs? {#where-are-logs}
+
+Official Compose files set **`logging: { driver: none }`** on both `app` and `livekit` so container engines do not duplicate sensitive signaling or SDP logs. **`docker logs app` and `docker logs livekit` intentionally return empty.**
+
+Read daily JSONL files under `./log/` (`Asia/Hong_Kong`, retaining today + 6 prior days):
+
+```sh
+ls -lt log/
+tail -n 50 "log/chirp-$(TZ=Asia/Hong_Kong date +%F).log"
+```
+
+- Errors occurring before log initialization write to stderr.
+- The bundled SWAG `nginx` container keeps `json-file` (`10m × 3`), so `docker compose logs --tail 100 nginx` works for ACME troubleshooting.
+
+| JSONL `event` | Meaning |
 | --- | --- |
-| **Address already in use** | Both bundled profiles need `443/TCP`; HTTP-01 needs `80/TCP`; DNS-01 defaults to `127.0.0.1:8080`. Stop conflicting listeners or switch to [Existing Nginx](./existing-nginx.md). |
-| **HTTP-01 challenge failed** | Verify public `A` record points to your host (Cloudflare set to DNS-only) and firewall/security groups allow `80/TCP`. [HTTP-01 Guide](./http-01.md) |
-| **DNS-01 plugin or credential error** | Match `CHIRP_DNS_PLUGIN` to `secrets/swag/dns-conf/<plugin>.ini`, verify `0600` permissions, scoped API token permissions, and TXT propagation logs. [DNS-01 Guide](./dns-01.md) |
-| **Certificate issued, yet container `unhealthy`** | Health check queries `/healthz` over `443` with `CHIRP_DOMAIN` SNI. Confirm `app` is `healthy` and `CHIRP_DOMAIN` matches the cert. |
+| `logging.configured`, `http.listening` | Normal `info`-level startup sequence |
+| `service.failed` | Check `operation`: `listen`, `gateway.initialize`, or `serve` |
+| `media.cleanup.failed` | Inspect `pending`, `failed_checks`, `oldest_failure_ms` (LiveKit cleanup failures; clears with `media.cleanup.recovered`) |
+| `database.prune.failed` / `database.maintenance.failed` | Check disk space, write permissions, and SQLite health |
+| `tunnel.cleanup_failed` | Tunnel teardown failure; correlate with timestamp and DB state |
 
-Force-recreate `nginx` after fixing config:
+LiveKit logs `error` only by default (even errors can contain SDP or temporary ICE credentials; raising to `info` exposes room names, aliases, and IPs — reproduce in an isolated test site if verbose logs are needed).
 
-```sh
-sudo docker compose up -d --force-recreate --wait --wait-timeout 600 nginx
-sudo docker compose ps
-```
+## 3. Web OK, App Cannot Connect {#cannot-connect}
 
-## 3. Existing Nginx Returns `502 Bad Gateway` or `404` on `/rtc`
+Run the [Direct vs Public Discovery Check](/en/hosting/verification#compare-discovery) using `GET` (never `curl -I`):
 
-Probe both upstreams directly from the **Nginx host (or proxy container network)** (substitute LAN IP or `app:18115` / `livekit:7880`):
+- **`/livez` `200`, `/healthz` or `/.well-known/chirp/v6` `503`**: Check host clock, online cert expiry, or an un-restarted `app` after `rotate-online-key` (online keys do not hot-reload).
+- **Direct upstream OK, public domain returns `301`/`302`, `404`, HTML, or mismatched bytes**: Fix Nginx `server_name`, TLS certs, caching, or redirects. V6 clients **do not follow discovery redirects** and strictly require `200 application/cbor`.
+- **Discovery matches, tunnel fails**: Check `/v6/tunnel` WebSocket `Upgrade` / `Connection`, `proxy_http_version 1.1`, disabled buffering, and `3600s` timeouts. If the client reports root or generation conflict, **isolate immediately and perform the [Three-History Audit](/en/hosting/maintenance#three-histories)**.
+- **Tunnel connects, login/auth refresh fails**: Confirm approval, first-device activation, unbanned status, and no takeover by another device. Also check online cert expiry: within the **final 60 seconds**, full-TTL authorization snapshots can no longer be signed even while `/healthz` still reports `200` — perform [Online Certificate Rotation](/en/hosting/maintenance#rotate-online-key).
 
-```sh
-curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18115/healthz
-curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:7880/rtc/v1/validate
-```
+## 4. Room or Audio Issues {#room-and-audio}
 
-- First command must return **`200`**, second must return **`401`**. If unreachable, verify `CHIRP_HTTP_PUBLISH_IP`, firewalls, or Docker network attachment.
-- If direct probes succeed yet public `/rtc/v1/validate` returns **`404`**, fix Nginx's `/rtc` `location` rule (e.g., avoid trailing slash rewriting in `proxy_pass` and preserve `Upgrade` / `Connection` WebSocket headers).
-- Whenever Chirp containers recreate behind a Dockerized Nginx proxy, run `nginx -s reload` to flush stale container IP caches. [Existing Nginx](./existing-nginx.md)
+1. **Nobody can join any room after maintenance/upgrade**: Confirm the admin manually clicked **End Maintenance** (timers and restarts never end maintenance).
+2. **Some members talk, a newcomer stays stuck waiting**: Verify the 10-slot limit (admitted + waiting), recent password changes (clears waiting reservations), and **mutual pairwise PQ-SAS verification** — every pair in the room must be mutually verified before the newcomer can enter a round.
+3. **Status is "E2EE Ready" but no sound**: Confirm speaker manually unmuted (rooms join muted by default) and granted microphone permission, and listener enabled audio output on the right device. Inspect a client [`.chirplog`](/en/reference/chirplog) if only one track is silent.
+4. **All audio fails while text works**: Verify internal `app → livekit:7880` connectivity, identical `data/keys/livekit.keys` on both containers, correct public IPv4 in `rtc.node_ip`, and bidirectional **`7882/UDP`** through firewall and NAT (no TCP/TURN fallback).
 
-## 4. Browser Loads, Registration or Login Fails
+## 5. Attachment Issues {#attachment-issues}
 
-- **Passkey errors or origin mismatch**: Open `/register` directly, confirm trusted TLS without warnings, and verify `CHIRP_PUBLIC_ORIGIN` in `.env` matches the browser and client URL character-for-character (including port). Re-run `sudo docker compose up -d --wait --wait-timeout 600` after editing `.env`.
-- **Stuck "Pending Approval"**: Approve requests in `/admin/` → **Requests**, or run `chirp admin bootstrap` for a fresh database's first account. [Verification](./verification.md)
-- **`NETWORK_TIME_REQUIRED`**: Device clock drifted too far or NTP (`123/UDP`) is blocked; enable automatic network time sync and retry.
-- **Other device kicked offline**: Expected—Chirp allows only one active client login session per account at a time.
+- **`413` or only files > 1 MiB fail**: Check request-body limits on **every** proxy/WAF hop (`client_max_body_size 1m` minimum for `1 MiB` chunks), preserving exact `Content-Length`, path, body, and `Range` header.
+- **`404`, auth failure, or aborted chunk**: Verify `Authorization: Bearer` pass-through, room membership, and original recipient scope. Chunk tickets are **single-use** — retries must request fresh tickets via the tunnel.
+- **Card visible but download never completes**: Confirm sender is still uploading, recipient received the encrypted descriptor, disk space and server quotas (`100 MiB`/file, `512 MiB`/sender, `1 GiB`/room, `4 GiB`/site) are not exceeded, and the fixed **15-minute TTL from initial reservation** has not expired.
 
-## 5. Joined Room Cleanly, Zero Audio or One-Way Audio
+---
 
-Check from endpoint out to network:
+::: tip Sanitize Before Filing an Issue
+Include sanitized timestamps, versions, error codes, and minimal repro steps. Inspect any exported [`.chirplog`](/en/reference/chirplog) first and **never attach** real connection codes, Request IDs, raw `chirp.db`, private keys, `.chirpkey` / `.chirproot`, passwords, chunk Bearer tickets, or raw signaling.
+:::
 
-1. **Verification status**: Confirm no peer displays **Verification Required**. Unverified devices mute voice and data across the whole room.
-2. **Local mic & output state**: Have the speaker confirm mute is off, VAD threshold isn't too high, and OS mic permission is granted; have the listener check Deafen is off, output device is right, and per-member gain isn't `0%`. [Audio & Profile](/en/guide/audio-and-profile)
-3. **`CHIRP_RTC_NODE_IP` & `7882/UDP`**: Verify `CHIRP_RTC_NODE_IP` holds the media host's reachable public IPv4 and **`7882/UDP` inbound** passes through cloud security groups, host firewall, and router NAT. Chirp streams media exclusively over UDP with no TCP fallback or external TURN.
-4. **LiveKit logs**: Run `sudo docker compose logs --tail=80 livekit` during a live test call to inspect ICE candidate pairs, update `.env`, recreate containers, and confirm two-way audio again.
+**Source references**: [`cmd/chirp/lock_unix.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/lock_unix.go) · [`internal/logging/daily.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/daily.go) · [`internal/logging/failure.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/failure.go) · [`Client/apple/Shared/ClientError.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientError.swift)

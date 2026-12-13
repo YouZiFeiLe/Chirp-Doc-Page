@@ -1,77 +1,147 @@
-<script setup>
-import DeploymentPicker from '../../.vitepress/theme/components/DeploymentPicker.vue'
-</script>
+---
+description: Self-host Chirp V6 on a single Linux x86_64 server — two-path network topology, three HTTPS integration options, automated vs offline-media initialization.
+---
 
-# Self-Hosting from Scratch
+# Self-Hosting Chirp V6
 
-Deploy Chirp on a single Linux server with [Docker Compose](https://docs.docker.com/compose/) to bring up both core coordination and real-time media forwarding: the Go server (`app`) handles Passkey authentication, member approvals, authorization logs, and room coordination, while [LiveKit](https://livekit.io/) (`livekit`) relays encrypted audio packets. Every client connects through one HTTPS domain.
+Chirp V6 runs on a single **Linux x86_64** host combining the Go core server `app` (outer gateway, inner ML-KEM-1024 / ML-DSA-87 TLS 1.3 tunnel, and single SQLite database `chirp.db`), the LiveKit media SFU (`v1.13.11`), and an HTTPS reverse proxy (either bundled SWAG/Nginx or your existing Nginx).
 
-## Network Topology at a Glance
+Going from a clean host to your first encrypted call takes three steps: **initialize and start the site → register and verify a backup on a client → approve the first administrator on the host**. Once active, member approvals, rooms, bans, and maintenance windows move entirely inside the native client's **Space Management** panel — no public web admin console is exposed.
 
-Control APIs, Passkey login, and WebSocket signaling flow over **443/TCP (HTTPS / WSS)** behind your reverse proxy, while end-to-end encrypted audio packets stream directly over **7882/UDP** to LiveKit without traversing Nginx.
+::: danger No In-Place Upgrade from V5 or Schema 100
+Chirp V6 introduces a breaking post-quantum identity architecture and single-database SQLite **`schema 101`** (removing V5 Passkeys, separate `authorization.db`, and early schema `100` test DBs).
+
+- **Never overwrite an old database, hand-edit `PRAGMA user_version`, or reuse old authorization keys.**
+- To preserve an older site, isolate and back it up first, then deploy V6 in a fresh directory, Compose project, volume set, and site origin that does not collide with existing client trust records.
+- Members must install V6 clients, register with the new connection code, export a new `.chirpkey`, and re-verify peer devices.
+:::
+
+## Two-Path Network & Component Topology
+
+V6 sharply narrows the public attack surface: **every identity, approval, friend sync, room, chat, file control, Space Management, and WebRTC signaling call runs inside the inner post-quantum TLS 1.3 tunnel**. Neither `/rtc` nor `/admin` is exposed publicly.
 
 <NetworkTopologyDiagram />
 
-## Step 1: Choose an HTTPS Ingress Strategy {#choose-https-ingress}
+Confirm two addresses and four ports before deployment:
 
-Chirp supports three deployment layouts. Keep your own proxy if Nginx and valid TLS certificates already run on the box, or let Compose spin up [SWAG](https://docs.linuxserver.io/images/docker-swag/) (Nginx + Certbot) to manage [Let's Encrypt](https://letsencrypt.org/) certificates automatically.
+| Port | Direction | Requirements |
+| --- | --- | --- |
+| `443/TCP` | Client → Nginx | Point your site domain here with a system-trusted public HTTPS certificate. Non-standard ports must match the origin, listener, and firewall |
+| `7882/UDP` | Client ↔ LiveKit | Direct encrypted voice frames. Cloud security groups, host firewall, and NAT must allow bidirectional UDP with matching internal/external port `7882`. TCP media fallback, built-in TURN, and external STUN auto-detection are disabled by default — a working login does not prove UDP media works |
+| `18115/TCP` | Nginx → `app` | Plaintext HTTP/WebSocket upstream accessible **only** to your reverse proxy (`app:18115` inside Docker or `127.0.0.1:18115` on the same host) |
+| `7880/TCP` | `app` → LiveKit | Private Compose network only. Go connects directly to `livekit:7880` (`protocol 16` signaling proxy with short-lived internal JWTs); never publish `/rtc` publicly |
+
+::: tip Site Origin Format Rules
+`CHIRP_PUBLIC_ORIGIN` must begin with lowercase `https://`, use an ASCII hostname or IP (bracketed for IPv6), optional port `1–65535`, and **no** path, trailing slash, query string, or userinfo. The verbatim origin string is cryptographically bound into site root issuance (even writing `:443` explicitly changes the binding) and cannot be changed after initialization.
+
+`CHIRP_RTC_NODE_IP` / `rtc.node_ip` must be a reachable **public IPv4** address for the LiveKit host.
+:::
+
+## Choose an HTTPS Entry Route
+
+Click any option below to preview its `.env` snippet and jump to the full guide:
 
 <DeploymentPicker />
 
-## Step 2: Prepare Host, Domain & Firewall Ports
+## Quick Prebuilt Deployment vs Source / Offline-Media Initialization
 
-1. **Server host**: Provision a **Debian 13 (trixie) x86_64 / amd64** server with `sudo` access (published Docker images target `linux/amd64`).
-2. **Dedicated subdomain & DNS**: Assign a dedicated subdomain (e.g., `voice.example.com`). WebAuthn Passkeys bind strictly to the origin and clients hit fixed root endpoints, so **subpath mounting (like `/chirp`) is not supported**.
-   - Create an **A record** pointing to your Nginx proxy's public IPv4 address.
-   - If using [Cloudflare](https://developers.cloudflare.com/dns/) DNS, set the proxy toggle to **DNS only** (grey cloud) and remove stale `AAAA` records pointing elsewhere.
-3. **Media public IPv4**: Record the public IPv4 of the host running LiveKit for `CHIRP_RTC_NODE_IP`. On single-host setups this matches your A record; on split setups use the **media host's** real public IPv4.
-4. **Open firewall / security group ports**:
-   - `443/TCP` (required): to Nginx for web pages, APIs, and WebSocket signaling.
-   - `80/TCP` (HTTP-01 only): to Nginx for ACME verification and HTTP-to-HTTPS redirect.
-   - `7882/UDP` (required): to LiveKit for E2EE audio packets (forward `7882/UDP` verbatim through NAT if behind a router).
-   - Keep your administrative SSH port accessible.
+The [GitHub repository](https://github.com/YouZiFeiLe/Chirp) ships two Compose layouts:
 
-Verify DNS resolution from an external Linux machine before launching containers:
+| Aspect | Prebuilt Image + `sh deploy/start.sh` (Recommended) | Source Build + Offline-Media Manual Init |
+| --- | --- | --- |
+| Compose file | Root [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) | [`deploy/compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/compose.yaml) |
+| Server image | `docker.io/youzifeile/chirp-server:latest` | Locally built `chirp-server:0.14.0` ([`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile)) |
+| LiveKit config | Inline via `CHIRP_RTC_NODE_IP` (no separate `livekit.yaml`) | Copied from `deploy/livekit.yaml.example`, mounted `0400` read-only |
+| First initialization | Automatically runs `chirp init` in a `--network none` container for empty sites; writes root backup & 64-hex password to `root-backup/` | Mount offline removable media (e.g. `/mnt/chirp-offline`) and run interactive `chirp init` with your own 16–1024 byte password |
+| Bundled SWAG HTTPS | Optional via `COMPOSE_PROFILES=https` | Designed for existing Nginx; includes dedicated `attachments` volume or optional `tmpfs` |
+| `/` landing route | Bundled SWAG config serves only required V6 routes (`/` returns 404) | With [`deploy/nginx-upstreams.example.conf`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/nginx-upstreams.example.conf), optionally serves the bilingual static home page |
 
-```sh
-getent ahostsv4 voice.example.com | awk '{print $1}' | sort -u
-```
+### Host Prerequisites
 
-## Step 3: Install Docker Engine & Compose
+- **OS & Architecture**: Linux `x86_64` (`amd64`) with accurate NTP time sync.
+- **Tooling**: Docker Engine, Docker Compose v2 (supporting `--wait` and multiple `--env-file` flags), `python3` (used by `deploy/start.sh` and read-only DB audits), `curl`, `flock`.
+- **Hardening**: Persistent paths (`data`, `data/keys`, `log`, `root-backup`, `.initializing`) **must not be symlinks**. Both `app` and `livekit` run as unprivileged UID/GID `65532:65532` with `read_only: true` and `cap_drop: [ALL]`.
 
-Sign in to your **Chirp backend host**. Skip this step if Docker Engine and **Compose 2.26+** are already present (Compose 2.26+ is required for inline Nginx config templates).
+### Critical Step: Retrieve & Destroy `root-backup/` After Auto-Init
 
-On a fresh Debian 13 (`amd64`) host, install from the official apt repository: [Docker Engine on Debian](https://docs.docker.com/engine/install/debian/)
+When `sh deploy/start.sh` initializes an empty site via [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh), it generates 32 bytes of randomness (64-hex password) inside private staging `.initializing/`, runs `chirp init` in a `--network none` container, and moves the handoff files to `root-backup/` (owner `0:0`, dir `0700`, files `0600`):
 
-```sh
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl nano
-sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/debian/gpg -o docker-signing-key.asc &&
-  sudo install -m 0644 docker-signing-key.asc /etc/apt/keyrings/docker.asc
-echo 'deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable' |
-  sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-sudo systemctl enable --now docker
-```
+- `root-backup/server-root.chirproot`: Argon2id + AES-256-GCM sealed site root backup (Format v2, 48-byte ciphertext payload).
+- `root-backup/root-password.txt`: The 64-hex password unlocking it.
 
-Confirm both binaries respond normally:
+::: warning Complete the Root Backup Handoff Immediately
+Anyone holding both `server-root.chirproot` and `root-password.txt` can issue new online certificates for your site. Immediately after first startup:
+1. Download both files over a trusted channel, verify matching SHA-256 checksums, and **store the backup file and password separately offline**.
+2. Delete both files and the empty `root-backup/` directory from the server.
+3. Even if the first run times out during certificate issuance or health checks, always inspect `root-backup/` and `.initializing/` first — never wipe the directory blindly.
+:::
+
+## Source Build & Offline-Media Initialization (Advanced)
+
+If you never want a plaintext root password to touch the server disk and prefer building from source:
 
 ```sh
-sudo docker version --format '{{.Server.Version}}'
-sudo docker compose version
+# 1. Build linux/amd64 image and verify protocol/schema
+docker build --platform linux/amd64 -f deploy/Dockerfile --target app -t chirp-server:0.14.0 .
+docker pull --platform linux/amd64 livekit/livekit-server:v1.13.11
+docker run --rm --network none chirp-server:0.14.0 version
+# Expect "protocol":6 and "schema":101
+
+# 2. Prepare deployment directory outside the source tree
+(
+  set -eu
+  umask 077
+  install -d -m 0710 -o root -g 65532 /data/chirp
+  install -m 0600 deploy/compose.yaml /data/chirp/compose.yaml
+  install -m 0600 deploy/.env.example /data/chirp/.env
+  install -m 0600 deploy/livekit.yaml.example /data/chirp/livekit.yaml
+)
 ```
 
-## Step 4: Fetch & Validate the Public Compose File
-
-Create `~/chirp` and download the root `compose.yaml` (pulls prebuilt Docker Hub images and embeds SWAG rules). For existing instances, use the upgrade workflow instead. [Public Compose](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [Upgrades & Backups](./maintenance.md)
+Edit `/data/chirp/.env` (set `CHIRP_PUBLIC_ORIGIN` and `CHIRP_HTTP_PUBLISH_IP`) and `/data/chirp/livekit.yaml` (replace `REPLACE_WITH_YOUR_PUBLIC_IP` with your LiveKit public IPv4), mount Unix-permission-capable removable media at `/mnt/chirp-offline`, then initialize:
 
 ```sh
-mkdir -p ~/chirp
-cd ~/chirp
-curl -fL https://raw.githubusercontent.com/YouZiFeiLe/Chirp/main/compose.yaml -o compose.yaml &&
-  sudo docker compose -f compose.yaml config --quiet
+(
+  set -eu
+  cd /data/chirp
+  umask 077
+  media=/mnt/chirp-offline
+  image=chirp-server:0.14.0
+  origin=$(sed -n 's/^CHIRP_PUBLIC_ORIGIN=//p' .env)
+  mountpoint -q "$media"
+  install -d -m 0700 -o 65532 -g 65532 data log "$media/site"
+  chown 65532:65532 livekit.yaml && chmod 0400 livekit.yaml
+  docker run --rm -it --pull never --user 65532:65532 \
+    --read-only --network none --log-driver none \
+    --cap-drop ALL --security-opt no-new-privileges \
+    -e CHIRP_DATABASE_PATH=/data/chirp.db \
+    --mount "type=bind,src=$PWD/data,dst=/data" \
+    --mount "type=bind,src=$media/site,dst=/offline" \
+    "$image" init --origin "$origin" --root /offline/server-root.chirproot
+)
+# Regardless of success or error, unmount removable media once the process exits
+umount /mnt/chirp-offline
 ```
 
-Once syntax checks pass, scroll back up to [Choose an HTTPS Ingress Strategy](#choose-https-ingress), complete `.env` for your selected route, start the containers, and finish [Verification & First Admin](./verification.md).
+Enter and confirm a **16–1024 byte** root password when prompted (input is hidden). On `Initialized /data/chirp.db.`, verify generation 1 materials and bring up the stack:
+
+```sh
+cd /data/chirp
+stat -c '%u:%g %a %n' data log data/chirp.db data/keys data/keys/livekit.keys data/keys/1 data/keys/1/*
+sha384sum data/keys/1/delegation.cose
+docker compose up -d --no-build --wait --wait-timeout 90
+docker compose exec app chirp healthcheck
+```
+
+## Next Steps
+
+Follow the guide matching your HTTPS setup:
+- [Existing Nginx & Certificates](/en/hosting/existing-nginx)
+- [Bundled Nginx · HTTP-01](/en/hosting/http-01)
+- [Bundled Nginx · DNS-01](/en/hosting/dns-01)
+
+Then complete [Verification & First Admin](/en/hosting/verification).
+
+---
+
+**Source references**: [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [`deploy/compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/compose.yaml) · [`deploy/start.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/start.sh) · [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh) · [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile)

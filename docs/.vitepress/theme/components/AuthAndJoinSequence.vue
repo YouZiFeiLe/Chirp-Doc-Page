@@ -11,95 +11,95 @@ const stages = computed(() =>
     ? [
         {
           step: '01',
-          name: 'Discovery',
-          actor: 'Client → app',
-          route: 'GET /v1/client-config',
-          credential: 'Platform, version & build headers',
+          name: 'Site Pinning',
+          actor: 'Client → Outer HTTPS',
+          route: 'chirp://connect → GET /.well-known/chirp/v6',
+          credential: 'Root SHA-384 + Delegation + Min Generation',
           detail:
-            'The client fetches passkey_origin, service endpoints, and platform version policies. Clients below the minimum version are blocked with an update prompt.',
+            'The client parses v=6, origin, sid, and root fingerprint, fetches CBOR discovery materials, and verifies the offline root delegation, online manifest, validity period, and monotonic generation floor.',
         },
         {
           step: '02',
-          name: 'Passkey Auth',
-          actor: 'Browser / QR → app',
-          route: '/register · / · /device → /api/client/exchange',
-          credential: 'S256 PKCE · 1-min auth code → 5-min setup auth',
+          name: 'PQ TLS Tunnel',
+          actor: 'Client rustls ↔ Go crypto/tls',
+          route: 'WSS /v6/tunnel → Inner HTTP/2 (h2)',
+          credential: 'ML-KEM-1024 + ML-DSA-87 + 48B TLS Exporter',
           detail:
-            'New members register a 3–15 letter username and Passkey, then wait for approval. Approved members authenticate via Passkey or mobile QR and exchange for a 5-minute identity setup token.',
+            'Over a binary WebSocket carrier, both sides run strict TLS 1.3 (0x1302, ML-KEM-1024, server ML-DSA-87, no resumption/0-RTT) and export a 48-byte connection binding value.',
         },
         {
           step: '03',
-          name: 'Device Binding',
-          actor: 'Local Vault + app / Auth Service',
-          route: '/api/client/identity/challenge · complete · pairing',
-          credential: 'Ed25519 Root + Device Cert → 20h Bearer',
+          name: 'Device Login',
+          actor: 'Local Key Vault ↔ Go Store',
+          route: 'POST /login/challenge → /login → /me → /status',
+          credential: 'ML-KEM-1024 Decaps + HMAC-SHA384 (60s TTL)',
           detail:
-            'First devices generate an Ed25519 root key and export .chirpkey; new devices import .chirpkey or pair via an existing device. After proving key possession, the server issues a 20h Bearer and replaces the old session.',
+            'After passing NTP clock check (±2s), the device decapsulates Go’s ML-KEM-1024 login challenge and returns a 48-byte HMAC bound to sid, account, device, and the TLS exporter—replacing any previous login.',
         },
         {
           step: '04',
-          name: 'Preflight & Join',
-          actor: 'Client → app → LiveKit',
-          route: 'POST /v1/rooms/{room}/preflight → join',
-          credential: '30s Proof → entry_id + 5-min LiveKit JWT',
+          name: 'Waiting & PQ-SAS',
+          actor: 'Peer ↔ Peer (via Go Relay)',
+          route: '/room/preflight → /room/reserve → /sas/* → /room/group/report',
+          credential: '4-Packet ML-KEM-1024 PQ-SAS (3 × 4-Digit Code)',
           detail:
-            'Clients verify any room password via preflight (30s proof, preserving active calls on wrong passwords) before calling join to obtain a unique member_id.login_id.entry_id and LiveKit JWT.',
+            'Newcomers reserve a slot (≤10 including waiting) while active members keep talking. Any unverified pair runs 4-packet commitment PQ-SAS, compares 3 groups of 4 digits (0000–8191), saves to the encrypted friend table, and reports trusted.',
         },
         {
           step: '05',
-          name: 'SAS & MLS Keys',
-          actor: 'Client ↔ Client (via Group Hub)',
-          route: 'POST /v1/group/rooms/{room}/action · events',
-          credential: '3 SAS codes → OpenMLS group keys → 3s media lease',
+          name: 'pqKK & OpenMLS 0x0022',
+          actor: 'Candidate Devices ↔ Go Hub ↔ LiveKit',
+          route: '/room/group/{pair,offer,consent,publish,ready,accept} → switch → permit',
+          credential: 'OpenMLS 0x0022 + 3s Permit + Per-Frame Voice Tree',
           detail:
-            'Peers mutually compare 3 SAS code groups, then submit KeyPackages to establish an OpenMLS group and export 32-byte sender keys. Content opens only after obtaining a 3-second media lease.',
+            'Verified pairs establish reusable pqKK secrets and build a fresh OpenMLS 0x0022 group with ephemeral ML-DSA-87 leaf keys. Upon receiving ordered switch and a 3s media permit, devices start per-frame voice ratcheting and MAC-tagged chat.',
         },
       ]
     : [
         {
           step: '01',
-          name: '服务发现',
-          actor: '客户端 → app',
-          route: 'GET /v1/client-config',
-          credential: '无（附带平台、版本号、构建号请求头）',
+          name: '站点锚定',
+          actor: '客户端 → 外层 HTTPS',
+          route: 'chirp://connect → GET /.well-known/chirp/v6',
+          credential: '根指纹 SHA-384 + 在线委托 + 最低代次下限',
           detail:
-            '客户端请求配置发现接口，获取 passkey_origin、各服务端点以及当前平台的最低/最新版本策略。如果客户端版本低于最低要求，将被拦截并提示升级。',
+            '客户端解析 v=6、origin、sid 与根公钥指纹，拉取 CBOR 发现清单，校验离线根签发的在线委托、在线清单、证书有效期与单调递增代次下限，阻止同址替换或降代攻击。',
         },
         {
           step: '02',
-          name: 'Passkey 认证',
-          actor: '浏览器 / 手机扫码 → app',
-          route: '/register · / · /device → /api/client/exchange',
-          credential: 'S256 PKCE 绑定 · 1 分钟一次性授权码 → 5 分钟设置授权',
+          name: '后量子隧道',
+          actor: '客户端 rustls ↔ Go crypto/tls',
+          route: 'WSS /v6/tunnel → 内层 HTTP/2（h2）',
+          credential: 'ML-KEM-1024 + ML-DSA-87 + 48B 连接绑定值',
           detail:
-            '新成员先在浏览器登记用户名（3–15 位英文字母）与 Passkey，等待管理员批准。已获批成员通过系统 Passkey 登录或手机扫码批准，兑换出仅限 5 分钟的「身份设置授权」。',
+            '在二进制 WebSocket 载体内部完成纯后量子 TLS 1.3 握手（仅允许 0x1302、ML-KEM-1024、服务端 ML-DSA-87，禁用恢复与 0-RTT），并导出 48 字节 EXPORTER-Chirp-v6-binding。',
         },
         {
           step: '03',
-          name: '设备绑定',
-          actor: '本机密钥库 + app / 授权服务',
-          route: '/api/client/identity/challenge · complete · pairing',
-          credential: 'Ed25519 账号根 + 设备证书 → 20 小时业务 Bearer',
+          name: '设备登录',
+          actor: '本机密钥库 ↔ Go 网关',
+          route: 'POST /login/challenge → /login → /me → /status',
+          credential: 'ML-KEM-1024 解封装 + HMAC-SHA384（60 秒挑战）',
           detail:
-            '首次登录在本机生成账号根密钥，导出加密的 .chirpkey 后完成绑定；换机则导入 .chirpkey 或由旧设备扫码签发新设备证书。完成持钥证明后，服务端颁发 20 小时业务 Bearer 并替换旧设备会话。',
+            '先通过 ±2 秒网络校时，再用设备登录私钥解封装 Go 的 ML-KEM-1024 挑战，回传绑定站点、账号、设备与当前 TLS 连接的 48 字节 HMAC（无长期登录签名），单账号仅留一处活动登录。',
         },
         {
           step: '04',
-          name: '预校验与入房',
-          actor: '客户端 → app → LiveKit',
-          route: 'POST /v1/rooms/{room}/preflight → join',
-          credential: '30 秒入房 Proof → entry_id + 5 分钟 LiveKit JWT',
+          name: '候场与短码核验',
+          actor: '成员设备 ↔ 对端设备（经 Go 中继）',
+          route: '/room/preflight → /room/reserve → /sas/* → /room/group/report',
+          credential: '四包承诺 ML-KEM-1024 PQ-SAS（3 组 4 位数字）',
           detail:
-            '客户端先做密码预校验，拿到与当前登录、房间和密码版本绑定的 Proof；随后正式入房，服务端生成唯一的 member_id.login_id.entry_id 标识和 LiveKit JWT（错密时原通话不受影响）。',
+            '新人先预留位置（含候场最多 10 人），原成员继续通话。尚未互认的设备对完成四包 PQ-SAS，当面或经可信渠道比对三组四位数字（含前导零），写入加密好友表后回报 trusted。',
         },
         {
           step: '05',
-          name: '互认与配钥',
-          actor: '客户端 ↔ 客户端（经群组协调器转发）',
-          route: 'POST /v1/group/rooms/{room}/action · events',
-          credential: '3 组 SAS 安全码 → OpenMLS 群组密钥 → 3 秒媒体许可',
+          name: 'pqKK 与 0x0022 建组',
+          actor: '候选设备 ↔ Go 协调器 ↔ LiveKit',
+          route: '/room/group/{pair,offer,consent,publish,ready,accept} → switch → permit',
+          credential: 'OpenMLS 0x0022 + 3 秒许可 + 逐帧语音密钥树',
           detail:
-            '入房后先核对房间内未互认设备的 3 组安全码，全部确认后各自提交 KeyPackage 完成 OpenMLS 建组并导出 32 字节发送者密钥。取得有效期 3 秒的媒体许可后，才开放语音、文字与附件。',
+            '两两补齐可复用 pqKK 通道，以本轮临时 ML-DSA-87 叶密钥独立建立 OpenMLS 0x0022 群组；收齐确认并收到有序 switch 与 3 秒媒体许可后，启用逐帧语音树与逐人认证聊天。',
         },
       ],
 )
@@ -108,9 +108,9 @@ const current = ref(0)
 </script>
 
 <template>
-  <figure class="diagram-card" :aria-label="isEn ? 'Chirp 5-Step Security Flow' : 'Chirp 从服务发现到安全通话的全链路流程图'">
+  <figure class="diagram-card" :aria-label="isEn ? 'Chirp V6 Five-Stage Security Chain' : 'Chirp V6 从站点锚定到后量子通话的五步安全链路'">
     <div class="diagram-header">
-      <div class="diagram-title">{{ isEn ? 'From Discovery to Voice: Five-Stage Security Chain' : '从发现到通话：五步安全链路' }}</div>
+      <div class="diagram-title">{{ isEn ? 'From Connection Link to Voice: V6 Five-Stage Post-Quantum Chain' : '从连接码到通话：V6 五步全链路后量子流程' }}</div>
     </div>
 
     <div class="stage-strip" role="tablist" :aria-label="isEn ? 'Select stage' : '选择链路阶段'">
@@ -130,11 +130,11 @@ const current = ref(0)
           <code>{{ stages[current].actor }}</code>
         </div>
         <div>
-          <span class="meta-label">{{ isEn ? 'Key Endpoints' : '核心接口' }}</span>
+          <span class="meta-label">{{ isEn ? 'Core Endpoints' : '核心路径' }}</span>
           <code>{{ stages[current].route }}</code>
         </div>
         <div>
-          <span class="meta-label">{{ isEn ? 'Credentials & TTL' : '关键凭据与时限' }}</span>
+          <span class="meta-label">{{ isEn ? 'Cryptographic Materials' : '关键密码材料与时限' }}</span>
           <span class="meta-text">{{ stages[current].credential }}</span>
         </div>
       </div>

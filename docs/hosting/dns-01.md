@@ -1,83 +1,77 @@
-# 用 DNS-01 配置内置 Nginx
+---
+description: 使用 Chirp V6 根目录 compose.yaml 内置的 SWAG（Nginx + Certbot）通过 DNS-01 自动签发证书，无需公网开放 80/TCP。
+---
 
-如果你的服务器无法对公网开放 `80/TCP`（例如 ISP 封锁了 80 端口、位于内网穿透之后，或不想暴露明文 HTTP 端口），只要你的域名托管在支持 API 更新 TXT 记录的服务商处，就可以让内置 Certbot 通过 **DNS-01** 方式自动验证域名所有权并续期证书。
+# 内置 Nginx · DNS-01 自动证书
 
-本方案将容器的 HTTP 监听只绑定在宿主机回环地址 `127.0.0.1:8080`，公网仅需放行 **443/TCP** 与 **7882/UDP**。[了解 Let’s Encrypt DNS-01 验证原理](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
+如果云服务商封锁了公网 `80/TCP`，或你的主机位于需要避开 80 端口的环境，可以启用内置 SWAG 的 **DNS-01** 验证方式：Certbot 通过你的 DNS 服务商 API 写入临时 TXT 记录完成 Let's Encrypt 签发与自动续期，公网只需开放 **`443/TCP`** 与 **`7882/UDP`**。
 
-## 第一步：配置 `.env` 与 DNS 插件参数
+## 第一步：编写 `.env`
 
-登录已完成[域名、端口与 Docker 准备](./index.md)的服务器，创建目录与 `.env` 文件：
+在包含根目录 [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) 与 `deploy/` 的部署目录中创建 `.env`：
 
-```sh
-cd ~/chirp
-sudo install -d -m 0700 secrets
-touch .env && chmod 600 .env
-nano .env
-```
+<<< @/.vitepress/snippets/dns-01.env
 
-以下示例以 **Cloudflare** 为例。请将 `CHIRP_DOMAIN`、`CHIRP_RTC_NODE_IP` 和 `CHIRP_ACME_EMAIL` 替换为你的实际信息，并保留 `${CHIRP_DOMAIN}` 表达式：
+关键变量说明：
 
-<<< @/.vitepress/snippets/dns-01.env{dotenv}
+| 变量 | 说明 |
+| --- | --- |
+| `COMPOSE_PROFILES=https` | 激活内置 `nginx`（SWAG）服务 |
+| `CHIRP_DOMAIN` | 真实站点域名（不含 `https://`） |
+| `CHIRP_ACME_EMAIL` | Let's Encrypt 通知邮箱 |
+| `CHIRP_RTC_NODE_IP` | LiveKit 主机可达的**公网 IPv4** |
+| `CHIRP_ACME_METHOD=dns` | 切换到 DNS-01 验证 |
+| `CHIRP_DNS_PLUGIN` | SWAG 支持的 DNS 插件名（默认 `cloudflare`，也可填 `alidns`、`dnspod`、`route53` 等 SWAG 内置插件） |
+| `CHIRP_NGINX_HTTP_BIND` | 将容器的 80 端口仅绑定到回环（例如 `127.0.0.1:8080`），避免占用或公网暴露主机 `80/TCP` |
 
-如果你使用的是**阿里云 DNS**，请将上方的 `CHIRP_DNS_PLUGIN=cloudflare` 改为 `CHIRP_DNS_PLUGIN=aliyun`。
+## 第二步：预置 DNS API 凭据
 
-## 第二步：写入 DNS API 凭据文件
-
-Certbot 会根据 `CHIRP_DNS_PLUGIN` 的名称去 `secrets/swag/dns-conf/` 下读取同名的 `.ini` 凭据文件。请按你使用的 DNS 服务商完成**其中对应的一节**。
-
-### 方式 A：Cloudflare DNS
-
-在 Cloudflare 控制台创建一个权限最小化的 API 令牌（API Token）：范围限定在目标域名，权限仅授予 `Zone → DNS → Edit`。[Certbot Cloudflare 插件官方文档](https://certbot-dns-cloudflare.readthedocs.io/en/stable/)
-
-在服务器创建仅运维可读写的凭据文件：
+SWAG 将其配置目录挂载在 `./secrets/swag`（容器内为 `/config`，以 `PUID=65532`、`PGID=65532` 运行）。首次启动前可先创建凭据目录并填入对应 DNS 插件的 INI 文件（以 Cloudflare 为例）：
 
 ```sh
-sudo install -d -m 0700 secrets/swag/dns-conf
-sudo touch secrets/swag/dns-conf/cloudflare.ini
-sudo chmod 600 secrets/swag/dns-conf/cloudflare.ini
-sudo nano secrets/swag/dns-conf/cloudflare.ini
+install -d -m 0700 -o 65532 -g 65532 secrets/swag/dns-conf
+cat > secrets/swag/dns-conf/cloudflare.ini <<'EOF'
+dns_cloudflare_api_token = 替换为仅限当前域名_Zone_DNS_Edit_权限的_API_Token
+EOF
+chown 65532:65532 secrets/swag/dns-conf/cloudflare.ini
+chmod 0600 secrets/swag/dns-conf/cloudflare.ini
 ```
 
-填入以下内容（将右侧替换为真实令牌）：
-
-```ini
-dns_cloudflare_api_token = 在这里填写目标域的令牌
-```
-
-### 方式 B：阿里云 DNS
-
-在阿里云 RAM 控制台准备一个仅拥有目标域名解析管理权限（查询记录、增删 TXT 记录）的 AccessKey。[Certbot 阿里云插件格式参考](https://github.com/tengattack/certbot-dns-aliyun#credentials-file)
-
-在服务器创建凭据文件：
-
-```sh
-sudo install -d -m 0700 secrets/swag/dns-conf
-sudo touch secrets/swag/dns-conf/aliyun.ini
-sudo chmod 600 secrets/swag/dns-conf/aliyun.ini
-sudo nano secrets/swag/dns-conf/aliyun.ini
-```
-
-填入你的 AccessKey ID 与 AccessKey Secret：
-
-```ini
-dns_aliyun_access_key = 在这里填写AccessKeyID
-dns_aliyun_access_key_secret = 在这里填写AccessKeySecret
-```
-
-::: warning 妥善保护 API 凭据
-上述 `.ini` 文件会长期保留在服务器的 `secrets/swag/dns-conf/` 目录中供证书自动续期使用。请确保文件权限为 `0600`，且在备份整个部署目录时对备份归档加密保管。
+::: tip 最小权限与多云插件
+- 强烈建议使用**仅限目标域名 `Zone:DNS:Edit` 权限**的受限 API Token，切勿填入全局主账号密钥。
+- 若使用其他 DNS 插件（如 `dnspod`、`alidns`、`route53`），可以先执行一次启动让 SWAG 在 `./secrets/swag/dns-conf/` 生成全部官方模板文件，按对应 `<插件名>.ini` 填入凭据后再执行 `docker compose restart nginx`。
 :::
 
-## 第三步：签发证书并启动
+## 第三步：启动并自动初始化
 
-执行启动命令并等待健康检查完成：
+在 `compose.yaml` 所在目录执行：
 
 ```sh
-sudo docker compose config --services
-sudo docker compose up -d --wait --wait-timeout 600
-sudo docker compose ps
+sh deploy/start.sh
 ```
 
-正常启动后应显示 `app`、`livekit`、`nginx` 三个容器且状态全部为 `healthy`。首次签发由于需要等待 DNS TXT 记录传播，可能需要等待数分钟。若发生超时，可运行 `sudo docker compose logs --tail=100 nginx` 检查插件名称、`.ini` 文件名及 API 权限是否正确。
+脚本会自动完成空站点初始化（`--network none` 隔离容器执行 `chirp init`）、拉起 `app`、`livekit` 与 `nginx`，并等待三个服务全部进入 `healthy` 状态。DNS-01 传播等待时间略长，请耐心等待（`nginx` 的健康检查宽限期为 5 分钟）。
 
-启动完成后，请继续[公网验收与首位管理员](./verification.md)。
+如需观察 DNS-01 签发进度，可查看内置 `nginx` 容器日志：
+
+```sh
+docker compose logs -f nginx
+```
+
+## 第四步：立即取回并销毁 `root-backup/`
+
+空站点初始化完成后，**务必立刻下载、核对 SHA-256、分开离线保存并删除服务器上的 `root-backup/`**：
+
+```sh
+ls -la root-backup/
+sha256sum root-backup/server-root.chirproot root-backup/root-password.txt
+# 确认已下载至离线介质并分开存放口令后，清除服务器残留：
+rm -f root-backup/server-root.chirproot root-backup/root-password.txt
+rmdir root-backup
+```
+
+确认 `docker compose ps` 全部为 `healthy` 且公网已放行 `443/TCP` 与 `7882/UDP` 后，继续前往 [上线验收与首位管理员引导](/hosting/verification)。
+
+---
+
+**参考源码**：[`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [`deploy/start.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/start.sh) · [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh)

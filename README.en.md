@@ -1,12 +1,12 @@
 <div align="center">
 
 <a href="https://chirp.youzifeile.com/en/">
-  <img src="docs/public/chirp.png" alt="Chirp Docs Logo" width="76" height="76">
+  <img src="docs/public/chirp.png" alt="Chirp V6 Sea-Salt Seagull Logo" width="80" height="80">
 </a>
 
 # Chirp-Doc-Page
 
-**Official Documentation Portal for Chirp · Bilingual (ZH/EN) · Interactive E2EE Diagrams & Hosting Guides**
+**Official Documentation Portal for Chirp V6 · Bilingual (ZH/EN) · Post-Quantum E2EE, Deniability & Self-Hosting**
 
 <p>
   <a href="README.md"><strong>简体中文</strong></a>
@@ -15,12 +15,12 @@
 </p>
 
 <p>
-  <a href="https://chirp.youzifeile.com/en/"><img src="https://img.shields.io/badge/Docs-chirp.youzifeile.com-246448?style=for-the-badge&logo=vitepress&logoColor=white" alt="Live Site"></a>
-  <a href="https://github.com/YouZiFeiLe/Chirp-Doc-Page/commits/main"><img src="https://img.shields.io/github/last-commit/YouZiFeiLe/Chirp-Doc-Page?style=for-the-badge&color=2b7a58&label=Last%20Commit" alt="Last Commit"></a>
-  <a href="https://github.com/YouZiFeiLe/Chirp-Doc-Page/stargazers"><img src="https://img.shields.io/github/stars/YouZiFeiLe/Chirp-Doc-Page?style=for-the-badge&color=358f69&label=Stars" alt="GitHub Stars"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/VitePress-1.6.4-246448?style=for-the-badge&logo=vitepress&logoColor=white" alt="VitePress 1.6.4"></a>
+  <a href="https://chirp.youzifeile.com/en/"><img src="https://img.shields.io/badge/Docs-chirp.youzifeile.com-095EB5?style=for-the-badge&logo=vitepress&logoColor=white" alt="Live Site"></a>
+  <a href="upstream.json"><img src="https://img.shields.io/badge/Protocol-V6%20Post--Quantum-1559AC?style=for-the-badge" alt="Protocol V6 Post-Quantum"></a>
+  <a href="https://github.com/YouZiFeiLe/Chirp-Doc-Page/commits/main"><img src="https://img.shields.io/github/last-commit/YouZiFeiLe/Chirp-Doc-Page?style=for-the-badge&color=086787&label=Last%20Commit" alt="Last Commit"></a>
+  <a href="https://github.com/YouZiFeiLe/Chirp-Doc-Page/stargazers"><img src="https://img.shields.io/github/stars/YouZiFeiLe/Chirp-Doc-Page?style=for-the-badge&color=10634D&label=Stars" alt="GitHub Stars"></a>
   <a href="wrangler.jsonc"><img src="https://img.shields.io/badge/Deploy-Cloudflare_Pages-F38020?style=for-the-badge&logo=cloudflarepages&logoColor=white" alt="Cloudflare Pages"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-c2410c?style=for-the-badge" alt="AGPL-3.0-only"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-B0233F?style=for-the-badge" alt="AGPL-3.0-only"></a>
 </p>
 
 <p>
@@ -35,15 +35,15 @@
 
 ---
 
-## ✨ Documentation Highlights
+## ✨ V6 Documentation Highlights
 
-Official documentation portal for **[Chirp](https://github.com/YouZiFeiLe/Chirp)** covering member onboarding, Docker Compose self-hosting, deep-dives across all 4 native clients, the V5 E2EE protocol specification, source-level security assessment notes, and build/QA checklists:
+Official bilingual documentation portal for **[Chirp V6](https://github.com/YouZiFeiLe/Chirp)** covering the **Salt (`v1.0.1`) design system, full-stack post-quantum E2EE (ML-KEM-1024 / ML-DSA-87 / OpenMLS `0x0022` / 65,536-slot binary-tree per-frame voice ratchet), message-source cryptographic deniability, single-host Docker Compose self-hosting & offline certificate rotation, Apple / Android / Windows native architectures**, and code-verified protocol/ABI specs:
 
-- **🌐 Full Bilingual Site + Browser Auto-Detection**: Ships **37 Simplified Chinese + 37 English** matching pages (74 documentation articles total). Automatically directs non-Chinese browser locales to `/en/` on first visit while honoring manual navbar language switcher choices via `localStorage`.
-- **📊 Interactive Bilingual Diagrams & Utilities**: 14 custom reactive Vue + SVG diagrams (network topology, Passkey/QR sign-in, device trust hierarchy, group state machine, smooth rotation, admin session cascade, attachment lifecycle, `.chirpkey`/`.chirplog` layouts) plus an interactive deployment picker and live error-code filter.
-- **📱 4-Client Architecture & Security Audit**: Dedicated implementation breakdowns for Apple (macOS/iOS), Android, and Windows alongside unified design tokens and a source-verified E2EE chain assessment report.
-- **🕒 Automatic Timestamps & Pinned Source Links**: Renders exact per-page `Last updated` timestamps directly beneath each `<h1>`, and pins `blob/main` / `tree/main` GitHub links to the verified commit in [upstream.json](upstream.json) during build.
-- **🔗 Build-Time Link & Asset Verification**: Every `npm run build` runs [check-links.mjs](scripts/check-links.mjs) over every built HTML page, heading anchor, and static asset—failing fast on any broken route.
+- **🌐 Complete Bilingual Parity + Browser Auto-Detection**: **40 Simplified Chinese + 40 English** mirrored articles (**80** pages total), automatically routing non-Chinese browsers to `/en/` on first visit while persisting manual language choices.
+- **🎨 Salt (`v1.0.1`) Visual Theme & Real V6 Screenshots**: Styled with the official Chirp Salt light/dark ocean-blue palette (`#095EB5` / `#91CAFF`), new sea-salt seagull emblem, shared `2172 × 724` day/night Tide panoramas, and 15 curated macOS/iOS V6 interface screenshots.
+- **📊 17 Bilingual Interactive Diagrams & Widgets**: Reactive Vue + SVG diagrams (two-path topology, inner PQ TLS 1.3 tunnel, three-layer deniability, site/account PKI trees, 4-packet PQ-SAS, 60s rekey × per-frame voice ratchet, waiting-room state machine, 428 Space Management cascade, dual-layer attachments, Format v2 backups, 12-table `.chirplog`, 6-layer security audit chain) plus an interactive deployment picker and live 83-code V6 error filter.
+- **🕒 Automatic Timestamps & Pinned Source Snapshot**: Renders per-page `Last updated` timestamps beneath every `<h1>`, and pins GitHub source links to the verified V6 commit (`438c015`) in [upstream.json](upstream.json) at build time.
+- **🔗 Strict Build-Time Link & Asset Checks**: Every `npm run build` executes [check-links.mjs](scripts/check-links.mjs) across all generated HTML pages, heading anchors, and static assets.
 
 ---
 
@@ -51,9 +51,9 @@ Official documentation portal for **[Chirp](https://github.com/YouZiFeiLe/Chirp)
 
 ```mermaid
 flowchart LR
-    Src["✍️ Markdown (docs/ + docs/en/)<br/>+ 15 Vue Diagrams & Widgets"] --> VP["⚡ VitePress 1.6.4 + Vue 3.5<br/>Pins upstream.json Source Links"]
+    Src["✍️ Markdown (docs/ + docs/en/, 80 pages)<br/>+ 17 Vue Interactive Diagrams & Widgets"] --> VP["⚡ VitePress 1.6.4 + Vue 3.5<br/>Pins upstream.json V6 Source Snapshot"]
     VP --> Check["🔎 scripts/check-links.mjs<br/>Verifies HTML, Anchors & Assets"]
-    Check --> Dist["📦 docs/.vitepress/dist<br/>Pre-rendered HTML · Local Search · 404"]
+    Check --> Dist["📦 docs/.vitepress/dist<br/>Pre-rendered Site · Local Search · 404"]
     Dist --> CF["☁️ Cloudflare Pages<br/>chirp.youzifeile.com"]
 ```
 
@@ -68,14 +68,12 @@ npm ci
 npm run dev
 ```
 
-Preview the production build locally and run link checks:
+Run production build and full link/anchor verification:
 
 ```sh
 npm run build
 npm run preview
 ```
-
-Static output lands in `docs/.vitepress/dist/` with clean URLs and a standalone `404.html`.
 
 ---
 
@@ -90,26 +88,21 @@ Static output lands in `docs/.vitepress/dist/` with clean URLs and a standalone 
 | Compliance & Legal Notice | [`docs/compliance.md`](docs/compliance.md) · [`COMPLIANCE.md`](COMPLIANCE.md) | [`docs/en/compliance.md`](docs/en/compliance.md) · [`COMPLIANCE.md`](COMPLIANCE.md) |
 | Member Guide (5 pages) | [`docs/guide/`](docs/guide/) | [`docs/en/guide/`](docs/en/guide/) |
 | Self-Hosting & Ops (9 pages) | [`docs/hosting/`](docs/hosting/) | [`docs/en/hosting/`](docs/en/hosting/) |
-| Client Architecture & Design (4 pages) | [`docs/clients/`](docs/clients/) | [`docs/en/clients/`](docs/en/clients/) |
-| Protocols & Security Audit (9 pages) | [`docs/reference/`](docs/reference/) | [`docs/en/reference/`](docs/en/reference/) |
-| Builds & Manual QA (3 pages) | [`docs/development/`](docs/development/) | [`docs/en/development/`](docs/en/development/) |
-| Changelog & Releases (5 pages) | [`docs/changelog/`](docs/changelog/) | [`docs/en/changelog/`](docs/en/changelog/) |
+| Client Architecture & Salt Design (4 pages) | [`docs/clients/`](docs/clients/) | [`docs/en/clients/`](docs/en/clients/) |
+| Architecture, PQ E2EE, Deniability & Specs (11 pages) | [`docs/reference/`](docs/reference/) | [`docs/en/reference/`](docs/en/reference/) |
+| Server/Client Builds & QA (3 pages) | [`docs/development/`](docs/development/) | [`docs/en/development/`](docs/en/development/) |
+| Changelog & V5 Archives (6 pages) | [`docs/changelog/`](docs/changelog/) | [`docs/en/changelog/`](docs/en/changelog/) |
 | VitePress Config & Sidebars | [`docs/.vitepress/config.ts`](docs/.vitepress/config.ts) · [`navigation.ts`](docs/.vitepress/navigation.ts) | Shared |
-| Env Snippets & Error Data | [`docs/.vitepress/snippets/`](docs/.vitepress/snippets/) · [`apple-errors.inc.md`](docs/.vitepress/data/apple-errors.inc.md) | Shared |
-| Theme, Diagrams & Filters | [`docs/.vitepress/theme/`](docs/.vitepress/theme/) | Reactive via `lang` |
-| Validation & Sync Scripts | [`scripts/check-links.mjs`](scripts/check-links.mjs) · [`scripts/sync-errors.mjs`](scripts/sync-errors.mjs) | — |
+| Env Snippets & 83 V6 Error Codes | [`docs/.vitepress/snippets/`](docs/.vitepress/snippets/) · [`apple-errors.inc.md`](docs/.vitepress/data/apple-errors.inc.md) | Shared |
+| Salt Theme & 17 Vue Components | [`docs/.vitepress/theme/`](docs/.vitepress/theme/) | Reactive via `lang` |
+| Validation & Error Sync Scripts | [`scripts/check-links.mjs`](scripts/check-links.mjs) · [`scripts/sync-errors.mjs`](scripts/sync-errors.mjs) | — |
 
-### Syncing Upstream Snapshot (`upstream.json`)
-
-- [upstream.json](upstream.json) records the verified `YouZiFeiLe/Chirp` revision and date. After bumping it to a newer snapshot, regenerate error tables and run a full build check:
+After bumping [upstream.json](upstream.json), refresh error codes and verify the build:
 
 ```sh
 npm run sync:errors
 npm run build
 ```
-
-> [!NOTE]
-> Uses VitePress `1.6.4` with Vite pinned to `6.4.6` via `overrides` in `package.json`. Re-verify builds whenever bumping VitePress.
 
 </details>
 
@@ -117,7 +110,7 @@ npm run build
 
 ## ☁️ Cloudflare Pages Configuration
 
-[wrangler.jsonc](wrangler.jsonc) configures Cloudflare Pages output settings directly in the repo root:
+[wrangler.jsonc](wrangler.jsonc) configures Cloudflare Pages in the repository root:
 
 | Setting | Value |
 | :--- | :--- |
@@ -128,7 +121,7 @@ npm run build
 | **Node.js** | `22` (via `.nvmrc`) |
 
 > [!IMPORTANT]
-> Keep [wrangler.jsonc](wrangler.jsonc) scoped strictly to Cloudflare Pages fields—do **not** add Workers-only blocks such as `"observability"`, or Cloudflare Pages config validation will fail.
+> Keep [wrangler.jsonc](wrangler.jsonc) scoped strictly to Cloudflare Pages fields—do **not** add Workers-only blocks such as `"observability"`.
 
 ---
 
@@ -147,5 +140,5 @@ npm run build
 </div>
 
 <p align="center">
-  Text, icons, and offline preview screenshots derived from <a href="https://github.com/YouZiFeiLe/Chirp">Chirp</a> are licensed under <a href="LICENSE"><strong>GNU Affero General Public License v3.0 (AGPL-3.0-only)</strong></a>. Please read <a href="COMPLIANCE.md"><strong>COMPLIANCE.md</strong></a> before using or deploying this project.
+  Text, Salt icons, and client screenshots derived from <a href="https://github.com/YouZiFeiLe/Chirp">Chirp</a> are licensed under <a href="LICENSE"><strong>GNU Affero General Public License v3.0 (AGPL-3.0-only)</strong></a>. Please read <a href="COMPLIANCE.md"><strong>COMPLIANCE.md</strong></a> before using or deploying this project.
 </p>

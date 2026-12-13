@@ -1,5 +1,5 @@
 ---
-title: Chirp Documentation
+title: Chirp V6 Documentation
 titleTemplate: false
 aside: false
 prev: false
@@ -13,9 +13,22 @@ import SourceEdition from '../.vitepress/theme/components/SourceEdition.vue'
 import DocumentDirectory from '../.vitepress/theme/components/DocumentDirectory.vue'
 </script>
 
-# Chirp Documentation
+# Chirp V6 Documentation
 
 <SourceEdition />
+
+<div class="salt-hero">
+  <p class="salt-hero-eyebrow">Chirp V6 · Full Post-Quantum E2EE</p>
+  <h2 class="salt-hero-title">Catch up with friends<span class="accent-dot">.</span></h2>
+  <p class="salt-hero-desc">Self-hosted voice rooms rebuilt from the ground up for post-quantum security: an inner ML-KEM-1024 / ML-DSA-87 TLS 1.3 tunnel, fresh OpenMLS 0x0022 groups every ~60 seconds, a 16-level per-frame voice ratchet, and cryptographic message-source deniability.</p>
+  <div class="salt-hero-pills">
+    <span>ML-KEM-1024 · ML-DSA-87</span>
+    <span>OpenMLS 0x0022</span>
+    <span>Per-Frame Voice Tree</span>
+    <span>Deniable Chat MACs</span>
+    <span>Up to 10 / Room</span>
+  </div>
+</div>
 
 <div class="compliance-banner" role="region" aria-label="Compliance and Legal Notice">
   <div class="compliance-banner-body">
@@ -34,15 +47,19 @@ import DocumentDirectory from '../.vitepress/theme/components/DocumentDirectory.
 <div class="reader-note" role="note">
 <Info class="note-icon" :size="17" aria-hidden="true" />
 
-**Just here to talk with friends?** Grab your administrator's HTTPS server address and client installer, then head straight to [Your First Call](/en/guide/first-call) to register, sign in, and verify devices. **Hosting your own server?** Start at [Self-Hosting from Scratch](/en/hosting/) to bring up the entire stack with a single Docker Compose command.
+**Have a server connection link (`chirp://connect`)?** Head straight to [Your First Call](/en/guide/first-call) to verify the root fingerprint, back up your `.chirpkey` v2 file, and run 3-group PQ-SAS verification. **Hosting your own V6 site?** Start at [Getting Started (V6)](/en/hosting/) to initialize a fresh instance with `sh deploy/start.sh` and bootstrap your first administrator.
 
 </div>
 
-Chirp is a **self-hosted, end-to-end encrypted (E2EE) voice room platform** designed for close friends and small groups. Whether you run macOS, iOS, Android, or Windows, everyone joins the same rooms for low-latency voice calls, ephemeral text chat, and secure file transfers.
+Chirp V6 is a breaking, ground-up post-quantum redesign (`protocol: 6`, single SQLite `schema: 101`, with no in-place upgrade path from V5 or schema 100). Each room holds up to **10 people** including waiting newcomers. New joiners never see prior chat history, leaving clears the local chat and attachment cache, and recipients explicitly save files they wish to keep.
 
-Unlike hosted chat apps, a Chirp server only handles account approvals, signaling coordination, and ciphertext relay—**decryption keys for voice, messages, and attachments never leave members' own devices**. Administrators manage accounts and rooms, while cryptographic trust is established directly between members by comparing safety codes on their screens.
+Across the entire architecture, **the server handles only approvals, admission control, signaling, and ciphertext relay—decryption keys for voice, chat, images, and files stay strictly on member devices**:
 
-To see every piece that powers a single call, start with the [System Architecture](/en/reference/architecture).
+- **End-to-End Post-Quantum Primitives**: The inner self-built TLS 1.3 tunnel, offline site root and device certificate chains, 4-packet commitment PQ-SAS, pairwise `pqKK` handshakes, and fresh per-round OpenMLS `0x0022` groups all run on NIST-standardized ML-KEM-1024 and ML-DSA-87.
+- **Two-Scale Ratcheting**: Fresh OpenMLS `0x0022` group creation every ~60 seconds isolates compromise across rounds, while a 16-level HKDF-SHA384 binary voice tree consumes and wipes one leaf key per Opus frame.
+- **Cryptographic Message-Source Deniability**: Long-term ML-DSA-87 signatures are confined to site delegations, device certificates, and self-revocations; daily messages and file descriptors carry per-recipient symmetric HMAC-SHA384 tags—authentic to peers in the room, yet non-provable to absent third parties from the protocol transcript alone.
+
+To explore how every packet flows and where the security boundaries sit, start with [System Architecture & PQ Tunnel](/en/reference/architecture), [V6 Post-Quantum E2EE](/en/reference/e2ee-v6), and [Cryptographic Deniability](/en/reference/deniability).
 
 ## Documentation Directory
 

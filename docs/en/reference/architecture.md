@@ -1,90 +1,84 @@
-<script setup>
-import ArchitectureMap from '../../.vitepress/theme/components/ArchitectureMap.vue'
-</script>
+---
+description: "Chirp V6 system architecture: single-host topology, inner post-quantum TLS 1.3 tunnel over WSS, inside vs outside route split, smooth waiting-room admission, four event streams, SQLite schema 101, and restart semantics."
+---
 
-# System Architecture
+# Architecture & Post-Quantum Tunnel
 
-Chirp follows a three-tier architecture built around a **lightweight control plane, a self-hosted [SFU](https://en.wikipedia.org/wiki/Selective_forwarding_unit) media relay, and client-owned end-to-end cryptography**:
-
-- **Chirp Go Server (`app`)**: Serves [Passkey / WebAuthn](https://www.w3.org/TR/webauthn-3/) authentication pages, the web admin console, REST/SSE APIs, the V5 authorization log, temporary attachment chunk storage, and the group key coordinator.
-- **LiveKit SFU (`livekit`)**: Forwards already-encrypted audio frames and encrypted reliable DataChannel payloads between room participants.
-- **Four Native Clients**: macOS, iOS, Android, and Windows store device private keys locally, compare peer SAS safety codes out-of-band, and derive content keys via [OpenMLS](https://openmls.tech/) ([RFC 9420](https://datatracker.ietf.org/doc/html/rfc9420))—**the server never accesses voice, chat, or attachment decryption keys**.
-
-## Overall Topology & Core Data Flows
-
-Click the interactive flow cards below to trace **Sign-In & Room Entry**, **Encrypted Voice**, and **File Transfers** across network boundaries:
-
-<ArchitectureMap />
+Chirp V6 is designed around **single-host operability, full post-quantum authentication, and strict end-to-end room confidentiality**. A standard self-hosted server runs the Go core `app` (outer gateway, inner post-quantum TLS 1.3 tunnel, and single SQLite `schema 101` database) alongside LiveKit `v1.13.11` (SFU) behind Nginx or bundled SWAG.
 
 <NetworkTopologyDiagram />
 
-Control APIs and WebSocket signaling enter on `443/TCP` through your reverse proxy (bundled SWAG Nginx or external Nginx): `/rtc` routes to LiveKit (`7880/TCP`), while everything else routes to `app` (`18115/TCP`). Encrypted voice media travels directly over `7882/UDP` to LiveKit. `CHIRP_PUBLIC_ORIGIN` anchors WebAuthn RP ID/Origin validation, client discovery URLs, and public signaling endpoints. [Compose Config](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [Config Loader](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/config.go) · [Operations Reference](/en/hosting/operations)
+## End-to-End Component Map
 
-## Server Codebase Index
+<ArchitectureMap />
 
-| Module Entry | Core Responsibility |
-| --- | --- |
-| [CLI Entrypoint](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) → [App Wiring](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) | Initializes SQLite storage, LiveKit admin client, zero-PII telemetry, and six background sweeps (group, session reconciliation, attachment lifecycle, DB maintenance, LiveKit telemetry monitor, admin async cleanup queue); mounts all HTTP handlers (including internal `POST /internal/livekit/webhook`) plus admin and trust-key CLI commands. |
-| [Passkey Auth](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/passkeyhttp/server.go) · [Admin UI](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/adminhttp/server.go) · [Embedded Web](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/webui/assets.go) | Serves registration, login, phone QR `/device` approval, and `/admin/` pages (including runtime monitoring, call quality, maintenance drain, and cleanup queues) directly from Go `embed` assets. |
-| [Core REST API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [SQLite Store](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/store.go) · [Telemetry](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/telemetry) | Discovery, profiles, rooms, read-only personal diagnostics (`GET /v1/diagnostics`), attachments, and devices; telemetry maintains bounded in-memory zero-PII latency, traffic, and LiveKit quality metrics. Storage validates login state, maintenance windows, device eligibility, and room entries atomically inside SQLite write transactions. |
-| [V5 Identity](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/protocol.go) · [Authorization Service](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/protocol.go) | Certificate chains, signature domains, append-only revocation logs, and nonce-bound signed history snapshots. |
-| [Group Coordinator](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [Action Validator](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/action.go) | Tracks active room rosters, keying phases, and smooth rotation; relays `KeyPackage`, `Welcome`, confirmations, and issues 3s media leases. |
-| [Media Room Service](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/room/service.go) · [Directory](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/room/directory.go) | Mints scoped short-lived LiveKit JWTs, invokes internal Twirp RPC to query/kick participants, and merges live roster occupancy. |
+## Self-Built Post-Quantum TLS 1.3 Tunnel {#pq-tunnel}
 
-## End-to-End Call Flow: From Discovery to Live Audio
+When a client taps **Connect**, transport establishment happens in two distinct layers: an **outer** standard HTTPS/WSS hop through Nginx, and an **inner** post-quantum TLS 1.3 + HTTP/2 (`h2`) session negotiated directly between the client's `rustls 0.23` and Go's `crypto/tls` over binary WebSocket messages.
+
+<PqTunnelDiagram />
+
+### Inner Handshake Constraints
+
+1. **Connection Code & Discovery Check**: The client parses `chirp://connect?v=6&origin=...&sid=...&root=...`, fetches `GET /.well-known/chirp/v6` over plain HTTPS (refusing any redirect), and passes the pinned root fingerprint, raw root public key, root cert, root-signed delegation, online-signed manifest, and local generation floor to Rust for verification.
+2. **Single Locked Post-Quantum Suite**: Inner TLS 1.3 accepts exclusively **`TLS_AES_256_GCM_SHA384 (0x1302)`**, **`ML-KEM-1024 (0x0202)`**, **`ML-DSA-87 (0x0906)`**, and ALPN **`h2`**. Session resumption and 0-RTT are disabled; only the server presents a certificate, verified directly during the handshake (never trusting discovery's `online_der` alone).
+3. **48-Byte Channel Binding**: Both endpoints export 48 bytes via `EXPORTER-Chirp-v6-binding` with deterministic CBOR context `[sid, origin]`. Activation and login challenge HMACs bind directly to this value so proofs cannot be replayed across tunnels.
+4. **Limits & Timeouts**: WebSocket messages cap at `256 KiB` inbound / `64 KiB` outbound; server handshake timeout is `10s`; HTTP/2 allows at most `32` concurrent streams, `256 KiB` max read frame, `ReadIdleTimeout 20s`, `PingTimeout 10s`, `WriteByteTimeout 15s`, and `5m` idle timeout.
+
+::: tip Tunnel vs End-to-End Encryption Boundary
+The inner PQ tunnel terminates between **the client device and the Go server** — hiding `/login`, `/room/signal`, and `/admin/*` from Nginx and transit networks, while Go reads control-plane metadata at tunnel termination. Room **voice, chat, images, and files** are encrypted end-to-end by member devices *before* entering the tunnel or LiveKit.
+:::
+
+## Inside vs Outside the Tunnel
+
+| Domain | Inside Tunnel (Inner HTTP/2 `POST` via `/v6/tunnel`) | Outside Tunnel (Public HTTPS / Direct UDP) |
+| --- | --- | --- |
+| **Identity & Profile** | `/register`, `/recover`, `/request`, activation & login, `/logout`, `/me`, `/devices`, `/revoke`, `/status`, `/sas/*`, `/pair*`, `/sync/*`, `/profile*` (incl. avatars) | `GET /.well-known/chirp/v6`, `GET /v6/tunnel` (WSS upgrade), `GET /livez`, `GET /healthz`, optional `/` & `/assets/*` |
+| **Rooms & Chat** | `/state`, `/events`, room check/reserve/heartbeat/leave, `/room/events`, `/room/group/*` (waiting reports, `pqKK`, rekeying, permits, audio status, chat) | **None** |
+| **Voice Media** | `/room/signal` (bidirectional 4-byte length-prefixed protobuf stream proxied by Go to private `ws://livekit:7880/rtc/v1`) | Direct client ↔ LiveKit `7882/UDP` encrypted voice frames; no public `/rtc` |
+| **Attachments** | `/files/*` (reserve, list, ticket, progress, pause, complete, cancel, received, `/files/events`) plus encrypted descriptors/thumbnails inside chat | `PUT/GET /v6/transfers/{64-hex}/chunks/{index}` (single-use HMAC Bearer ticket, `≤ 1 MiB` chunk, `Range 206`) |
+| **Space Management** | `/admin/*` (4 read + 14 two-step 428 write routes) | Host-local CLI only (`chirp init` / `invite` / `admin bootstrap` / `rotate-online-key`); outer `/admin` returns `404` |
+| **Clock Sync** | — | Direct client NTP `123/UDP` (skew > 2s gates login & authorization) |
+
+## Login, Smooth Waiting Room & Event Streams
 
 <AuthAndJoinSequence />
 
-### Phase 1: Discovery & Passkey Authentication
-
-1. **Version policy & endpoints**: Clients query `GET /v1/client-config` with `X-Chirp-Platform`, `X-Chirp-Version`, and `X-Chirp-Build`. The server validates platform minimums and returns `passkey_origin`, API endpoints, and update policy. [Discovery Handler](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/client_config.go) · [Version Check](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/clienthttp/version.go)
-2. **Passkey sign-in & S256 PKCE**: Native clients complete WebAuthn via browser callback (`1m` auth code; Windows also supports an up-to-60s exponential-backoff browser handoff loop at `/api/auth/login/windows-handoff`) or phone QR scan (`3m`), all bound with **S256 [PKCE](https://datatracker.ietf.org/doc/html/rfc7636)**. Exchange yields a **5-minute** Identity Setup Grant.
-3. **Device key proof, Bearer & resumption issuance**: First-time accounts generate a root key and export `.chirpkey`; additional devices restore `.chirpkey` or pair via QR. Clients sign a proof-of-possession challenge (`/api/client/identity/challenge` → `/complete`) to obtain a business Bearer (valid up to **20 hours**, capped by device cert expiry) while atomically superseding prior login sessions. Clients sending `X-Chirp-Login-Resumption: 1` also receive a `resume_token` to exchange for a rotated Bearer after process restarts via `/api/client/resume/challenge` → `/complete` (`Chirp login resumption v1` signature) under the exact same deadline. [Passkey Server](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/passkeyhttp/server.go) · [Login Store](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/client_login.go) · [Resumption Store](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/client_resumption.go)
-
-<PasskeyQrLoginDiagram />
-
-### Phase 2: Room Authorization, Mutual Verification & Media Gating
-
-Chirp enforces **one active login per account, one active room entry per login**. Each room entry creates a unique composite identity `member_id.login_id.entry_id` tying together database access, LiveKit participant identity, and OpenMLS group membership, guarded by monotonic `join_sequence` checks. [Room Store](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/rooms.go)
-
-1. **Preflight password check & queued smooth reservation**: Before switching rooms, clients send password + `join_sequence` to `POST /v1/rooms/{room}/preflight` (rate-limited to **5 failed attempts per 30 seconds** per member/room; returns `503 MAINTENANCE_ACTIVE` during maintenance). Valid passwords earn a **30-second** signed Proof; invalid passwords leave any current call untouched. For smooth trusted room joins, clients submit the Proof to `POST /v1/rooms/{room}/reserve` (30s reservation) and negotiate `admit_*` actions out-of-band (concurrent entrants queue FIFO up to **64 waiters** per room, returning `429 JOIN_QUEUE_FULL` when full) until all peers verify `ReadyProof` and `admit_commit` completes; falling back to standard `join` prompts for confirmation whenever the room is occupied or the user is already in a call. [Preflight Source](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/room_preflight.go) · [Smooth Join Source](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/join.go) · [Join Queue](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/queue.go)
-2. **Atomic join & media JWT**: Submitting `join` (both `join` and `admit_prepare` strictly require `smooth_join: true` and `smooth_rotation: true`) or `admit_commit` transitions the room entry atomically and returns `entry_id`, `livekit_url`, and a short-lived LiveKit JWT. Entry validity stays at **30 seconds**, renewed via group `join` or 2s `heartbeat` ticks.
-3. **Device trust & OpenMLS keying**: Peers inspect each other's device certificate chains, fresh authorization snapshots, pairwise SAS verification, and `ReadyProof` (`Chirp epoch ready v5`). Only after all members verify identical rosters, exchange confirmations, and acquire a **3-second media send permit** do clients unlock audio capture, chat, and files. [Group Hub](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [Shared Rust Core](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/lib.rs)
+Rooms hold at most **`10` slots (admitted + waiting)**. Holding a reservation, becoming an admitted member, and attaining local media readiness are three distinct phases: active members continue talking, chatting, transferring files, and rotating keys while waiting newcomers finish mutual PQ-SAS verification.
 
 <GroupStateMachineDiagram />
 
-## Server Route & Auth Matrix
+### Four Concurrent Streams & Queries
 
-| Caller & Path Prefix | Authentication & Security Rules | Key Source |
+Streams run concurrently on one HTTP/2 connection using delimiter-free `application/cbor-seq`:
+
+| Path | Payload | Key Rules |
 | --- | --- | --- |
-| Browser (`/`, `/register`, `/device`, `/api/auth/`) | WebAuthn challenges, strict Origin enforcement, `HttpOnly; SameSite=Strict` cookies; native setup APIs live under `/api/client/`. | [Passkey Service](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/passkeyhttp/server.go) |
-| Admin (`/admin/`, `/admin/api/`) | Active admin cookie + role check; same-origin checks + in-transaction session verification on mutations; serves runtime telemetry (`/runtime`), maintenance control (`PUT /maintenance`), and async cleanup operations (`/operations`). Admin roles remain CLI-only. | [Admin Service](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/adminhttp/server.go) |
-| Native clients (`/v1/`) | Public `/v1/client-config` (exposing `diagnostics`, `attachment_delivery_summary`, `join_queue`, and `maintenance` capabilities); active Bearer required elsewhere (`GET /v1/state` with `server_time` and `maintenance`, read-only `GET /v1/diagnostics`); `/v1/identity/signals` relays origin-scoped opaque E2EE signals ≤ 64 KiB; attachments additionally check `entry_id` (JSON rejects unknown/duplicate fields). | [HTTP API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [Identity API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/identity.go) · [Diagnostics API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/diagnostics.go) |
-| Group coordinator (`/v1/group/rooms/{room}/`) | `GET config` validates Bearer; `POST action` / `events` require client Ed25519 request signatures and budgets. | [Group Server](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/server.go) |
-| Authorization log (`/authorization/v5/`) | `POST append` verifies device signatures & auth scope; `POST snapshot` signs nonce-bound history; full social bodies require device read proofs. | [Authorization HTTP](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/server.go) |
-| Health probes (`/livez`, `/healthz`, `/authorization/healthz`) | Process liveness (`200`), dual SQLite read/write (`200`), authorization SQLite readiness (`204`). | [Top Router](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/application/application.go) |
+| `/events` | Lobby snapshot (profile, rooms, admitted members, waiting count, maintenance, invites) | Display only; reservations re-verify capacity atomically |
+| `/room/events` | Ordered stream bound to one `entry_id` (roster, handshakes, `switch`, chat) | Strictly one stream per `entry_id`; stream drop triggers room removal; snapshots never activate rounds |
+| `/files/events` | Attachment directory revision notifications | Triggers fresh list/status fetch |
+| `/status` | 32-byte challenged COSE_Sign1 device authorization snapshot | Polled every 20s (not a stream), validated against local anti-rollback history |
 
-Directory updates stream `server_id` and `revision` over `GET /v1/events` SSE driven by DB commit notifications, internal LiveKit webhooks, and 10s fallback reconciliation so clients fetch fresh `GET /v1/state` snapshots; group SSE also emits `rotation_revision` pulses for smooth key transitions. [State API](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/state.go) · [Change Bus](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/changes.go) · [LiveKit Webhook](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/livekit_webhook.go) · [Apple Sync](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientStateSync.swift)
+## Identifiers, Storage & Restart Semantics
 
-## Persistence Layout & Single-Instance Scope
-
-| Storage Path (Container) | Purpose & Policy |
+| Identifier | Shape & Lifecycle |
 | --- | --- |
-| `/data/chirp.db` (`data` volume) | Main SQLite DB (WAL mode, `BEGIN IMMEDIATE`, initializes empty DBs only or requires exact schema `26` + pre-WAL DDL & required-row validation) storing members, Passkeys, logins, resumption records (`client_login_resumptions`), smooth-join reservations (`room_join_reservations`), maintenance window (`maintenance_window`), async admin cleanup (`admin_operations` / `admin_operation_entries`), rooms, policies, blacklists, and attachment state; includes `clear_login_grants` trigger, prunes 7 expiring tables every 5m, and runs hourly `optimize` + `PASSIVE` checkpoints (`16 MiB` WAL limit). [Schema SQL](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) · [Initializer](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/sqliteutil/initialize.go) · [Maintenance](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/maintenance.go) |
-| `/data/authorization.db` (`data` volume) | Independent authorization SQLite log (`user_version=2`, per-version row storage with `receipt` hashes and verified `account_bytes` capacity tracking for incremental snapshots and threshold alerts) signed by `CHIRP_AUTHORIZATION_KEY_FILE`. [Auth DB](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/database.go) · [Key Loader](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go) |
-| `/data/attachments/` (`data` volume) | Temporary encrypted chunks; ineligible objects and orphans clean up on startup. [Attachments](/en/reference/attachments) |
-| `/var/lib/chirp-media/keys.json` (`media-keys` volume) | Auto-generated on first boot by `app` and mounted read-only into `livekit`. [Key Gen](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/livekit_keys.go) |
-| `/app/log/` (`logs` volume) | Rolling daily JSON Lines logs (7-day retention), or async streaming to VictoriaLogs. [Logging](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/logging.go) |
+| `origin`, `sid`, `root` | Verbatim HTTPS origin, 32B random site ID, SHA-384 of site root public key |
+| `account_id`, `device_id` | 32B random IDs; device verification also pins the 48B SHA-384 leaf COSE cert digest |
+| `room_id` | `1–64` case-sensitive ASCII `[A-Za-z0-9_-]` (default `friends`); stable across renames |
+| `session`, `entry_id` | Shared across one continuous call (`session`) vs per-visit entry (`entry_id`, new on rejoin) |
+| `roster_revision` | Increments only when admitted membership changes (not on waiting, aliases, or routine rotation) |
+| `round`, `confirmation` | Fresh candidate round ID; 48B `confirmation` derived from intent + OpenMLS epoch authenticator |
+| Media alias | Random LiveKit identity issued only to admitted members; queued to `session_cleanup` on delete |
+| `file_id`, `transfer_id` | Client-generated 32-hex UUID (enters AAD) vs server 64-hex transfer path ID |
 
-::: info Why `app` must run as a single instance
-In-memory group state machines, active SSE connections, preflight HMAC secrets, telemetry ring buffers, and attachment recipient presence live inside the single `app` process, and SQLite WAL/SHM locking relies on local POSIX locks. Never horizontally scale multiple `app` containers against shared storage; clean shutdown drains HTTP requests and stops all six background sweeps before closing storage.
-:::
+### Server Persistence & Startup Cleanup
 
-## Cross-Platform Client Engineering
+The server maintains a single WAL-mode SQLite database **`chirp.db` (`PRAGMA user_version = 101`)**:
+- **Durable tables**: site & generation, registration/maintenance settings, requests & approvals, profiles/avatars, device chains & public-key uniqueness index, permanent bans & signed revocations, sealed friend sync table & version, rooms & Argon2id room password hashes.
+- **Runtime / memory-only**: login challenges, 428 admin intents, SAS relays, waiting reports, candidate rounds, event queues, and single-use chunk tickets live **only in Go memory** (no durable chat history). Admitted-entry delete triggers insert into `session_cleanup` (drained in batches of ≤ 128 to LiveKit with ≥ 5s failure backoff).
+- **`ResetRuntime` on startup**: After acquiring an exclusive data-dir lock, `chirp serve` atomically terminates prior logins, unclaimed pairings, and active attachment transfers (`expired` / `delivered` / `cancelled`) before serving. **Restarts always require rejoining rooms, and sharing a DB file cannot fail over active calls.**
 
-Explore each client's implementation, E2EE hooks, design system, and shared crates: [Unified Design & Shared Core](/en/clients/shared-and-design) · [Apple (macOS / iOS)](/en/clients/apple) · [Android](/en/clients/android) · [Windows](/en/clients/windows).
+---
 
-## Further Reading
-
-- **Build & Verification**: [Server Build & Testing](/en/development/building) · [Native Client Builds](/en/development/clients) · [Manual QA Checklist](/en/development/testing)
-- **Protocols & Cryptography**: [Encryption & Boundaries](/en/reference/security) · [V5 E2EE Protocol](/en/reference/e2ee-v5) · [Authorization Signing Keys](/en/reference/authorization-keys) · [Attachment Transport](/en/reference/attachments) · [`.chirpkey` Recovery Format](/en/reference/chirpkey) · [Client Log Format](/en/reference/chirplog)
+**Source references**: [`internal/httpserver/tunnel.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go) · [`internal/store/schema.sql`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) · [`internal/store/instance.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go) · [`internal/group/hub.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [`internal/httpapi/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go)

@@ -1,44 +1,79 @@
-# Apple 客户端（macOS & iOS）架构与实现
+---
+description: Chirp V6 Apple（iOS / iPadOS / macOS 27+）原生客户端架构：5 份 LiveKit Swift 补丁、ChirpVoiceReceiver C++ 桥、首帧保护、40ms 采集回看、RNNoise 与非同步钥匙串。
+---
 
-Apple 平台是 Chirp 最初的基准参考客户端，由 `Chirp-macOS` 与 `Chirp-iOS` 两个 Xcode Target 组成，**最低支持 macOS 27.0（Apple Silicon）与 iOS 27.0（`arm64`）**，采用 [Swift 6](https://www.swift.org/) 严格并发模型（`SWIFT_STRICT_CONCURRENCY = complete`）编写。
+# Apple 客户端（macOS / iOS）
 
-## 设计思路与代码分层
+Apple 端是 Chirp V6 的参考实现，单一 Xcode 工程同时构建 **iOS / iPadOS 27.0+** 与 **macOS 27.0+（Apple Silicon）**，采用 Swift 6 严格并发、SwiftUI + AppKit/UIKit 混合架构，并直接嵌入共享 Rust 核心 `ChirpMLSNative.xcframework` 与定制的 LiveKit Swift `2.21.0`。
 
-Apple 端的核心设计思路是「**最大化共享业务逻辑，最小化双端 UI 与系统差异层**」：登录认证、状态同步、设备身份、群组协议、聊天与附件缓存等 90% 以上的核心代码全部放在 `Client/apple/Shared/` 中，仅在窗口管理（macOS 单实例单主窗口 + 窗口内毛玻璃设置浮层，关闭窗口仍保留后台通话与草稿 vs iOS 单导航标签）和系统音频路由（macOS 输出设备选择 vs iOS 听筒/扬声器/CallKit 路由）上分叉。
+<figure class="compact-figure">
+  <img src="/images/mac-connect-dark.png" alt="macOS 深色模式下的 Chirp V6 连接页面，展示海盐深海蓝配色与夜间海鸥全景原画" />
+  <figcaption>macOS 深色模式下的连接页：采用 Mac 专属海盐深色色板（#131A22 画布 / #96CBFF 强调色）与夜间潮汐全景图</figcaption>
+</figure>
 
-| 模块 / 核心文件 | 职责与设计要点 |
-| --- | --- |
-| [`ApplicationSession.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ApplicationSession.swift) · [`ChirpApp.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ChirpApp.swift) · [`ServiceFeedback.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ServiceFeedback.swift) | 应用总状态根（`@MainActor`）与前后台生命周期监听；macOS 通过 `MacAppInstance` 排他文件锁确保单实例运行并提供单主窗口 + 窗口内毛玻璃设置浮层；`ServiceFeedback` 统一管理维护横幅、登录/设备分级到期提醒与本机只读「通话与登录诊断」面板。 |
-| [`ClientLogin.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientLogin.swift) · [`DeviceLogin.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DeviceLogin.swift) | 分别实现系统 [`ASWebAuthenticationSession`](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession) Passkey 登录（回调 `cn.youzifeile.chirp://auth/callback`，S256 [PKCE](https://datatracker.ietf.org/doc/html/rfc7636)）与 macOS 端手机扫码轮询登录。 |
-| [`SavedLogin.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/SavedLogin.swift) · [`LoginSession.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/LoginSession.swift) · [`LoginLockView.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Views/LoginLockView.swift) | 将恢复记录写入 `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` 钥匙串（iOS 绑定 `biometryCurrentSet`，macOS 绑定 `userPresence`，每次冷启动创建新 `LAContext`），并将条目索引与到期提示原子落盘至排除备份目录；管理锁定界面与手势重试状态机。 |
-| [`DeviceIdentityStore.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DeviceIdentityStore.swift) | 封装本机 `KeychainIdentityPersistence`，使用 **[Data Protection Keychain](https://developer.apple.com/documentation/security/keychain-services)**（`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` + `kSecAttrSynchronizable = false`），确保私钥绝不通过 iCloud 同步离开本机。 |
-| [`DevicePairingSession.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DevicePairingSession.swift) · [`DevicePairingImages.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DevicePairingImages.swift) | 实现 `chirp-device-pair-v1` 配对状态机；图片导入通过 Image I/O 读取主帧并使用 [Apple Vision](https://developer.apple.com/documentation/vision) 识别二维码，Vision 不可用时自动回退 Core Image。 |
-| [`AuthorizationAuthority.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AuthorizationAuthority.swift) · [`SocialIdentity.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/SocialIdentity.swift) | 持有打包进 Bundle 的 `AuthorizationTrust.json` 公钥，每 20 秒带随机挑战刷新快照或 `Chirp-Authorization-Cursors` 签名增量（`ContinuousClock` 60 秒截止），并持久化 `(version, hash, receipt)` 检查点与好友信任链。 |
-| [`CallController.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/CallController.swift) · [`SmoothRoomJoin.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/SmoothRoomJoin.swift) · [`LiveKitCallMedia.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/LiveKitCallMedia.swift) | 协调入房预校验、平滑入房排队（`SmoothRoomJoin`）与普通入房二次确认（`NormalJoinSheet`）、音频预设切换、VAD 门控与 LiveKit 媒体连接；主动追踪通话阶段与麦克风意图以防意外开麦，并在 iOS 音频焦点被其他应用抢占时自动退出房间（`CLIENT_AUDIO_TAKEN_OVER`）。 |
-| [`RoomChat.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RoomChat.swift) · [`AttachmentCache.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCache.swift) · [`AttachmentTransport.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentTransport.swift) | 实现加密数据通道聊天（4096B / 1000 条限制、2 分钟同发送者消息聚合，iOS 支持发送/滚动自动收起及手动收起键盘）与 `Caches/ChirpRoomAttachments` 密文缓存（单次入房 512 MiB 上限），通过可撤销 `AttachmentLease` 与专用 `URLSession` 执行严格 HTTP `206`（含完整 `Content-Range`）的 128/64 KiB `Range` 分段下载，并向发送者展示投递摘要与分发结束后服务端暂存目录清理状态。 |
-| [`ChirpLogStore.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ChirpLogStore.swift) | 基于 SQLite `ATTACH/DETACH` 与 `secure_delete=ON` 的 `.chirplog` 日志存储与 24 小时导出器（在开启 WAL 前严格校验 12 项表/索引精确建表 SQL）。 |
+## 核心模块分层
 
-## Apple 端 E2EE 全链路实现流程
+| 层次 | 关键文件 | 核心职责 |
+| --- | --- | --- |
+| **网络与隧道** | `ServerConnection.swift`、`APIClient.swift`、`NetworkClock.swift` | 连接码解析、NTP 2 秒校时门禁、拒绝发现重定向、承载 `WSS → Rust PQ TLS 1.3 → HTTP/2` 内层通道与外层 1 MiB 附件分块 |
+| **身份与本机信任** | `DeviceIdentityStore.swift`、`IdentitySetup.swift`、`ClientLogin.swift`、`SocialIdentity.swift` | 管理非同步钥匙串、站点根/代次/授权版本/好友表密文防回退、注册回读 `.chirpkey` 与配对协议 |
+| **会话与入房状态机** | `ApplicationSession.swift`、`SmoothRoomJoin.swift`、`GroupSession.swift`、`RoomPresenceSounds.swift` | 协调 10 名额候场、双向 PQ-SAS 提醒音（两组每组三声、5 秒复播）、60 秒周期换钥与 1 秒旧轮宽限 |
+| **媒体与原生帧桥** | `LiveKitCallMedia.swift`、`VoiceSession.swift`、`VoiceAdapter.swift`、`ChirpVoiceReceiver.mm` | 单 PeerConnection 信令代理、强制首帧加密、40 ms 采集时间回看、独立 RNNoise `0.2` 降噪与音频设备枚举 |
+| **空间管理与诊断** | `NativeAdministration.swift`、`NativeAdminView.swift`、`DiagnosticsLog.swift` | 应用内 428 二次意图确认、30 天证书到期提醒、以及 12 张固定白名单表的 24 小时 `.chirplog` 导出 |
 
-为了让 LiveKit Swift SDK 满足 Chirp V5 严苛的零信任与门控要求，Apple 端通过 [`prepare-livekit-swift.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-livekit-swift.py) 对锁定的 `client-sdk-swift 2.20.1`（底层 WebRTC `150.7871.09`、LiveKitFFI `0.15.0`、nanopb `0.4.9.3`）应用了 **11 个源码补丁**（含平滑入房 `livekit-smooth-join.patch` 与 nanopb 运行时修复 `livekit-nanopb-runtime.patch`），并直接嵌入 C++/Objective-C++ 层进行帧级拦截：
+## 定制 LiveKit Swift `2.21.0` 的五份补丁
 
-1. **清空外部 ICE 与本地开麦锁定**：`livekit-no-external-ice.patch` 在连接、入房和重连时抹去所有第三方 STUN/TURN 列表；`livekit-local-microphone-intent.patch` 拦截信令下发的远程取消静音请求，保证只有用户本地明确点击开麦才会触发采集。
-2. **入房与互认锁定**：`GroupSession.swift` 联合 `RoomIdentity.swift` 校验所有在场成员的设备证书、60s 授权快照新鲜度及三组 SAS 互认状态。未互认前绝不进入建组流程。
-3. **Rust OpenMLS 建组与导出秘密**：`MLS/Sources/ChirpMLS/MLSClient.swift` 通过 C 边界调用 `ChirpMLSNative.xcframework` 验证完整名单、执行 OpenMLS `Add` / `Welcome` 并通过 `Chirp LiveKit sender key v5` 导出 32 字节发送者密钥。
-4. **双槽平滑换钥与 20ms 过期巡检**：`livekit-group-key-provider.patch` 与 `livekit-smooth-rotation.patch` 配置每发送者双槽位（关闭自动棘轮与明文绕过）；`livekit-v5-expiry.patch` 与后台约每 **20 毫秒**检查一次 `ContinuousClock` 的机制确保一旦 3s 媒体许可、60s 快照或 120s 密钥硬上限到期，立刻作废加密提供器。
-5. **WebRTC 解码前帧认证与 96 位 IV 防重放**（[`ChirpVoiceReceiver.mm`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Voice/ChirpVoiceReceiver.mm) + [`ChirpVoiceKeys.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Voice/ChirpVoiceKeys.swift)）：
-   - `livekit-voice-receiver.patch` 将自定义 `ChirpVoiceReceiver` 挂载到 WebRTC 音频解码管线最前端；
-   - 每帧音频在进入 Opus 解码器前，先经 `ChirpVoiceKeys` 使用 `HKDF<SHA256>`（`info` 为 128 字节零值）派生的 16 字节 AES-GCM 密钥完成认证解密；
-   - 按「发送成员 + 实际密钥」维度维护 `Set<Nonce>` 记录已见 96 位 IV，**跨订阅丢弃重复重放帧**，允许合法乱序帧，并在单把密钥达到 **65,536 个不同 IV** 上限后阻断后续帧直至换钥；
-   - 音频回调内部严格避免日志输出、动态分配或阻塞锁，仅通过 `CLOCK_MONOTONIC_RAW` 记录最近一次已验签音频帧时间（供诊断页展示实时解密活性）并累计解密耗时供外部每秒采样记录到 `.chirplog`。
+Chirp 通过 [`scripts/prepare-livekit-swift.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-livekit-swift.py) 校验 LiveKit Swift SDK `2.21.0`、WebRTC `45da21b2` 与 Abseil `8fb4507d` 源码归档的 SHA-256，严格按 `patch --batch --forward -p1 --fuzz=0` 应用以下 **5 份补丁**，并将 `AdmittedSignal.swift`、`EncodedAudio.swift` 与 `ChirpVoiceReceiver.mm` 复制进 SDK 编译目标：
 
-## 音频处理预设与 RNNoise 管线
+| 序号 | 补丁文件 | 解决的核心问题 |
+| --- | --- | --- |
+| **1** | `livekit-audio-devices.patch` | 独立音频采集、设备选择、iOS 只听路由与设置页无采集枚举输入设备 |
+| **2** | `livekit-native-dependencies.patch` | 将上游 FFI 依赖从 `0.13.4` 升级对齐到 `0.18.0` |
+| **3** | `livekit-nanopb-runtime.patch` | 将 SDK 内嵌 `nanopb` 运行时由 `0.4.9.2` 升级至 `0.4.9.3` |
+| **4** | `livekit-voice-receiver.patch` | 新增原生 Objective-C++ 桥 `ChirpVoiceReceiver`，在挂载音轨前先装发送变换、接收轨在绑定前保持静默，并拒绝 RED 冗余编码 |
+| **5** | `livekit-admitted-signal.patch` | 将房间信令接入一次性后量子隧道 `/room/signal`，沿用 SDK 状态机同时禁用直连公网、外部 ICE/STUN、跳转、SDK 自主重连与远端开麦 |
 
-Apple 端音频处理位于 `Client/apple/Audio/`，在采集链路中提供三种实时可切换预设，并通过运行中的音轨状态回读确认生效：
+## 为什么要在 WebRTC 原生层实现首帧保护与 40 ms 采集回看
 
-- **Apple 系统处理 + RNNoise（默认）**：先经 Apple `AVAudioEngine` / VoiceProcessingIO 硬件级回声消除（AEC）、自动增益（AGC）与系统降噪，再进入 RNNoise 深度学习降噪。
-- **Apple 系统处理**：完全依赖 Apple 原生语音处理单元，适合硬件表现极佳的内置麦克风场景。
-- **WebRTC 回声消除 + RNNoise**：改用 WebRTC 软件 AEC/AGC 搭配 RNNoise，在部分不支持 Apple 系统语音处理的策略或外置声卡场景下提供一致降噪能力。
+```mermaid
+flowchart TD
+    A["创建或更新 WebRTC 传输"] --> B{"sframeRequireFrameEncryption<br/>已开启？"}
+    B -->|否| X["直接拒绝建立或交付（绝不回退明文）"]
+    B -->|是| C["发送端先静音，接收端先禁用<br/>安装并回读编码帧变换器"]
+    C --> D{"音轨、媒体别名与轮次<br/>匹配当前有效绑定？"}
+    D -->|否| X
+    D -->|是| E["在有效许可内调用 Rust chirp_voice_* 加解密"]
+    E --> F{"返回前二次复核<br/>绑定与许可均未失效？"}
+    F -->|否| X
+    F -->|是| G["送入网络发包或解码播放"]
+```
 
-> [!TIP] Apple 本地构建与测试命令
-> 完整的 Xcode 工程准备、依赖脚本与 `xcodebuild` 真机签名安装命令，请查看[各平台客户端构建手册 · Apple](/development/clients#apple-macos--ios)。
+- **杜绝首帧泄露**：从 WebRTC 建出接收通道到 Swift 异步拿到发布者事件存在竞态窗口。如果只在应用层回调里装解密器，早期帧会穿透或错配；Chirp 在原生 C++ 层 (`ChirpVoiceReceiver.mm`) 锁定 `LiveKitWebRTC 150.7871.10` 的 C++ ABI（含 Chromium `libc++` 的 `std::unique_ptr` 按值传参约定），在首个 Offer、JOIN 与重配阶段强制启用 `sframeRequireFrameEncryption`，未绑定或过期直接丢弃帧。
+- **10 ms 打包偏好与 40 ms 采集回看**：当 SFU 应答允许本机发送 Opus 且未显式指定 `ptime` 时，`AdmittedSignal.swift` 优先写入 `a=ptime:10` 以压缩低延迟交互开销。由于音频采集、编码与封包跑在不同队列上，`ChirpVoiceReceiver.mm` 会把首个 PCM 块的采集时间跨队列传递至封包处，并沿同一来源回看至少两个有内容的前包（覆盖 ≥ 40 ms Opus RTP 时间：20 ms 包看 2 包，10 ms 包看 4 包；空 DTX 不推进历史），防止刚开麦或刚切轮时把开麦前的残留缓冲误当新许可帧发出去。
+- **RNNoise `0.2` 独立降噪**：通过 [`scripts/prepare-rnnoise.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-rnnoise.py) 拉取固定版本的 RNNoise，与系统通信处理可按需组合或独立测试。
+
+## 非同步钥匙串、前台恢复与双端差异
+
+- **本地钥匙串隔离**：设备私钥、证书链与 32 字节好友同步密钥存储在非 iCloud 同步钥匙串（Service：`cn.youzifeile.chirp.identity.v6`），访问级别 `AfterFirstUnlockThisDeviceOnly`；敏感密钥额外强制 `userPresence`（Face ID / Touch ID / 设备密码），同站点支持多本机账号隔离存放。
+- **iOS 前台保护与静默恢复**：
+  - 退入后台时叠加隐私遮罩，防止多任务快照泄露聊天或核验短码。
+  - 若进程存活但隧道断线或授权过期，客户端先彻底结束旧会话与通话；回到前台时在 **8 秒** 内凭已解锁身份与内存登录连续性标记尝试一次静默恢复（传输失败可隔 `400 ms` 重试一次），若失败再触发一次生物识别并校验 `only_if_idle`。恢复成功后**绝不自动重新入房、开麦或重发旧操作**。
+- **macOS 桌面行为**：
+  - 断线或授权过期时直接结束会话并回到手动登录。
+  - 单实例窗口管理，点击窗口关闭默认静音保护（可配置行为），原生支持系统侧栏高亮与键盘导航。
+  - 无代码资源包签名：构建脚本对资源 Bundle 的签名策略进行了专门校验（`check-project.py`），确保 Apple Silicon 上运行与归档稳定。
+
+<div class="phone-gallery">
+  <figure class="compact-figure">
+    <img src="/images/ios-call-dark.png" alt="iOS 深色模式通话界面，显示端到端加密已就绪、成员声纹光晕与静音控制" />
+    <figcaption>iOS 深色模式房间通话页</figcaption>
+  </figure>
+  <figure class="compact-figure">
+    <img src="/images/ios-sas.png" alt="iOS 设备三组四位数字 PQ-SAS 核验界面" />
+    <figcaption>iOS 三组四位数字 PQ-SAS 核验</figcaption>
+  </figure>
+</div>
+
+---
+
+**参考源码**：[`Client/apple`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple) · [`Client/apple/Package.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Package.swift) · [`scripts/prepare-livekit-swift.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-livekit-swift.py) · [`Client/apple/Patches`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Patches) · [`Client/apple/Voice/ChirpVoiceReceiver.mm`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Voice/ChirpVoiceReceiver.mm) · [`Client/apple/Shared/DeviceIdentityStore.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DeviceIdentityStore.swift)

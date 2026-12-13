@@ -1,79 +1,118 @@
-# Admin Console & Administrator Guide
+---
+description: "Operate Chirp V6 In-App Space Management: 428 two-step intent confirmation, approvals, passworded rooms, permanent bans, maintenance windows, and 30-day cert alerts."
+---
 
-Chirp provides a built-in web admin console at `/admin/` on your server's public origin (for example `https://voice.example.com/admin/`). Console actions require an active 8-hour admin browser session (mutations enforce same-origin validation), while **granting or revoking admin privileges itself is strictly restricted to server-side CLI** so web compromises cannot self-escalate.
+# In-App Space Management
 
-## Authentication & Permission Boundaries
+Chirp V6 **removes the web admin panel completely** (outer `/admin` always returns `404`). All day-to-day governance takes place inside the native client over the inner post-quantum TLS 1.3 tunnel:
 
-1. Sign in with Passkey at `/`; accounts holding the admin role see a link to **Open admin console** (or open `/admin/` directly).
-2. Disabling, deleting, or CLI-demoting an administrator immediately invalidates their active browser sessions.
-3. Supports live Chinese/English switching and light/dark theming; destructive actions (deleting rooms, revoking devices, banning accounts) prompt confirmation and record audit entries.
+- **macOS**: Sidebar → **Space Management**
+- **iOS / iPadOS**: Tab bar → **Admin**
+
+<figure class="compact-figure">
+  <img src="/images/mac-admin.png" alt="macOS Space Management showing approvals, rooms, members and devices, and maintenance controls" />
+  <figcaption>Native Space Management on macOS: all 4 read endpoints and 14 write endpoints run exclusively inside the inner PQ TLS 1.3 tunnel</figcaption>
+</figure>
+
+## Two-Step Intent Confirmation (`428 Chirp-Intent`)
+
+Every one of the **14 administrative write operations** (approvals, registration toggle, room edits, passwords, kicks, deletes, nickname resets, bans, maintenance windows) uses a protocol-level two-step confirmation:
+
+1. **First click**: The client sends the full request payload (including a room password when setting one) through the tunnel. After checking permissions and syntax, the server does not commit yet — it responds with HTTP **`428 Precondition Required`** carrying a **60-second** challenge (`challenge`, `operation`, and SHA-384 `digest`).
+2. **Review sheet & second click**: The client renders a confirmation sheet showing the site, target IDs, and full fingerprint. Pressing the matching action button resubmits with the `Chirp-Intent` header; the server verifies challenge integrity and expiry before committing.
+
+::: tip Confirmation Boundaries
+- Only **one** pending intent challenge is held per tunnel at a time. Waiting longer than 60 seconds, modifying any field, or switching logins requires restarting from step 1.
+- Pressing **Cancel** closes the sheet locally without submitting step 2, but does not issue a separate cancel RPC or retract fields already seen in step 1.
+- If the network drops during step 2, always refresh and inspect state before retrying — especially for creating rooms, resetting nicknames, or permanent bans.
+:::
+
+## Cascade Effects Matrix
 
 <AdminSessionCascadeDiagram />
 
-## The Five Console Views
+## Registrations & Recovery Approvals
 
-### 1. Members
+Under **Registrations & Approvals**:
 
-Inspect every approved member's account status (**Active / Banned**), current room placement, join date, and app session, with instant search and filtering (**All / Active / Banned**).
+- **New Registration Toggle**: Enabled by default on a fresh site. Toggle off after inviting someone to block new account registrations while still allowing pending approvals, peer device pairing between valid devices, and recovery requests from active unbanned accounts.
+- **Full Receipt Check**: The queue previews only the first 12 characters of each ID. Expand the row to compare request type (registration vs recovery), the **full 64-hex Request ID**, and the **full 96-hex device certificate SHA-384 fingerprint** over a trusted out-of-band channel.
 
-- **Rename member**: Click **Edit** to open the **Rename member** dialog (1–80 chars, synced on next room join).
-- **Ban permanently**: Use the row-level **Ban permanently** action to immediately terminate active sessions, disconnect all voice rooms, and place the account and all associated devices on the immutable blacklist (username remains reserved).
-- **Sign out session**: Forces the current native client session to sign out without banning the account—the user can sign back in via Passkey anytime. Starting in `2026.12.6.B1-alpha`, sign-out, room removal, and end-call actions freeze targets atomically in SQLite and return **`202 Accepted`** with a tracked cleanup operation processed asynchronously in two stages (group eviction before LiveKit media removal; monitor or retry under **Status → Maintenance & Cleanup**; stale targets return `409 ADMIN_TARGET_CHANGED`).
-- **Devices & permanent blacklist**: Click **Devices** to inspect registered hardware (name, platform, device fingerprint, first-registered and last sign-in timestamps), or audit the global **Permanent blacklist**.
-  > [!CAUTION] Revoking a member's last valid device bans the account permanently (subject to Last-Admin Protection)
-  > Self-service clients prevent users from revoking their own last device. In `/admin/`, admins can revoke member devices; revoking a non-sole-admin account's **final active device** places both account and device on the immutable blacklist permanently—the handle is never freed and `.chirpkey` cannot unban it. Starting in `2026.12.2.N5-alpha`, device revocation also enforces **Last-Administrator Protection**, rolling back with `409 LAST_ADMINISTRATOR` if the action would leave zero active admins (promote another admin via server CLI first).
-- **Delete member**: Removes the account and drops active media sessions, guarded by **Last-Administrator Protection** so you cannot lock yourself out by deleting or disabling the sole remaining admin.
-
-### 2. Requests (Applications)
-
-Review incoming `/register` requests (the server retains at most **100 pending registrations** at a time—prune stale unclaimed entries periodically):
-
-- **Accept new applications switch**: Toggle whether new `/register` submissions are accepted globally (accompanied by an **Open / Paused** status badge). While switched off (**Paused**), `/register` rejects new submissions, yet **admins can still approve or delete earlier pending entries** and existing members sign in normally. If locked out with registration paused, run `chirp admin reopen-registration` via CLI.
-- **Verify Request ID & Approve / Delete**: Filter by **Pending / Approved / All**, use the inline **Copy** button next to any `CHIRP-...` ID, match nickname + application ID, and click **Approve** (or **Delete** lost receipts so applicants can reapply).
-
-### 3. Rooms (Voice rooms)
-
-Uses a master-detail workspace with a **Rooms** directory on the left and live settings/participants on the right. Fresh servers include a non-deletable default lobby (**Public lobby**, internal ID `friends`, badged **Default lobby**) whose delete button stays hidden while still allowing renames, descriptions, and passwords.
-
-- **Add & delete rooms**: Click **Add room** in the header to create channels in a modal dialog; deleting a custom room from its **Danger zone** immediately terminates room authorizations and media sessions while keeping members signed in.
-- **Name & description**: Names allow 1–80 chars; descriptions allow 1–280 multiline chars with a live `0 / 280` counter (saving empty resets defaults). Changes sync live without interrupting active calls.
-- **Entry password**: Optional **8–128 char** password (up to 512 UTF-8 bytes; leading/trailing spaces preserved verbatim; includes a show/hide password toggle), hashed with a random 16-byte salt and [Argon2id](https://datatracker.ietf.org/doc/html/rfc9106). To stop online brute-forcing, the server enforces a **5 failed attempts per 30 seconds** limit per member per room (`429 ROOM_PASSWORD_RATE_LIMITED`, tracking up to 256 active member/room windows).
-  ::: info Password updates apply to new entries only
-  Changing or removing a room password **affects only subsequent joins**; current callers remain connected, and passwords never participate in voice encryption. Use **Remove** or **End current call** to clear a room immediately.
-  :::
-- **Active media connections & moderation**: View active LiveKit callers, kick individual members (**Remove** revokes that room entry only), or click **End current call** to freeze active targets atomically and enqueue background cleanup across secure groups and LiveKit media (monitor or retry under **Status → Maintenance & Cleanup**).
-
-### 4. Versions (Client versions)
-
-Four interactive platform selector cards (`iOS`, `macOS`, `Windows`, `Android`; displaying an **Unsaved** badge for unpersisted edits) feed a paired policy editor below—applies immediately to new discovery/login checks without dropping active calls:
-
-| Field | Format & Rule | Effect |
-| --- | --- | --- |
-| **Latest version / build** | Three integers (e.g., `2026.11.24`) + positive build integer | Signals available updates to clients. |
-| **Minimum supported version / build** | Must not exceed the corresponding latest version/build | Compares 3-part tuple first, then build integer. Older clients fail discovery, code exchange, or QR claim with `CLIENT_UPDATE_REQUIRED`. |
-
-### 5. Status (Runtime Monitoring, Call Quality & Maintenance)
-
-Starting in `2026.12.6.B1-alpha`, the **Status** view expands into four sub-views polling `/admin/api/runtime` and `/admin/api/operations` every 5 s (strictly zero-PII, never touching plaintext messages or member identities, with a 15 s staleness cutoff):
-
-- **Monitoring**: Displays 4 KPI cards (business API req/s, 5xx %, API P95 latency, active group members), interactive 1 min / 5 min traffic trend chart, utilization bars (attachment quota, transfer slots, DB pool), 7-operation server P95/P99 latency table, subsystem detail cards, and an automated **Capacity Warnings** banner (free space `< 1 GiB`, quota `≥ 90%`, near-limit authorization histories, LiveKit health, or cleanup failures).
-- **Call Quality**: Backed by LiveKit's internal Prometheus port (`LIVEKIT_METRICS_URL=http://livekit:6789/metrics`) and webhooks, plotting **5 min (15 s buckets)** and **1 hour (60 s buckets)** uplink/downlink packet loss, jitter P95, and RTT P95 curves alongside publish/subscribe timings, RTC join stability, and abnormal disconnect / 60 s short-rejoin counts.
-- **Maintenance & Cleanup**:
-  - **Maintenance window**: Schedule or extend a **1–1440 minute** (up to 24 h) maintenance window or reopen manually. Active maintenance shows a banner across `/admin/` and all clients, rejects new room joins and new attachments with `503 MAINTENANCE_ACTIVE`, and clears uncommitted reservations while preserving active calls and in-flight transfers. Planned deadlines are advisory only and never auto-reopen on expiry or restart. A live 10-counter **drain readiness** indicator (`off` / `draining` / `unknown` / `ready`) shows when it is safe to stop containers.
-  - **Async cleanup queue**: Lists up to 100 tracked member-removal, force sign-out, and end-room operations from the past 24 h with per-stage (`database` / `group` / `media`) status, 5× exponential backoff retries, and one-click retry for `needs_attention` entries.
-- **Configuration**: Displays LiveKit management API connectivity, SQLite engine version, transport (`UDP · End-to-end encrypted`), single-device session enforcement, the `/healthz` link, and the E2EE privacy boundary notice.
-
-## Administrator CLI Reference
-
-Role elevation/demotion, initial bootstrap, and emergency recovery run inside `~/chirp` via `sudo docker compose exec app /usr/local/bin/chirp`: [CLI Source](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go)
-
-| Command | Purpose & Notes |
+| Decision | Effect |
 | --- | --- |
-| `admin bootstrap --request-id <ID>` | Approves a pending request as the database's **first** admin (single-use per DB). |
-| `member list` | Outputs all accounts as JSON (`id`, nickname, enabled status, admin flag). |
-| `admin grant --id <memberID>` | Promotes an existing member to administrator. |
-| `admin grant --request-id <ID>` | Approves a pending request directly as administrator (emergency Passkey loss recovery). |
-| `admin revoke --id <memberID>` | Removes admin role (subject to Last-Administrator Protection). |
-| `admin reopen-registration` | Reopens `/register` if disabled. |
-| `member disable --id <memberID>` | Permanently disables a member (subject to Last-Administrator Protection). |
-| `version` | Prints app version, SQLite version, and both `schema` & `authorization_schema` versions. |
+| **Approve Registration** | Creates a standard account and registers its first device. Nickname is finalized at approval (if already taken, a random 8-char alphanumeric name is assigned). First activation still requires the original applicant device |
+| **Approve Recovery** | Adds a new device to the existing account. **Does not auto-revoke old devices** — remind the user to open **My Devices** and permanently revoke any lost device |
+| **Reject Request** | Closes the request; the user must submit a new one. Processed rows remain in the site database |
+
+::: warning Keep Request IDs Private
+Anyone who can connect to the site and holds a complete 64-hex Request ID can query that request's account ID, nickname, fingerprint, and approval status without signing in ([`internal/httpapi/server.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go)). Never post real Request IDs publicly.
+:::
+
+## Rooms & Directory Governance
+
+- The default lobby room has fixed ID `friends` — it can be renamed and password-protected, **never deleted**.
+- **Duplicate room names are allowed**: always check the room ID at the bottom of the detail pane or confirmation sheet before kicking or deleting.
+- **Room password vs E2EE**: Room passwords are verified server-side using salted Argon2id solely as an admission gate (never reuse a `.chirpkey` password). Room members still must mutually verify devices and negotiate post-quantum room keys.
+
+### Creating a Password-Protected Room
+
+Newly created rooms appear immediately without a password. If you want to prevent anyone from joining before the password is set, enable a brief maintenance window first:
+
+1. Enter a name → **Create Room** and confirm via 428 challenge.
+2. Open the new room → expand **Set Password**, enter an **8–128 Unicode code-point** password twice (no control characters; leading/trailing spaces count; some emojis span multiple code points) → submit and confirm.
+3. Verify the room displays **Password Protected**, inspect members if needed, end maintenance, and share the room password privately.
+
+### Room Validation Rules
+
+| Action | Rules & Scope |
+| --- | --- |
+| **Save Name** | `1–80` Unicode code points after trimming leading/trailing whitespace, no control chars; keeps existing room ID |
+| **Save Description** | Up to `280` code points, newlines allowed (CRLF normalized to LF), no other control chars; empty restores default. Broadcast to the lobby — **never store secrets here** |
+| **Set / Clear Password** | Clears all pending **waiting-room reservations** immediately; admitted callers remain connected |
+| **Remove from Room** | Verify nickname and `entry_id`; ends only the current visit and queues LiveKit cleanup (the member may reapply) |
+| **Delete Room** | Ends all calls and waiting reservations, clears password, leaves tombstone; recreating with the same name produces a new room ID |
+
+## Resetting Member Nicknames
+
+In **Members & Devices**, search by nickname, account ID, device ID, or fingerprint, expand any device of the account, and choose **Reset Nickname** (verify Account ID before confirming):
+
+- Assigns an unused **8-character alphanumeric** random nickname across the whole account (admins cannot pick a custom name).
+- Sessions stay alive, users can rename themselves afterward, and friends' device trust and private notes remain untouched.
+- Banned accounts still hold their last nickname until reset; resetting releases the name while keeping the ban intact.
+
+## Permanent Revocation & Bans
+
+Distinguish temporary removal from irreversible revocation — **there is no unban endpoint**:
+
+| Goal | Where | Effect |
+| --- | --- | --- |
+| End one call | Space Management → Rooms → Remove from Room | Ends current visit only; member can rejoin |
+| Untrust a friend's device | Friends → target device → Remove Trust | Updates your own encrypted friend table; leaves shared room if currently together |
+| Ban one device | Space Management → Members & Devices → Ban Device | Permanently disables that device (including an approved but unactivated first device); sibling devices keep working |
+| Ban entire account | Space Management → Members & Devices → Ban Account | Permanently disables every device on the account and blocks `.chirpkey` recovery forever |
+
+::: caution Two Critical Ban Rules
+1. **Banning devices individually ≠ banning the account**: An activated, unbanned account whose devices were all disabled one by one can still submit a `.chirpkey` recovery request. Always choose **Ban Account** to ban a person permanently. If an account already has zero active device rows, the Apple UI hides the per-device button; the backend still exposes [`/admin/ban-account`](/en/reference/api) directly.
+2. **Last-Admin Guard**: The server refuses any revocation/ban that would leave zero activated, unbanned administrators with at least one unrevoked device. However, the server cannot know whether your backup device still holds intact local keys — always test signing in with a second admin device before retiring your primary one.
+:::
+
+Bans terminate active logins and room entries immediately and queue LiveKit cleanup while remaining room members rekey without the removed peer. Admin privileges **never grant access to E2EE room keys**, and previously delivered ciphertexts or recordings cannot be recalled.
+
+## Maintenance Window & 30-Day Certificate Alerts
+
+### Planned Maintenance
+
+1. Notify members in advance to finish transfers, pairing, and calls.
+2. Under **Maintenance Window**, enter estimated duration (**`1–1440` minutes**) and start maintenance:
+   - Displays a lobby banner, cancels all **waiting-room reservations**, and blocks new room admission checks, joins, and attachment reservations.
+   - **Admitted callers can continue speaking, rotating keys, and chatting**, and already-reserved files can finish within their original 15-minute window. Restrict Nginx if full external isolation is required.
+3. Stop or upgrade the server once active sessions drain.
+4. After recovery, **manually press End Maintenance** — **neither timer expiration nor server restart clears maintenance automatically**.
+
+### 30-Day Online Certificate Alert
+
+Whenever an administrator signs in and the active inner online certificate has `0 < remaining ≤ 30 days`, the client displays a localized warning banner. Track the exact 1-year expiry separately: within the **final 60 seconds**, the online signer stops issuing full-TTL device authorization snapshots even if `/healthz` still reports `200`. Schedule offline rotation via [Upgrades, Rotation & Recovery](/en/hosting/maintenance) well before expiry (remember public Nginx HTTPS certificates renew independently).
+
+---
+
+**Source references**: [`internal/adminhttp/admin.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/adminhttp/admin.go) · [`internal/store/rooms.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/rooms.go) · [`internal/store/devices.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/devices.go) · [`internal/store/maintenance_window.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/maintenance_window.go) · [`Client/apple/Shared/NativeAdministration.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/NativeAdministration.swift)

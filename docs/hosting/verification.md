@@ -1,52 +1,164 @@
-# 公网验收与首位管理员
+---
+description: 核对 Chirp V6 容器挂载与公开发现清单，获取连接码，在主机上核验 96 位指纹批准首位管理员，并用双账号完成首次房间验收。
+---
 
-无论你选择了哪一种 HTTPS 部署路线，服务启动后的验收标准都完全一致：先确认公网入口与反向代理路由正常，再初始化首位管理员，最后用两个真实账号完成一次双向端到端加密语音通话。
+# 验收与首位管理员引导
 
-## 第一步：从公网验证核心接口
+服务启动后，按顺序完成以下四步：**容器与外层入口验收 → 获取连接码 → 客户端注册与主机批准首位管理员 → 双账号跨分钟通话与文件验收**。
 
-在**服务器以外**的一台可访问公网的电脑上执行以下命令（将第一行的域名替换为你的真实地址，末尾不要带斜杠）：
+每次软件升级、在线证书轮换或迁机恢复后，也建议按本页的第 1 步与第 4 步重新抽检。
+
+## 一、上线核对：容器挂载与公开发现清单
+
+### 1. 检查运行状态与只读挂载
+
+在部署目录（如 `/data/chirp` 或仓库根目录）执行：
 
 ```sh
-chirp_origin=https://voice.example.com
-curl -fsS "$chirp_origin/healthz"
-curl -sS -o /dev/null -w '%{http_code}\n' "$chirp_origin/authorization/healthz"
-curl -sS -o /dev/null -w '%{http_code}\n' "$chirp_origin/rtc/v1/validate"
+docker compose ps
+docker compose port app 18115
+docker inspect -f '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' \
+  "$(docker compose ps -aq app)" "$(docker compose ps -aq livekit)"
+docker compose exec app chirp version
+docker compose exec app chirp healthcheck
 ```
 
-对照下表核对每一项的返回结果：
+逐项确认：
+- `app` 为 `healthy`，`livekit` 处于运行/健康状态。
+- `chirp version` 输出 JSON 包含 `"protocol":6` 与 `"schema":101`。
+- `chirp healthcheck` 安静退出（退出码 0，无输出）。
+- `/data/keys` 与 `/etc/livekit.keys` 的 `.RW` 均为 `false`，常驻容器未挂载任何 `.chirproot` 根备份。
+- `18115/TCP` 与 `7880/TCP` 无公网直达路径。
 
-| 检查路径 | 预期响应 | 验证意义 |
-| --- | --- | --- |
-| `/healthz` | HTTP `200`，JSON 包含 `"status":"ok"` | 公网 HTTPS 已顺利穿过 Nginx 到达 Go 主服务，且业务库与授权库均已打开。 |
-| `/authorization/healthz` | HTTP `204` | V5 授权签名模块健康检查正常。 |
-| `/rtc/v1/validate` | HTTP `401` | 无入房令牌的请求已准确路由至 LiveKit 信令服务（返回 `404` 通常意味着 `/rtc` 反代规则缺失或被拦截）。 |
+### 2. 对比回环上游与公网 HTTPS 入口 {#compare-discovery}
 
-随后用浏览器打开 `https://voice.example.com/register`（替换为你的域名），确认地址栏显示受信任的 HTTPS 锁标志，且页面正常渲染出「申请加入」表单。从此刻起，所有成员注册、登录和管理台操作都必须统一使用这一个域名。
+将下方 `origin` 改为你的实际站点地址（如部署机无法回访公网域名，可在外部受控机器分别下载清单并比对 SHA-384）：
 
-## 第二步：建立首位管理员
+```sh
+(
+  set -eu
+  umask 077
+  origin=https://voice.example.org
+  upstream=http://127.0.0.1:18115
+  tmp=$(mktemp -d)
+  trap 'rm -f "$tmp/local" "$tmp/public"; rmdir "$tmp"' EXIT
+  chirp_get() { curl -q -sS --noproxy '*' --max-time 15 "$@"; }
+  chirp_check_origin() {
+    for endpoint in livez healthz; do
+      code=$(chirp_get -o /dev/null -w '%{http_code}' "$1/$endpoint")
+      printf '%s %s\n' "$1/$endpoint" "$code"
+      test "$code" = 200
+    done
+    result=$(chirp_get -o "$2" -w '%{http_code} %{content_type}' "$1/.well-known/chirp/v6")
+    printf '%s %s\n' "$1/.well-known/chirp/v6" "$result"
+    test "$result" = '200 application/cbor'
+    test -s "$2"
+  }
+  chirp_check_origin "$upstream" "$tmp/local"
+  chirp_check_origin "$origin" "$tmp/public"
+  cmp "$tmp/local" "$tmp/public"
+  for endpoint in rtc admin; do
+    code=$(chirp_get -o /dev/null -w '%{http_code}' "$origin/$endpoint")
+    printf '%s %s\n' "$origin/$endpoint" "$code"
+    test "$code" = 404
+  done
+  echo '直连和公开入口的发现清单完全一致，且外层 /rtc 与 /admin 已封闭。'
+)
+```
 
-Chirp 没有预设的默认管理员账号或密码。首位管理员必须由具备服务器 SSH 权限的运维人员通过本机 CLI 命令行引导创建：
-
-1. **本人先在网页提交注册**：打开你刚才验证过的 `/register` 页面，填写 **3–15 位纯英文字母**作为昵称并创建 Passkey。提交成功后点击「复制申请编号」，保存好这串**完整编号**。
-2. **在服务器执行初始化命令**：SSH 登录部署主机，进入 `~/chirp` 目录执行 `admin bootstrap`（将引号内的文字替换为刚才复制的完整申请编号）：
-   ```sh
-   cd ~/chirp
-   sudo docker compose exec app /usr/local/bin/chirp admin bootstrap --request-id '在此粘贴完整申请编号'
-   ```
-3. **登录 Web 管理台**：在浏览器打开同域名下的 `/admin/`（例如 `https://voice.example.com/admin/`），使用刚才创建的 Passkey 登录，即可进入空间管理台。
-
-::: info 初始化命令仅能执行一次
-`admin bootstrap` 是专为全新空数据库设计的一次性引导指令。如果以后需要增补其他管理员，或者原管理员丢失了 Passkey 需要恢复权限，请使用 CLI 的 `admin grant` 命令。[管理员与管理台指南](./admin-console.md)
+::: tip `/livez` 与 `/healthz` 的差异
+- `/livez` 仅表示 HTTP 进程正在响应。
+- `/healthz` 额外校验**内层在线证书未过期**以及**进程内存中的在线密钥代次与数据库一致**。
+- 这两个端点都不会验证 WebSocket 升级、成员登录、语音 UDP 或文件分块，必须继续完成客户端验收。
 :::
 
-4. **审批第二位测试成员**：邀请一位朋友在同一个 `/register` 页面用他自己的设备创建 Passkey 并申请加入，将申请编号发给你。你在 `/admin/` 管理台的「申请」视图中核对编号后点击批准。
+## 二、获取服务器连接码
 
-## 第三步：双人双向语音验收
+在部署机执行：
 
-只测通网页和 `/healthz` 并不代表语音通路就绪——LiveKit 的媒体流走独立的 `7882/UDP` 端口，必须通过真实设备验证：
+```sh
+docker compose exec app chirp invite
+```
 
-1. **分别登录两个获批账号**：两人各自在 macOS、iOS、Android 或 Windows 客户端填入同一服务器 HTTPS 地址，分别使用**不同的获批账号**完成 Passkey 登录，并按引导设置恢复密码、保存好各自的首台 `.chirpkey` 文件。
-2. **入房并核对安全码**：两人一起进入默认的「公开大厅」，点击对方的头像发起设备互认。双方通过当面或可信渠道核对全部 **3 组安全码**并点击确认，等待房间完成 OpenMLS 配钥。
-3. **验证双向语音**：各自点击开麦并授予麦克风权限，轮流说话测试。只有当 **A 能听见 B，且 B 也能听见 A** 时，才算真正验证了这套部署的 `7882/UDP` 公网媒体通路。
+终端第一行会输出以 `chirp://connect?` 开头的完整连接码（包含编码后的 Origin、`sid` 与根公钥指纹 `root=`），下方附带同一内容的终端二维码。
 
-如果出现只能登录却听不见声音、单向有声或卡在等待核验的情况，请先核对[成员首次通话指南](/guide/first-call)与[故障排查](./troubleshooting.md)。
+- `chirp invite` 可重复运行，**不会创建账号，也不产生一次性口令**。
+- 只要站点身份不变，即使日后完成在线证书轮换，连接码也逐字保持相同。
+- 将整行连接码私下交给首位管理员，并经独立渠道核对域名与 `root=` 后的服务器根指纹。
+
+## 三、首位管理员引导（仅执行一次）
+
+Chirp V6 没有预设管理员账户，也没有网页注册入口。首位管理员必须在原生客户端上走完完整注册流程，再由部署机操作员当面或经独立信道核对回执指纹并批准。
+
+### 1. 在申请设备上提交注册
+
+1. 在客户端粘贴连接码或扫码，核对「服务器根指纹」与主机 `root=` 一致后点击「连接服务器」。
+2. 选择「注册账号」，设置普通昵称（如「小林」——即使首位管理员也不能使用 `admin`、「管理员」等保留名）和恢复文件密码（16～1024 字节）。
+3. 点击「导出恢复文件」保存个人 `.chirpkey`，再点击「选择并校验已保存的文件」完成回读校验（`.chirpkey` 属于个人账号，与服务器根备份 `.chirproot` 完全不同）。
+4. 点击「提交审批申请」，停留在「申请已提交」回执页。
+
+<figure class="compact-figure">
+  <img src="/images/mac-receipt.png" alt="macOS 客户端注册审批回执页，展示 64 位申请编号与 96 位设备证书 SHA-384 指纹" />
+  <figcaption>注册提交后的回执页：包含 64 位申请编号与 96 位设备证书 SHA-384 完整指纹，切勿索取成员的恢复文件或密码</figcaption>
+</figure>
+
+主机操作员只需向申请人核对两个公开回执值：
+
+| 字段 | 格式 | 用途 |
+| --- | --- | --- |
+| **申请编号** | 64 位小写十六进制 | 传给 `chirp admin bootstrap --request`（账号编号长度同为 64 位，切勿拿错） |
+| **完整指纹** | 96 位十六进制 | 在终端交互提示后输入，校验该设备的 ML-DSA-87 证书 SHA-384 摘要 |
+
+### 2. 在部署机核对指纹并批准
+
+为了不把申请编号写入 shell 历史，可先交互读入变量，再执行批准命令：
+
+```sh
+printf '申请编号 > '
+IFS= read -r request_id
+docker compose exec app chirp admin bootstrap --request "$request_id"
+```
+
+终端会依次打印 `First administrator`、`Account` 与 `Certificate SHA-384`：
+- 确认昵称、账号属于目标申请人。
+- **从申请设备屏幕**取得 96 位完整指纹并完整输入回车（不要盲目复制终端自身打印的内容，也不要输入服务器根指纹）。信息不符请立即 `Ctrl+C` 中止。
+- 通过后会输出：
+
+```text
+Approved. Confirm the verified account backup on the device to activate.
+```
+
+### 3. 回到原申请设备解锁登录
+
+1. 回到提交申请的那台设备，点击「解锁并登录」。客户端会自动向站点提交本地已校验备份的激活确认并进入大厅。
+2. 确认界面已出现 **「管理」**（iOS / iPadOS）或 **「空间管理」**（macOS），以及默认房间「公开大厅」。
+
+::: danger 首位管理员名额全站仅此一次
+- 只要 `chirp admin bootstrap` 事务提交成功，本站的命令行引导入口就永久关闭。
+- 目前**没有**重新引导、命令行提权其他账号为管理员或命令行审批恢复的入口。
+- 请在首次激活前**不要**重装应用或清除该设备数据；进入大厅后，**务必尽早为该管理员账号[配对一台备用设备](/guide/devices)** 并实际测试登录管理页——否则若唯一管理设备全部丢失，即使留有 `.chirpkey` 也无人审批恢复申请。
+:::
+
+#### 常见首次引导卡点速查
+
+| 现象或报错 | 处理方式 |
+| --- | --- |
+| 校验完 `.chirpkey` 却没有申请编号 | 需再点一次「提交审批申请」；若提交时断网，在原设备点「解锁并登录」查询或按原申请重试 |
+| `chirp: not found` | 核对目标站点、申请编号是否填成了账号编号；若在输入指纹后报错，可能本站已完成过引导 |
+| `chirp: state changed or key already registered` | 确认该编号是待审的**注册**（非恢复）且未被处理，指纹完整无误；输错指纹不会消耗引导机会 |
+| 批准中途 SSH 断线，未看到 `Approved.` | 先在原申请设备尝试查询和登录，切勿立即另建一份新申请重试 |
+
+## 四、双账号第一间房验收
+
+在完成管理员登录并开放新注册后，建议从**站点外部网络**使用**两个不同账号**（例如管理员 + 一位测试成员）按顺序完整走查一次：
+
+1. **审批与双向核验**：第二个账号用同一连接码提交注册 → 管理员在应用内「空间管理 → 注册与审批」核对 64 位编号与 96 位指纹后批准 → 双方互加好友并通过 [PQ-SAS 三组四位安全码核验](/guide/first-call)。
+2. **入房、双向语音与跨 60 秒换钥**：双双进入「公开大厅」，等待房间状态显示已就绪后分别手动开麦，确认双向语音清晰、互发文字正常，并**持续通话超过 60 秒**以验证自动周期换钥与每帧棘轮无缝衔接。
+3. **大文件分块传输**：发送一个**大于 1 MiB** 的非敏感测试文件，接收端完成下载、导出并校验文件内容一致，覆盖多次 `1 MiB` 块上传/下载与单次票据续传路径。
+4. **离房重入前向隔离**：一方退出房间后重新加入，确认无法看到离房期间的历史文字消息，等待名单刷新后再次互发新消息验证恢复畅通。
+
+验收通过后，记录当前的镜像摘要、在线证书代次与到期日，再正式向团队分发连接码。接下来可阅读 [应用内空间管理](/hosting/admin-console) 了解全部日常治理能力。
+
+---
+
+**参考源码**：[`cmd/chirp/main.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) · [`internal/authorization/keys.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) · [`internal/store/registration.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/registration.go) · [`internal/store/login.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/login.go)

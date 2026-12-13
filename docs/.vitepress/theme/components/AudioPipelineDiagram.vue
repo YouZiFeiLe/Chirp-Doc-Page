@@ -7,60 +7,68 @@ const isEn = computed(() => lang.value.startsWith('en'))
 </script>
 
 <template>
-  <figure class="diagram-card" :aria-label="isEn ? 'Client Audio Capture, Noise Suppression, VAD & Encryption Pipeline' : 'Chirp 客户端音频采集、降噪、VAD 门控与端到端加密流水线'">
+  <figure class="diagram-card" :aria-label="isEn ? 'Chirp V6 Voice Capture, Processing & Per-Frame Ratchet Pipeline' : 'Chirp V6 客户端音频采集、处理与逐帧密钥树加密流水线'">
     <div class="diagram-header">
-      <div class="diagram-title">{{ isEn ? 'Client Voice Capture, Processing & E2EE Transmission Pipeline' : '客户端语音采集、处理与加密发送流水线' }}</div>
+      <div class="diagram-title">{{ isEn ? 'V6 Voice Capture, AEC/RNNoise, Opus & Per-Frame Binary Tree Pipeline' : 'V6 语音采集、回声降噪、Opus 与逐帧二叉密钥树流水线' }}</div>
     </div>
 
     <div class="diagram-body">
-      <svg viewBox="0 0 760 196" class="topology-svg" role="img" :aria-label="isEn ? 'Audio pipeline' : '音频处理流水线'">
+      <svg viewBox="0 0 760 206" class="topology-svg" role="img" :aria-label="isEn ? 'V6 audio pipeline' : 'V6 音频处理流水线'">
         <defs>
           <marker id="aud-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--vp-c-brand-1)" />
           </marker>
         </defs>
 
-        <rect x="16" y="34" width="112" height="90" rx="8" class="diag-node" />
-        <text x="72" y="60" text-anchor="middle" class="diag-node-title">{{ isEn ? '1. Mic Capture' : '1. 麦克风采集' }}</text>
-        <text x="72" y="80" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Manual unmute only' : '需用户手动开麦' }}</text>
-        <text x="72" y="98" text-anchor="middle" class="diag-node-sub">Apple / WASAPI</text>
-        <text x="72" y="113" text-anchor="middle" class="diag-node-sub">Android Core-Telecom</text>
+        <rect x="14" y="24" width="118" height="96" rx="8" class="diag-node" />
+        <text x="73" y="48" text-anchor="middle" class="diag-node-title">{{ isEn ? '1. Mic & Capture Ts' : '1. 采集与时间戳' }}</text>
+        <text x="73" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Join muted by default' : '入房默认静音' }}</text>
+        <text x="73" y="83" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Tracks earliest PCM' : '标记最早采集轮次' }}</text>
+        <text x="73" y="99" text-anchor="middle" class="diag-node-sub">Apple / Android</text>
+        <text x="73" y="113" text-anchor="middle" class="diag-node-sub">Windows WASAPI</text>
 
-        <path d="M 128 79 L 146 79" class="diag-line-brand" marker-end="url(#aud-arrow)" />
+        <path d="M 132 72 L 148 72" class="diag-line-brand" marker-end="url(#aud-arrow)" />
 
-        <rect x="148" y="34" width="142" height="90" rx="8" class="diag-node diag-node-accent" />
-        <text x="219" y="60" text-anchor="middle" class="diag-node-title">{{ isEn ? '2. AEC & RNNoise' : '2. AEC 与 RNNoise' }}</text>
-        <text x="219" y="80" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Echo cancel + AGC' : '回声消除 + 自动增益' }}</text>
-        <text x="219" y="98" text-anchor="middle" class="diag-node-sub">{{ isEn ? '3 selectable presets' : '支持 3 种音频预设切换' }}</text>
-        <text x="219" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'RNNoise on by default' : '默认开启 RNNoise 降噪' }}</text>
+        <rect x="150" y="24" width="142" height="96" rx="8" class="diag-node diag-node-accent" />
+        <text x="221" y="48" text-anchor="middle" class="diag-node-title">{{ isEn ? '2. AEC + RNNoise' : '2. 回声消除与降噪' }}</text>
+        <text x="221" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? '3 selectable presets' : '3 档预设自由切换' }}</text>
+        <text x="221" y="83" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'RNNoise 0.2 bundled' : '内置 RNNoise 0.2 模型' }}</text>
+        <text x="221" y="99" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Win: Sonora AEC3+AGC2' : 'Win: Sonora AEC3+AGC2' }}</text>
+        <text x="221" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'VAD off (−45 dBFS def)' : 'VAD 默认关闭（−45 dBFS）' }}</text>
 
-        <path d="M 290 79 L 308 79" class="diag-line-brand" marker-end="url(#aud-arrow)" />
+        <path d="M 292 72 L 308 72" class="diag-line-brand" marker-end="url(#aud-arrow)" />
 
-        <rect x="310" y="34" width="132" height="90" rx="8" class="diag-node" />
-        <text x="376" y="60" text-anchor="middle" class="diag-node-title">{{ isEn ? '3. VAD Gate' : '3. VAD 语音门控' }}</text>
-        <text x="376" y="80" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Optional (off by default)' : '可选开关（默认关闭）' }}</text>
-        <text x="376" y="98" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Default −45 dBFS' : '默认阈值 −45 dBFS' }}</text>
-        <text x="376" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Range −80 to −10 dBFS' : '范围 −80 至 −10 dBFS' }}</text>
+        <rect x="310" y="24" width="136" height="96" rx="8" class="diag-node diag-node-accent" />
+        <text x="378" y="48" text-anchor="middle" class="diag-node-title">{{ isEn ? '3. Opus + Voice Tree' : '3. Opus + 逐帧树' }}</text>
+        <text x="378" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Opus (ptime:10, no RED)' : '纯 Opus（禁用 RED）' }}</text>
+        <text x="378" y="83" text-anchor="middle" class="diag-node-sub">{{ isEn ? '1 leaf key / frame' : '每帧消耗 1 把叶密钥' }}</text>
+        <text x="378" y="99" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'AES-256-GCM (+30B)' : 'AES-256-GCM（+30 字节）' }}</text>
+        <text x="378" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Max 1100B wire frame' : '上行上限 1100 字节' }}</text>
 
-        <path d="M 442 79 L 460 79" class="diag-line-brand" marker-end="url(#aud-arrow)" />
+        <path d="M 446 72 L 462 72" class="diag-line-brand" marker-end="url(#aud-arrow)" />
 
-        <rect x="462" y="34" width="136" height="90" rx="8" class="diag-node diag-node-accent" />
-        <text x="530" y="60" text-anchor="middle" class="diag-node-title">{{ isEn ? '4. Opus + E2EE' : '4. Opus + 帧加密' }}</text>
-        <text x="530" y="80" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Verify 3s media lease' : '检查 3s 媒体许可有效' }}</text>
-        <text x="530" y="98" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'AES-GCM 96-bit IV' : 'AES-GCM 96 位 IV' }}</text>
-        <text x="530" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Active slot sender key' : '当前发送槽位密钥密封' }}</text>
+        <rect x="464" y="24" width="134" height="96" rx="8" class="diag-slot-1" />
+        <text x="531" y="48" text-anchor="middle" class="diag-badge-title">{{ isEn ? '4. LiveKit SFU' : '4. LiveKit 单连接' }}</text>
+        <text x="531" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? '7882/UDP direct' : '7882/UDP 直连转发' }}</text>
+        <text x="531" y="83" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'TOC visible & authed' : '首字节 TOC 公开但受认证' }}</text>
+        <text x="531" y="99" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'No SFU key access' : 'SFU 无房间解密密钥' }}</text>
+        <text x="531" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Manual track subscribe' : '按名单手动订阅音轨' }}</text>
 
-        <path d="M 598 79 L 616 79" class="diag-line-brand" marker-end="url(#aud-arrow)" />
+        <path d="M 598 72 L 614 72" class="diag-line-brand" marker-end="url(#aud-arrow)" />
 
-        <rect x="618" y="34" width="126" height="90" rx="8" class="diag-slot-1" />
-        <text x="681" y="60" text-anchor="middle" class="diag-node-title">{{ isEn ? '5. LiveKit SFU' : '5. LiveKit 转发' }}</text>
-        <text x="681" y="80" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'UDP 7882 direct' : 'UDP 7882 直达 SFU' }}</text>
-        <text x="681" y="98" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Verify tag & IV first' : '接收端先验标签与 IV' }}</text>
-        <text x="681" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Then Opus decode' : '再进入 Opus 解码播放' }}</text>
+        <rect x="616" y="24" width="130" height="96" rx="8" class="diag-success-box" />
+        <text x="681" y="48" text-anchor="middle" class="diag-time-success">{{ isEn ? '5. Auth & Playback' : '5. 验帧与播放' }}</text>
+        <text x="681" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Check track binding' : '核对音轨绑定与轮次' }}</text>
+        <text x="681" y="83" text-anchor="middle" class="diag-node-sub">{{ isEn ? '32-slot / 500ms OOO' : '32 槽 / 500ms 乱序窗' }}</text>
+        <text x="681" y="99" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'chirp_voice_valid' : '交付前复核回执与许可' }}</text>
+        <text x="681" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Per-peer vol 0–200%' : '成员音量 0%～200%' }}</text>
 
-        <rect x="16" y="144" width="728" height="36" rx="6" class="diag-note-box" />
-        <text x="380" y="166" text-anchor="middle" class="diag-node-sub">
-          {{ isEn ? 'Mute always takes highest priority; unverified peers, expired leases, or preset errors immediately halt transmission without plaintext fallback.' : '静音开关优先级高于一切；若房间未互认、授权过期或切换音频预设失败，系统会立即停止采集或阻断发送，绝不退回明文传输。' }}
+        <rect x="14" y="138" width="732" height="50" rx="6" class="diag-note-box" />
+        <text x="380" y="159" text-anchor="middle" class="diag-node-sub">
+          {{ isEn ? 'Wire layout: TOC (1B) || AES-256-GCM Ciphertext (N−1) || Tag (16B) || Frame Index U16 (2B) || Random Nonce (12B)' : '语音帧布局：Opus 首字节 TOC (1B) || AES-256-GCM 密文 (N−1) || 认证标签 (16B) || 帧号 U16 (2B) || 随机 Nonce (12B)' }}
+        </text>
+        <text x="380" y="177" text-anchor="middle" class="diag-node-sub">
+          {{ isEn ? 'Forced frame encryption (sframeRequireFrameEncryption) prevents plaintext fallback; audio captured before a rotation is never re-encrypted under a new round.' : '强制帧保护（sframeRequireFrameEncryption）杜绝明文回退；换轮前采集的旧音频绝不会改用新轮密钥补发。' }}
         </text>
       </svg>
     </div>

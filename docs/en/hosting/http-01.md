@@ -1,44 +1,77 @@
-# Bundled Nginx with HTTP-01 Certificates
+---
+description: Deploy Chirp V6 with the bundled SWAG (Nginx + Certbot) https profile using Let's Encrypt HTTP-01 verification.
+---
 
-If your DNS `A` record points straight at this server and `80/TCP` is open to the public internet, this is the simplest automated setup: Compose launches SWAG (Nginx + Certbot) alongside Chirp to issue and renew Let's Encrypt TLS certificates automatically.
+# Bundled Nginx · HTTP-01
 
-::: info Port Requirements
-Requires **80/TCP** (ACME HTTP-01 challenges & HTTP→HTTPS redirect), **443/TCP** (APIs, Passkeys, and signaling), and **7882/UDP** (encrypted audio media). If another service already occupies port `80` or `443`, follow [Using Existing Nginx & Certificates](./existing-nginx.md) instead.
+If your Linux x86_64 host does not already run Nginx, your domain points directly to the host, and **`80/TCP`** + **`443/TCP`** are publicly reachable, enable the `https` profile in the root [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) (`linuxserver/swag:5.10.0-ls503`) for automated Let's Encrypt issuance, renewal, and V6 proxying.
+
+## Prerequisites
+
+1. Your domain's `A` record points directly to the host without a proxy that intercepts ACME HTTP-01 or disrupts WebSockets.
+2. `80/TCP`, `443/TCP`, and `7882/UDP` are free on the host and open in cloud security groups and firewalls.
+3. Docker Engine, Docker Compose v2, `python3`, and `flock` are installed.
+
+## Step 1: Create `.env`
+
+In the directory containing root `compose.yaml` and `deploy/`, create `.env`:
+
+<<< @/.vitepress/snippets/http-01.env
+
+| Variable | Description |
+| --- | --- |
+| `COMPOSE_PROFILES=https` | Activates the bundled `nginx` (SWAG) service |
+| `CHIRP_DOMAIN` | Real site hostname without `https://` (`app` builds `CHIRP_PUBLIC_ORIGIN=https://${CHIRP_DOMAIN}` and rejects example placeholder domains) |
+| `CHIRP_ACME_EMAIL` | Let's Encrypt notification email |
+| `CHIRP_RTC_NODE_IP` | Public IPv4 address for LiveKit `7882/UDP` |
+| `CHIRP_ACME_METHOD=http` | Selects ACME HTTP-01 validation |
+
+::: tip Minimal Route Exposure
+To minimize public surface, the bundled SWAG `nginx_site` config exposes **only** `/livez`, `/healthz`, `/.well-known/chirp/v6`, `/v6/tunnel`, and `/v6/transfers/{64-hex}/chunks/{index}`. Requests to `/` return `404` by design and do not affect clients.
 :::
 
-Complete [Host, Domain & Docker Setup](./index.md) before proceeding. [How Let's Encrypt HTTP-01 works](https://letsencrypt.org/docs/challenge-types/#http-01-challenge)
+## Step 2: Launch & Auto-Initialize
 
-## Step 1: Write `.env`
-
-Prepare the `secrets` directory and restricted `.env` file on the server:
+Run from the directory containing `compose.yaml`:
 
 ```sh
-cd ~/chirp
-sudo install -d -m 0700 secrets
-touch .env && chmod 600 .env
-nano .env
+sh deploy/start.sh
 ```
 
-Replace the domain, ACME email, and public media IPv4 (`CHIRP_DOMAIN` takes the bare hostname without `https://`; keep `${CHIRP_DOMAIN}` intact inside `CHIRP_PUBLIC_ORIGIN`):
+The script validates non-symlink paths and empty-site safety, pulls images, initializes an empty site inside a `--network none` container (writing the encrypted root backup and generated password into `root-backup/`), prepares `log/` (`65532:65532`, `0700`), and waits for `app`, `livekit`, and `nginx` to become `healthy` (up to 5 minutes for initial ACME issuance).
 
-<<< @/.vitepress/snippets/http-01.env{dotenv}
+### Built-In Renewal Pre-Hook (`20-wait-for-nginx`)
 
-## Step 2: Launch Services & Issue Certificate
+Root `compose.yaml` mounts `nginx_http_pre_hook` to `/defaults/etc/letsencrypt/renewal-hooks/pre/20-wait-for-nginx`. During HTTP-01 renewal, it waits up to 30 seconds (`s6-svc -wd -T 30000 -d`) for Nginx to release port `80/TCP` cleanly before Certbot binds it.
 
-Inspect the enabled service list and start the full stack with `--wait`:
+## Step 3: Retrieve & Delete `root-backup/`
+
+As soon as startup completes (or even if ACME timed out), verify and download the generated root backup handoff:
 
 ```sh
-sudo docker compose config --services
-sudo docker compose up -d --wait --wait-timeout 600
-sudo docker compose ps
+ls -la root-backup/
+sha256sum root-backup/server-root.chirproot root-backup/root-password.txt
 ```
 
-With `COMPOSE_PROFILES=https`, `config --services` outputs `app`, `livekit`, and `nginx`. First boot takes 1–3 minutes to pull images and finish HTTP-01 issuance. Once ready, all three services show `healthy` (bundled Nginx verifies `/healthz` over port 443 using your hostname and trusted cert).
+1. Copy both files over a secure channel and verify SHA-256 digests match.
+2. Store `server-root.chirproot` and `root-password.txt` **separately offline** (required when rotating the 1-year online certificate).
+3. Delete both files and the directory from the server:
 
-::: tip If startup times out or `nginx` reports `unhealthy`
-Inspect `sudo docker compose logs --tail=100 nginx` for Certbot output. Typical causes include unpropagated DNS, blocked `80/TCP` in cloud security groups, or port conflicts on `80`/`443`. [Troubleshooting](./troubleshooting.md)
-:::
+```sh
+rm -f root-backup/server-root.chirproot root-backup/root-password.txt
+rmdir root-backup
+```
 
-## Where Certificates Live
+## Step 4: Inspecting ACME Logs (If Needed)
 
-Issued chains, private keys, ACME account credentials, and renewal config persist in `secrets/swag/`. Back up `secrets/swag/` alongside Docker volumes before upgrades or migrations. [Verification & First Admin](./verification.md) · [Upgrades & Backups](./maintenance.md)
+While `app` and `livekit` use `logging: { driver: none }` (writing JSONL under `./log/`), the bundled `nginx` container uses `json-file` (`10m × 3`) so you can inspect certificate issuance directly:
+
+```sh
+docker compose logs --tail 100 nginx
+```
+
+Once `docker compose ps` shows all three services `healthy`, continue to [Verification & First Admin](/en/hosting/verification).
+
+---
+
+**Source references**: [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [`deploy/start.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/start.sh) · [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh)

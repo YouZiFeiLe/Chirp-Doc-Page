@@ -1,85 +1,52 @@
-# Security Scan & End-to-End Encryption Review
+---
+description: "Source-verified security review of Chirp V6 (commit 438c015): 6-layer post-quantum defense audit, zero vodozemac verification, container hardening, cross-language vectors, and honest residual risks."
+---
 
-This evaluation summarizes static code analysis, dependency hardening review, and offline unit test verification performed against the `push-to-github` branch of `chirp-go`, tracing security boundaries from browser onboarding through SFU media transport and `.chirpkey` offline recovery.
+# Security Audit & E2EE Review
+
+This review audits the public [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/438c015fc62e54e17883a751611064f12335fc51) V6 release baseline (`438c015`, 2026-12-13) across the **Go server, shared Rust post-quantum core, locked dependency manifests, and container runtime hardening**.
 
 <E2eeAuditChainDiagram />
 
-## 1. Scope & Verification Baseline
+## Audited Baseline & Locked Dependencies
 
-### Code & Dependency Inventory
-
-- **Server & protocol core**: Go `1.27.4` (`golang.org/x/crypto v0.59.0`, `go-webauthn/webauthn v0.18.2`, `modernc.org/sqlite v1.64.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/ice/v4 v4.4.10`, `prometheus/client_model v0.6.3`, `prometheus/common v0.74.0`).
-- **Shared Rust crypto crate** (`Client/apple/MLS/native/Cargo.toml`): `openmls =0.9.2`, `vodozemac =0.11.2`, `ed25519-dalek 3.0.0`, `aes-gcm =0.11.1` (`zeroize` feature), `argon2 =0.6.0` (`zeroize` feature), [`zeroize`](https://docs.rs/zeroize/) `1.9.2`, `getrandom =0.4.3` (Rust `1.100.1`).
-- **Native clients & SDK patches**: Apple Swift 6 (`CryptoKit` + 11 patches for LiveKit Swift `2.20.1` + WebRTC `150.7871.09` + nanopb `0.4.9.3` + `ChirpVoiceReceiver.mm`), Android Kotlin (`AndroidKeyStore` + `livekit-2.31.0.patch` + WebRTC `150.7871.09` + FFI `0.16.0` + `voice_receiver.cpp`), Windows WinUI 3 + Go engine (DPAPI + Pion Go overlay + Sonora AEC3).
-
-### Offline Static Checks & Unit Tests
-
-| Check | Result & Scope |
-| --- | --- |
-| `go vet ./...` | **Passed (0 warnings)** across the entire repository. |
-| Core security packages | `internal/identity`, `internal/authorization`, `internal/config`, `internal/store`, `internal/room`, `internal/telemetry`, `internal/passkeyhttp`, `internal/adminhttp`, `cmd/chirp` **all passed** (covering V5 test vectors, cert chains, CAS history chains, Argon2id room passwords, admin CSRF Origin protection, zero-PII telemetry bounds, and SSRF URL validation). |
-| Loopback socket suites | Packages binding `127.0.0.1` listeners (`internal/group`, `internal/httpapi`, `internal/httpserver`, `internal/httpstream`) require host/Docker environments permitting loopback socket binding (`sh scripts/test-sqlite.sh local` / `python3 scripts/test-v5-docker.py`). |
-
----
-
-## 2. Layer-by-Layer E2EE Pipeline Assessment
-
-### 1. Ingress, Web Hardening & Route Isolation (Rating: High)
-
-- **HTTPS/WSS enforcement**: Release clients reject `http://` at server discovery (only Debug permits `localhost`); HTTP clients configure `CheckRedirect` → `http.ErrUseLastResponse` to prevent redirect-based credential leakage or downgrade.
-- **Security headers & CSRF protection**: `/register`, `/device`, and `/admin/` serve `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and strict [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP) (`default-src 'self'; frame-ancestors 'none'; base-uri 'none'`). State mutations enforce Go stdlib `http.NewCrossOriginProtection()` alongside `HttpOnly; SameSite=Strict; Secure` session cookies.
-- **Internal isolation, metrics SSRF guards & Slowloris defense**: Reverse proxy rules and the Go mux return `404` for `/twirp/*` and `/internal/*`, LiveKit Prometheus (`6789/TCP`) stays internal-only, and `LIVEKIT_METRICS_URL` rejects public plaintext HTTP, credentials/queries, LiveKit Cloud domains, and redirects; HTTP server configures explicit timeouts (`ReadHeaderTimeout: 5s`, `ReadTimeout: 10s`, `WriteTimeout: 15s`, `IdleTimeout: 60s`).
-
-### 2. Passkey Auth & Authorization History Chain (Rating: High)
-
-- **Phishing-resistant auth & PKCE**: WebAuthn mandates `ResidentKeyRequirementRequired` and `VerificationRequired` (biometric/PIN required), while native exchanges bind to 1-minute single-use auth codes with S256 PKCE.
-- **Split DBs & anti-rollback checkpoints**: `chirp.db` and `authorization.db` remain physically separated. `authorization.db` enforces append-only immutability triggers (`identity_blacklist_no_delete` / `identity_blacklist_no_update`), and clients refuse empty or sequence-regressed snapshots against persisted local checkpoints.
-- **Sleep-aware monotonic clocks**: Authorization freshness (60s) and media leases (3s) measure elapsed time via `mach_continuous_time` (Apple), `CLOCK_BOOTTIME` (Android), and `GetTickCount64` (Windows) so device sleep cannot freeze expiry timers.
-
-### 3. Peer Device Pairing & Anti-Phishing SAS (Rating: High)
-
-- **Context-bound verification**: `vodozemac` X25519/HKDF/MAC computes 3×4-digit SAS codes incorporating canonical `Origin`, `room_id`, `entry_id`, both account root keys, and both device public keys, thwarting cross-room or cross-member confusion.
-- **Image import defense**: Cross-device QR image pairing (`chirp-device-pair-v1`) hides the verifier's computed digits and forces manual entry of all 3 code groups from the new device's screen, aborting after 3 wrong guesses.
-
-### 4. OpenMLS Key Agreement & Dual-Slot Rotation (Rating: High)
-
-- **Zero server key visibility**: Room passwords hash via 16B salt + Argon2id (`t=2, m=19MiB, p=1`) purely for admission and never feed content keys; the group hub forwards public `KeyPackage`s, encrypted `Welcome`s, and confirmation digests only.
-- **Dual-slot smooth rotation & hard caps**: SDK patches disable SIF plaintext bypass and auto-ratcheting, rotating across 2 key slots (default 60s) and overwriting retired slots +1s after activation. Clients independently rebuild at **90s** and hard-halt at **120s**.
-
-### 5. Frame Replay Protection & DataChannel Gating (Rating: High)
-
-| Control | Apple | Android | Windows |
-| --- | --- | --- | --- |
-| **Pre-decode auth & IV replay guard** | `ChirpVoiceReceiver.mm` + `ChirpVoiceKeys.swift` | `voice_receiver.cpp` + `VoiceKeys.kt` | `media_windows.go` (`keySlot` + `seen`) |
-| **Per-key IV cap** | `65,536` distinct 96-bit IVs per sender/key | `65,536` distinct 96-bit IVs per sender/key | Replay set + 120s hard rotation ceiling |
-| **Pre-transmit self-check** | Frame-level `ContinuousClock` + 20ms watchdog | `VoiceKeys.authenticatesOutgoing` SSRC/decrypt verification | `ChirpReliable()` lease + provider guard |
-| **Strip external STUN / TURN** | `livekit-no-external-ice.patch` | `livekit-2.31.0.patch` | Cleared in Go Pion dialer |
-| **Block remote unmute** | `livekit-local-microphone-intent.patch` | Local mic state-machine lock | Separate WinUI / Go mic gate |
-
-### 6. Offline `.chirpkey` Backups & Attachments (Rating: High)
-
-- **Brute-force resistance**: `.chirpkey` enforces ≥16 Unicode scalar passphrases with Argon2id (`64 MiB / 3 iter / 4 lanes`) and AES-256-GCM sealing the 54-byte header inside AAD; pre-KDF size and header validation blocks malformed-file memory exhaustion DoS.
-- **Server-blind attachments**: Random file keys never touch server HTTP endpoints or databases. The server confines disk writes with `os.Root` and re-verifies room entry + SSE connectivity every ≤ **64 KiB** read during download streaming.
-
----
-
-## 3. Container & Host Runtime Hardening
-
-Review of [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) and [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml):
-
-1. **`FROM scratch` release surface**: Statically linked binary (`CGO_ENABLED=0 -trimpath`) shipped without any shell or system utilities alongside CA roots and tzdata.
-2. **Least-privilege containers**: Both `app` and `livekit` run unprivileged as `65532:65532` with `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit` (256/512), and `noexec,nosuid,nodev` 32 MiB `tmpfs`.
-3. **Storage & memory hygiene**: Refuses startup unless signing seed permissions match `0400`/`0600`; rejects symlinked attachment paths; scrubs transient secrets with Rust `zeroize`, Go `clear()`, and Kotlin `ByteArray.fill(0)`.
-
----
-
-## 4. Documented Limitations, Residual Risks & Mitigations
-
-| Limitation / Residual Risk | Impact & Root Cause | Recommended Mitigation |
+| Component | Locked Toolchain / Version | Core Cryptographic & Runtime Crates / Modules |
 | --- | --- | --- |
-| **Shared default open-source seed** | Published Docker image embeds `deploy/authorization-key.default`, shared across default installs. | Generate a dedicated private seed per [Signing Keys](/en/reference/authorization-keys) and rebuild clients for isolated trust. |
-| **Android APK provenance & legacy public keystore** | Earlier releases shipped a public `Chirp Open Source` keystore in source; starting in `2026.12.2.N5-alpha`, GitHub prebuilt APKs rotate to **`ChirpApp Github Version`** and the repository no longer stores prebuilt APK signing keys. | Uninstall older `Chirp Open Source`-signed APKs cleanly, reinstall from official GitHub Releases or trusted admin channels, and avoid trusting legacy public fingerprints. |
-| **Unsigned Windows `Setup.exe` & uninstall wipe** | Default `Setup.exe` lacks Authenticode signing, and uninstall wipes DPAPI `identities.v5`. | Share SHA-256 checksums or apply custom signing, and remind users to back up `.chirpkey`. |
-| **60s revocation lag & server metadata** | New device revocations take up to 60s snapshot refresh; server observes membership, IPs, and packet metadata. | Deploy private authorization seeds for high-sensitivity groups and account for server-visible metadata. |
-| **WebRTC C++ buffers & non-forensic RAM clear** | Milliseconds of already-queued WebRTC C++/audio frames are not forcibly recalled; OS allocators may keep freed pages. | Enforce full-disk encryption and screen locks on endpoints; avoid untrusted shared devices. |
-| **Single-instance `app` ceiling** | In-memory group hub and SQLite POSIX locking prevent multi-instance horizontal scaling. | Use clean VM snapshots and regular backups per [Upgrades & Backups](/en/hosting/maintenance). |
+| **Go Server** (`go.mod`) | Go `1.27.5` | `modernc.org/sqlite v1.64.0`, `fxamacker/cbor/v2 v2.10.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/webrtc/v4 v4.2.29`, `golang.org/x/crypto v0.61.0` |
+| **Shared Rust Core** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.100.1` (`CHIRP_FRAME_ABI = 2`) | `openmls` (`rev = 10d7942e`, `draft-ietf-mls-pq-ciphersuites`), `ml-kem 0.3`, `ml-dsa 0.1`, `aes-gcm 0.11.1`, `argon2 0.6.0`, `sha2 0.11`, `hkdf 0.13`, `hmac 0.13`, `ciborium 0.2`, `coset 0.4`, `rustls 0.23`, `rustls-webpki 0.103`, `zeroize 1.9`, `subtle 2`, `getrandom 0.4.4` |
+| **Container Stack** | `scratch` (`chirp-server:0.14.0`), LiveKit `v1.13.11`, SWAG `5.10.0-ls503` | Non-root UID `65532:65532`, `read_only: true`, `cap_drop: [ALL]`, `logging: { driver: none }` |
+
+::: info Transparent Dependency Disclosure
+1. **Complete removal of `vodozemac` & V5 classical flows**: Legacy `vodozemac`, X25519/Ed25519 business identities, Passkeys/WebAuthn, and AES-128-GCM media encryption have been completely removed from the codebase.
+2. **Transitive `ed25519-dalek` disclosure**: [`Client/apple/MLS/native/Cargo.lock`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) still contains `ed25519-dalek` transitively pulled in by upstream `openmls_rust_crypto`. Source verification confirms [`room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) locks room groups exclusively to ciphersuite `0x0022` with **zero fallback to classical suites or Ed25519**. Verify anytime with `cargo tree --manifest-path Client/apple/MLS/native/Cargo.toml -i ed25519-dalek`.
+:::
+
+## Six-Layer Post-Quantum Defense Review
+
+| Layer | Audited Sources | Verdict |
+| --- | --- | --- |
+| **1. Site Root & Inner PQ Tunnel** | `internal/httpserver/tunnel.go`, `Client/apple/MLS/native/src/tunnel.rs`, `internal/authorization/keys.go` | **Pass.** Inner TLS 1.3 strictly enforces `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87` + `h2`, disables resumption/0-RTT, verifies actual handshake leaf certs, binds logins to 48B `EXPORTER-Chirp-v6-binding`, and refuses discovery redirects. |
+| **2. COSE_Sign1 Chains & Anti-Rollback** | `internal/identity/protocol.go`, `internal/store/devices.go`, `Client/apple/MLS/native/src/identity.rs` | **Pass.** Strict Tag 18 `{1: -50}` headers, chain depth ≤ 8, segregated 3-role device keys with global deduplication, 32B challenged 60s `/status` snapshots (blocked in final 60s of online cert), and three independent client anti-rollback histories. |
+| **3. 4-Packet PQ-SAS & `pqKK`** | `Client/apple/MLS/native/src/security.rs`, `internal/group/round.go` | **Pass.** Commitment-based 39-bit (`3 × 0000–8191`) SAS for friend verification and pairing; pairwise `pqKK` bound to `session`, entries, and cert hashes; pairwise `consent`/`ready` MACs binding `intent` & `confirmation`. |
+| **4. OpenMLS `0x0022` & Per-Frame Voice Tree** | `Client/apple/MLS/native/src/room.rs`, `src/voice/{tree,frame,session,progress,secret}.rs` | **Pass.** Fresh per-round `0x0022` groups, 60s rotation / 120s hard cutoff / 0ms leave cutoff; zeroizing 16-level binary voice tree; native WebRTC bridges enforce `sframeRequireFrameEncryption` and 40ms capture lookback. |
+| **5. Cryptographic Deniability Separation** | `internal/testv6/deniability_test.go`, `internal/testv6/deniability.rs` | **Pass (within stated scope).** Long-term ML-DSA-87 never signs chats, voice, logins, or 428 admin intents; ephemeral per-round OpenMLS leaf keys carry no long-term cert; symmetric per-recipient chat MACs verified by both 3-member and 10-member offline suites. |
+| **6. Dual-Layer Attachments & Runtime Hardening** | `internal/httpapi/attachments.go`, `internal/store/attachments.go`, `deploy/Dockerfile`, `compose.yaml` | **Pass.** Roster-bound 256 KiB AES-256-GCM records decoupled from 1 MiB single-use-ticket outer chunks; shell-less `scratch` container, `65532:65532`, `read_only`, `data/keys:ro`, `cap_drop: [ALL]`, `driver: none`, and exclusive data-dir lock. |
+
+## Cross-Language Interop Test Vectors
+
+- **Identity & Recovery v2**: [`scripts/identity-vectors/interop_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go) & `RecoveryVectorTests.swift` verify Go ↔ Rust byte parity across COSE_Sign1 objects and `.chirpkey`/`.chirproot`.
+- **Voice Frame & State Vectors**: [`internal/testv6/voice_sample_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/voice_sample_test.go) independently recomputes Rust binary-tree keys and 115B-AAD AES-256-GCM frames in Go.
+- **Room Join & Cutover Fixtures**: [`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata) replayed across Go and Apple tests.
+- **Attachment Vector**: [`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor) cross-checks roster digest, record AAD, thumbnail subkey, and ciphertext digest.
+
+## Honest Residual Risks & Known Boundaries
+
+1. **Classical outer transports**: Outer public HTTPS (Nginx) and WebRTC DTLS-SRTP/ICE negotiate standard suites; PQC protection is delivered by the **inner PQ TLS 1.3 tunnel** and **end-to-end OpenMLS `0x0022` / per-frame voice crypto**.
+2. **Metadata visibility & malicious server**: E2EE does not hide logins, membership, timing, or unpadded sizes; detecting a maliciously split room requires out-of-band attendance checks.
+3. **Ongoing physical hardware QA on Android & Windows**: Apple has full host + device test coverage; Android (API 35/37 emulators) and Windows (Win11 automated checks) pass protocol/UI suites while physical audio/headset & LTSC 2019 hardware runs remain tracked.
+4. **Native WebRTC ABI coupling**: Apple `ChirpVoiceReceiver.mm` and Android `voice_receiver.cpp` bind pinned WebRTC C++ internals and require ABI verification on every WebRTC bump.
+5. **Offline password guessing on stolen backups**: `.chirpkey` and `.chirproot` rely on Argon2id (`64 MiB / 3 / 4`) + user password entropy — always use strong unique `≥ 16`-byte passwords stored separately from backup files.
+
+---
+
+**Source references**: [`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [`Client/apple/MLS/native/Cargo.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [`internal/testv6`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6) · [`.github/SECURITY.md`](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md)

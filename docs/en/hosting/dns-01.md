@@ -1,83 +1,71 @@
-# Bundled Nginx with DNS-01 Certificates
+---
+description: Deploy Chirp V6 with bundled SWAG using DNS-01 automated Let's Encrypt certificates without exposing port 80/TCP publicly.
+---
 
-If port `80/TCP` cannot be exposed publicly (ISP blocks port 80, firewall rules prohibit HTTP, or you prefer keeping plaintext HTTP off the internet), Certbot can prove domain ownership via **DNS-01** TXT records through your DNS provider's API.
+# Bundled Nginx · DNS-01
 
-This profile binds Nginx's HTTP listener strictly to loopback (`127.0.0.1:8080`), exposing only **443/TCP** and **7882/UDP** publicly. [How Let's Encrypt DNS-01 works](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge)
+When your cloud provider blocks `80/TCP` or you want to avoid exposing port 80 publicly, configure the bundled SWAG `https` profile for **DNS-01** validation. Certbot publishes temporary TXT records via your DNS provider API, leaving only **`443/TCP`** and **`7882/UDP`** open to the internet.
 
-## Step 1: Configure `.env` & DNS Plugin
+## Step 1: Create `.env`
 
-On your prepared host ([Host, Domain & Docker Setup](./index.md)), create directories and `.env`:
+In the directory containing root [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) and `deploy/`, create `.env`:
 
-```sh
-cd ~/chirp
-sudo install -d -m 0700 secrets
-touch .env && chmod 600 .env
-nano .env
-```
+<<< @/.vitepress/snippets/dns-01.env
 
-The example below uses **Cloudflare**. Substitute your real `CHIRP_DOMAIN`, `CHIRP_RTC_NODE_IP`, and `CHIRP_ACME_EMAIL`, leaving `${CHIRP_DOMAIN}` intact:
+| Variable | Description |
+| --- | --- |
+| `COMPOSE_PROFILES=https` | Activates the bundled `nginx` (SWAG) service |
+| `CHIRP_DOMAIN` | Real site hostname without `https://` |
+| `CHIRP_ACME_EMAIL` | Let's Encrypt notification email |
+| `CHIRP_RTC_NODE_IP` | Public IPv4 address for LiveKit `7882/UDP` |
+| `CHIRP_ACME_METHOD=dns` | Switches SWAG to DNS-01 verification |
+| `CHIRP_DNS_PLUGIN` | SWAG DNS plugin name (default `cloudflare`; supports `route53`, `alidns`, `dnspod`, etc.) |
+| `CHIRP_NGINX_HTTP_BIND` | Binds container port 80 to loopback (e.g. `127.0.0.1:8080`) so host `80/TCP` is neither required nor exposed |
 
-<<< @/.vitepress/snippets/dns-01.env{dotenv}
+## Step 2: Provision Scoped DNS API Credentials
 
-For **Alibaba Cloud DNS**, change `CHIRP_DNS_PLUGIN=cloudflare` to `CHIRP_DNS_PLUGIN=aliyun`.
-
-## Step 2: Create the DNS Credentials File
-
-Certbot reads `secrets/swag/dns-conf/<plugin>.ini` matching `CHIRP_DNS_PLUGIN`. Follow the section for your provider.
-
-### Option A: Cloudflare DNS
-
-Create a scoped Cloudflare API Token granting only `Zone → DNS → Edit` on your target zone. [Certbot Cloudflare Plugin Docs](https://certbot-dns-cloudflare.readthedocs.io/en/stable/)
-
-Create the restricted credentials file on the server:
+SWAG mounts `./secrets/swag` at `/config` under `PUID=65532` / `PGID=65532`. Create the plugin INI file before launch (Cloudflare example):
 
 ```sh
-sudo install -d -m 0700 secrets/swag/dns-conf
-sudo touch secrets/swag/dns-conf/cloudflare.ini
-sudo chmod 600 secrets/swag/dns-conf/cloudflare.ini
-sudo nano secrets/swag/dns-conf/cloudflare.ini
+install -d -m 0700 -o 65532 -g 65532 secrets/swag/dns-conf
+cat > secrets/swag/dns-conf/cloudflare.ini <<'EOF'
+dns_cloudflare_api_token = REPLACE_WITH_SCOPED_ZONE_DNS_EDIT_TOKEN
+EOF
+chown 65532:65532 secrets/swag/dns-conf/cloudflare.ini
+chmod 0600 secrets/swag/dns-conf/cloudflare.ini
 ```
 
-Add your token:
-
-```ini
-dns_cloudflare_api_token = YOUR_SCOPED_TOKEN_HERE
-```
-
-### Option B: Alibaba Cloud DNS
-
-Create a RAM AccessKey scoped strictly to DNS record management for your domain. [Certbot Aliyun Plugin Format](https://github.com/tengattack/certbot-dns-aliyun#credentials-file)
-
-Create the credentials file:
-
-```sh
-sudo install -d -m 0700 secrets/swag/dns-conf
-sudo touch secrets/swag/dns-conf/aliyun.ini
-sudo chmod 600 secrets/swag/dns-conf/aliyun.ini
-sudo nano secrets/swag/dns-conf/aliyun.ini
-```
-
-Fill in AccessKey ID and Secret:
-
-```ini
-dns_aliyun_access_key = YOUR_ACCESS_KEY_ID
-dns_aliyun_access_key_secret = YOUR_ACCESS_KEY_SECRET
-```
-
-::: warning Protect DNS API credentials
-These `.ini` files remain in `secrets/swag/dns-conf/` for automated renewals. Keep permissions at `0600` and encrypt full server archives when copying backups off-host.
+::: tip Least Privilege & Other Providers
+- Always issue an API token scoped strictly to `Zone:DNS:Edit` for the target zone rather than a global account key.
+- For other DNS plugins, you may start once so SWAG generates template files under `./secrets/swag/dns-conf/`, fill in `<plugin>.ini`, and run `docker compose restart nginx`.
 :::
 
-## Step 3: Start Services & Verify
-
-Launch and wait for health checks:
+## Step 3: Launch & Auto-Initialize
 
 ```sh
-sudo docker compose config --services
-sudo docker compose up -d --wait --wait-timeout 600
-sudo docker compose ps
+sh deploy/start.sh
 ```
 
-All three containers (`app`, `livekit`, `nginx`) should turn `healthy`. Initial issuance can take a couple of minutes for TXT propagation; inspect `sudo docker compose logs --tail=100 nginx` if anything stalls.
+Wait for `app`, `livekit`, and `nginx` to turn `healthy` (DNS propagation typically takes 30–120 seconds; SWAG healthcheck allows a 5-minute `start_period`). Monitor progress if needed:
 
-Proceed to [Verification & First Admin](./verification.md).
+```sh
+docker compose logs -f nginx
+```
+
+## Step 4: Retrieve & Delete `root-backup/`
+
+Immediately verify, copy offline, separate the password from the backup file, and remove `root-backup/` from the host:
+
+```sh
+ls -la root-backup/
+sha256sum root-backup/server-root.chirproot root-backup/root-password.txt
+# After verifying offline copies and separating password from backup:
+rm -f root-backup/server-root.chirproot root-backup/root-password.txt
+rmdir root-backup
+```
+
+Verify `443/TCP` and `7882/UDP` are reachable externally, then continue to [Verification & First Admin](/en/hosting/verification).
+
+---
+
+**Source references**: [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [`deploy/start.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/start.sh) · [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh)

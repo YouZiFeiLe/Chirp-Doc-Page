@@ -1,108 +1,109 @@
-# Server Build & Automated Testing
+---
+description: Build Chirp V6 Go server and shared Rust core from source, launch an isolated local test site, and run race, SQLite, cross-language vector, and 10-member deniability suites.
+---
 
-Run all commands below from the root of the **Chirp source repository**. For mobile and desktop builds, see [Native Client Builds](/en/development/clients). [Source Repository](https://github.com/YouZiFeiLe/Chirp/tree/main) · [System Architecture](/en/reference/architecture)
+# Server Build & Protocol Tests
 
-## Toolchains & Key Files
+Run all commands below from the root of the [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp) source repository. **Never point local dev commands at a production site directory** (`chirp serve` resets active logins and in-flight transfers on startup).
 
-| Area | Toolchain & Key Entry Points |
+## 1. Toolchain Requirements
+
+| Tool | Pinned Version / Notes |
 | --- | --- |
-| **Go Server, Admin & Passkey Web UI** | [Go](https://go.dev/) 1.27.4 (`cgo` enabled) + [Node.js](https://nodejs.org/) (frontend unit tests). Single module holds backend, groups, and test fixtures. [go.mod](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [SQLite Test Script](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh) |
-| **Shared Rust Crypto Library** | [Rust](https://www.rust-lang.org/) 1.100.1 + [OpenMLS](https://openmls.tech/) 0.9.2. Apple/Android targets declared in root toolchain; Windows uses MSVC. Keep lockfiles and third-party notices synced on upgrades. [rust-toolchain.toml](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml) · [Cargo.toml](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [Cargo.lock](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) |
-| **Docker Build & Releases** | `linux/amd64` Docker Engine + Compose 2.26+. Prebuilt server comes from `deploy/Dockerfile` target `public`. [Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [Public Compose](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) |
-| **Native Clients** | macOS / iOS (Xcode 27 / Swift 6.4), Android (JDK 27 / NDK 30 / CMake 4.1), Windows (.NET 11 / WinUI 3 / MSVC). [Native Client Builds](/en/development/clients) |
+| **Go** | **`1.27.5`** ([`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod)); [`scripts/go.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/go.sh) caches under `.build/go-mod` and `.build/go-cache` |
+| **Rust** | **`1.100.1`** ([`rust-toolchain.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml)) with Cargo & `cc`; Go interop tests compile [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) via C bridge |
+| **Python 3** | `3.12+` recommended for dependency staging, `scripts/test-ci.py`, and repo checks |
+| **Docker** | Needed for Linux `amd64` container tests and [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) |
 
-## Starting an Isolated Local Dev Server
-
-Spin up a disposable Go server on `127.0.0.1:18115` using temporary SQLite databases and an ephemeral signing seed:
+## 2. Build & Run a Temporary Local Site
 
 ```sh
 mkdir -p .build
 sh scripts/go.sh build -o .build/chirp ./cmd/chirp
-chirp_bin="$PWD/.build/chirp"
-chirp_run="$(mktemp -d "${TMPDIR:-/tmp}/chirp-dev.XXXXXXXX")"
-"$chirp_bin" authorization -generate-key -key-file "$chirp_run/authorization-key"
+.build/chirp version   # verify "protocol":6 and "schema":101
+```
+
+Initialize and serve in a disposable temporary directory (prompts twice for a 16–1024 byte test password):
+
+```sh
 (
-  cd "$chirp_run" || exit 1
-  exec env -i PATH="$PATH" \
-    CHIRP_DATABASE_PATH=chirp.db CHIRP_PUBLIC_ORIGIN=http://localhost:18115 \
-    LIVEKIT_HTTP_URL=http://127.0.0.1:7880 LIVEKIT_API_KEY=chirp \
-    CHIRP_LIVEKIT_KEYS_FILE="$PWD/livekit-keys.json" "$chirp_bin" serve
+  set -eu
+  umask 077
+  bin="$PWD/.build/chirp"
+  dir=$(mktemp -d)
+  printf 'Temp site: %s\n' "$dir"
+  cd "$dir"
+  export CHIRP_DATABASE_PATH="$PWD/data/chirp.db"
+  export CHIRP_LISTEN_ADDR=127.0.0.1:18115 CHIRP_LOG_LEVEL=info
+  unset CHIRP_ROOM_WAIT_IDLE CHIRP_ROOM_WAIT_BUILD
+  "$bin" init --origin https://localhost --root "$PWD/test.chirproot"
+  "$bin" invite
+  exec "$bin" serve
 )
 ```
 
-> [!TIP] Connecting native clients to localhost
-> Because `-generate-key` emits a brand-new signing key, rebuild clients against the exported `AuthorizationTrust.json` (or swap in `deploy/authorization-key.default`) and run a local LiveKit Server for audio tests. [Authorization Signing Keys](/en/reference/authorization-keys)
-
-Probe health and discovery endpoints in a second terminal (`X-Chirp-*` headers must satisfy policy): [Discovery Handler](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/client_config.go) · [Windows Version Constants](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/network_windows.go)
+In a second terminal, probe with `GET` (never `curl -I`):
 
 ```sh
-curl --fail http://localhost:18115/healthz
-curl --fail --include http://localhost:18115/authorization/healthz
-curl --fail -H 'X-Chirp-Platform: windows' -H 'X-Chirp-Version: 2026.12.6' \
-  -H 'X-Chirp-Build: 1' http://localhost:18115/v1/client-config
+.build/chirp healthcheck
+for endpoint in livez healthz .well-known/chirp/v6 rtc; do
+  curl --noproxy '*' -sS -o /dev/null \
+    -w "$endpoint %{http_code} %{content_type} %{size_download}\n" \
+    "http://127.0.0.1:18115/$endpoint"
+done
 ```
 
-## Server & Web UI Automated Tests
+Expected: `/livez` `200`, `/healthz` `200`, `/.well-known/chirp/v6` `200 application/cbor` (>0 bytes), `/rtc` **`404`**. Press `Ctrl+C` and remove the temp directory afterward.
 
-Run race detection, Go tests, `go vet`, and frontend unit tests on Linux/macOS: [SQLite Test Script](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh) · [Go Wrapper](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/go.sh)
+## 3. Core, SQLite & CI Regression Suites
+
+Quick Go-only loop (skips Rust interop tests):
 
 ```sh
-sh scripts/test-sqlite.sh local
-node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs internal/adminhttp/runtime_test.mjs
+sh scripts/go.sh test -short -count=1 ./...
 ```
 
-On native **Windows**, run router, store, and frontend tests directly (POSIX `0400`/`0600` seed permission tests run inside Docker via `sh scripts/test-sqlite.sh docker`): [Key Permission Check](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/key.go)
-
-```powershell
-go run ./cmd/chirp version
-go test ./internal/httpapi ./internal/passkeyhttp ./internal/adminhttp ./internal/group ./internal/store
-go vet ./...
-node --test internal/webui/i18n_test.mjs internal/webui/client-version_test.mjs internal/passkeyhttp/native-login_test.mjs internal/adminhttp/runtime_test.mjs
-```
-
-## Shared Rust & Cross-Language Vector Tests
-
-Run locked Rust unit and shared vector checks whenever editing certificates, SAS flows, `.chirpkey`, or OpenMLS boundaries: [Shared Test Vectors](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/identity/testdata) · [Rust Core](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native/src)
+Full cross-language, race, SQLite, and release-script verification:
 
 ```sh
+export CARGO_HOME="$PWD/.build/cargo-home" CARGO_TARGET_DIR="$PWD/.build/mls-native"
 cargo test --locked --manifest-path Client/apple/MLS/native/Cargo.toml
+sh scripts/test-sqlite.sh local
+python3 scripts/test-ci.py
 ```
 
-## End-to-End Integration & Docker Image Smoke Tests
+- `sh scripts/test-sqlite.sh local` runs `go test -race -count=1 -timeout=30m ./...` plus `go vet ./...` (use `docker` instead of `local` to run inside a Linux `amd64` test container).
 
-### Python Integration Suites (macOS)
-
-Run sequentially from repo root once Swift and native artifacts are built (they share build folders—do not run concurrently):
-
-| Test Focus | Script & Coverage |
-| --- | --- |
-| **Admission, attachments & authorization** | [test-apple-api.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) consolidates `admission` (password preflight, room switching, stale `entry_id` isolation), `attachments` (encrypted chunks, strict `206` resume, receipts, GC), and `authorization` (snapshot signatures, incremental cursors, revocations). |
-| **Group FSM, smooth join & key age** | [test-group.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-group.py) tests Go + Swift + Rust rosters, reconnects, smooth rotation, leases, and 90s/120s key age / candidate timeouts (`--key-age` / `--candidate-timeout`); [test-apple-smooth-join.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-smooth-join.py) tests smooth join consent; [test-identity-device.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-identity-device.py) tests device identities and signing. |
-| **Real LiveKit audio & chat** | [test-chat.py](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-chat.py) launches real LiveKit (`--ios-simulator UDID` supported) for synthetic audio and reliable chat data channels. |
-
-### Local Open-Source Docker Image Verification
-
-Simulate CI by building the `public` target and verifying embedded trust offline: [Dockerfile](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) · [Docker Regression Script](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py)
+## 4. Targeted Protocol & Deniability Suites
 
 ```sh
-docker build --platform linux/amd64 --target public -f deploy/Dockerfile -t chirp-server:local-check .
-docker run --rm -i --network none --read-only chirp-server:local-check authorization \
-  -key-file /usr/share/chirp/authorization-key.default -verify-trust /dev/stdin \
-  < Client/apple/Shared/Resources/AuthorizationTrust.json
+# 1. CLI, SQLite transactions & HTTP API
+sh scripts/go.sh test -race -count=1 ./cmd/chirp ./internal/store ./internal/httpapi
+
+# 2. Go <-> Rust identity, COSE_Sign1, recovery v2 & PQ TLS handshake
+sh scripts/go.sh test -race -count=1 -v ./internal/identity ./scripts/identity-vectors
+
+# 3. 10-member simulation, smooth add, cross-cutover content & attachment vector
+sh scripts/go.sh test -race -count=1 -timeout=30m -v \
+  -run '^(TestRoomAdmissionAtCutover|TestAdditionPreservesNativeRound|TestContentAcrossAdmission|TestTenConcurrentReservations|TestTenMemberRoomSimulation|TestThreeMemberDeparture|TestAppleAttachmentVector)$' \
+  ./internal/testv6
+
+# 4. 10-member offline deniability simulation (never pass -short)
+sh scripts/go.sh test -race -count=1 -timeout=30m -v -run '^TestRoomDeniabilitySimulation$' ./internal/testv6
+
+# 5. Audit transitive OpenMLS dependency tree
+cargo tree --locked --manifest-path Client/apple/MLS/native/Cargo.toml -e normal -i ed25519-dalek
 ```
 
-::: info Source-build Compose suite in repo
-`scripts/test-v5-docker.py` exercises the source-built `deploy/compose.yaml` container stack. Use root `compose.yaml` for production prebuilt deployments.
-:::
+## 5. Cross-Language Test Vectors
 
-## Offline UI & Web Previews
+| Domain | Fixtures | Verifiers |
+| --- | --- | --- |
+| **Identity & Backup v2** | [`internal/identity/testdata/v6.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/testdata/v6.cbor) (15 items) & `nist.cbor` | `scripts/identity-vectors/interop_test.go`, Rust `tests.rs`, Swift `IdentityTests.swift` / `RecoveryVectorTests.swift` |
+| **Attachments & Thumbnails** | [`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor) | `TestAppleAttachmentVector` & Apple `AttachmentTests.swift` |
+| **Voice Frames & State** | `voice-frame-ratchet-vectors.json` & `voice-frame-state-vectors.json` | Rust `include_str!` & Go `internal/testv6/voice_sample_test.go` |
+| **Smooth Join & Switch** | [`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata) | Go `waiting_test.go` & Apple `GroupSessionTests.swift` |
 
-Preview Sign-In, Registration, Admin Console, and macOS views without running SQLite or LiveKit:
+---
 
-- **Web previews**: Run `python3 Client/Branding/design-system/preview-web.py` (Python 3.9+), then browse `http://127.0.0.1:18761/` (`?appearance=dark`, `/register?state=receipt`) and `http://127.0.0.1:18762/admin/` (includes mock runtime monitoring, call quality, and maintenance window data). [Preview Script](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/preview-web.py) · [Design Tokens](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/design-tokens.json)
-- **macOS offline previews**: Run `./scripts/build_and_run.sh --design-preview`, or append `--identity-setup-preview`, `--attachment-transfer-preview`, `--room-information-preview`, or `--device-verification-preview`. [Icon Export Script](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/export-apple-icons.py)
-
-## Localization & Error Code Sync
-
-- **Web localization**: Lives in [`internal/webui`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/webui); always run `node --test` above to validate bilingual parity and placeholders.
-- **Client error codes**: When updating [`ClientError.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientError.swift), update both `Errors.strings` files, run `python3 -X utf8 Client/apple/Scripts/check-localizations.py`, and update [Client Error Codes](/en/reference/error-codes).
+**Source references**: [`cmd/chirp/main.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) · [`scripts/test-sqlite.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh) · [`scripts/identity-vectors`](https://github.com/YouZiFeiLe/Chirp/tree/main/scripts/identity-vectors) · [`internal/testv6`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6)

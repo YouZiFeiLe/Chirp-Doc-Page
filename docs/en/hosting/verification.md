@@ -1,52 +1,157 @@
-# Public Verification & First Administrator
+---
+description: Verify Chirp V6 container mounts and discovery manifest, generate the site connection code, bootstrap the first administrator with 96-hex SHA-384 confirmation, and run the two-account room check.
+---
 
-Regardless of HTTPS setup, post-install acceptance checks follow three steps: probe public routing externally, bootstrap the first administrator via SSH, and verify bidirectional voice across two real accounts.
+# Verification & First Admin
 
-## Step 1: Probe Endpoints from Outside the Server
+Once the stack is up, follow these four steps in order: **verify mounts & discovery → retrieve the connection code → register and bootstrap the first administrator → verify your first two-account room**.
 
-Run from an **external machine** with internet access (replace `chirp_origin` without a trailing slash):
+Re-run Step 1 and Step 4 after every software upgrade, online certificate rotation, or server migration.
+
+## 1. Verify Containers & Public Discovery
+
+### Check Running Containers and Read-Only Mounts
+
+Run in your deployment directory:
 
 ```sh
-chirp_origin=https://voice.example.com
-curl -fsS "$chirp_origin/healthz"
-curl -sS -o /dev/null -w '%{http_code}\n' "$chirp_origin/authorization/healthz"
-curl -sS -o /dev/null -w '%{http_code}\n' "$chirp_origin/rtc/v1/validate"
+docker compose ps
+docker compose port app 18115
+docker inspect -f '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' \
+  "$(docker compose ps -aq app)" "$(docker compose ps -aq livekit)"
+docker compose exec app chirp version
+docker compose exec app chirp healthcheck
 ```
 
-Verify expected responses:
+Verify that:
+- `app` is `healthy` and `livekit` is running/healthy.
+- `chirp version` returns JSON containing `"protocol":6` and `"schema":101`.
+- `chirp healthcheck` exits `0` silently.
+- `/data/keys` and `/etc/livekit.keys` report `.RW` as `false`, and no `.chirproot` backup is mounted into any long-running container.
+- Neither `18115/TCP` nor `7880/TCP` is reachable from the public internet.
 
-| Path | Expected Response | What It Proves |
-| --- | --- | --- |
-| `/healthz` | HTTP `200`, JSON with `"status":"ok"` | Public HTTPS reaches `app`, and both SQLite databases are readable/writable. |
-| `/authorization/healthz` | HTTP `204` | V5 authorization signing module is healthy. |
-| `/rtc/v1/validate` | HTTP `401` | Unauthenticated signaling reaches LiveKit cleanly (`404` means `/rtc` reverse proxy routing is misconfigured). |
+### Compare Direct Upstream vs Public HTTPS Discovery {#compare-discovery}
 
-Open `https://voice.example.com/register` in your browser, confirm a trusted TLS lock icon, and check that **Request Access** renders cleanly. From now on, every registration, client login, and admin session must use this exact origin.
+Replace `origin` with your site URL (if your server cannot hair-pin its own public domain, fetch from an external trusted machine and compare SHA-384 digests):
 
-## Step 2: Bootstrap the First Administrator
+```sh
+(
+  set -eu
+  umask 077
+  origin=https://voice.example.org
+  upstream=http://127.0.0.1:18115
+  tmp=$(mktemp -d)
+  trap 'rm -f "$tmp/local" "$tmp/public"; rmdir "$tmp"' EXIT
+  chirp_get() { curl -q -sS --noproxy '*' --max-time 15 "$@"; }
+  chirp_check_origin() {
+    for endpoint in livez healthz; do
+      code=$(chirp_get -o /dev/null -w '%{http_code}' "$1/$endpoint")
+      printf '%s %s\n' "$1/$endpoint" "$code"
+      test "$code" = 200
+    done
+    result=$(chirp_get -o "$2" -w '%{http_code} %{content_type}' "$1/.well-known/chirp/v6")
+    printf '%s %s\n' "$1/.well-known/chirp/v6" "$result"
+    test "$result" = '200 application/cbor'
+    test -s "$2"
+  }
+  chirp_check_origin "$upstream" "$tmp/local"
+  chirp_check_origin "$origin" "$tmp/public"
+  cmp "$tmp/local" "$tmp/public"
+  for endpoint in rtc admin; do
+    code=$(chirp_get -o /dev/null -w '%{http_code}' "$origin/$endpoint")
+    printf '%s %s\n' "$origin/$endpoint" "$code"
+    test "$code" = 404
+  done
+  echo 'Direct upstream and public discovery manifests match, and /rtc + /admin return 404.'
+)
+```
 
-Chirp ships with zero default admin logins or passwords. The initial administrator must be promoted via local server CLI:
-
-1. **Register in browser first**: Open `/register`, enter a **3–15 letter ASCII handle**, create your Passkey, and copy the full `CHIRP-...` **Request ID**.
-2. **Run bootstrap over SSH**: In `~/chirp` on the server, pass that request ID to `admin bootstrap`:
-   ```sh
-   cd ~/chirp
-   sudo docker compose exec app /usr/local/bin/chirp admin bootstrap --request-id 'PASTE_FULL_REQUEST_ID'
-   ```
-3. **Open the Admin Console**: Visit `/admin/` (e.g., `https://voice.example.com/admin/`) in the same browser and sign in with your Passkey.
-
-::: info Bootstrap runs only once
-`admin bootstrap` targets a fresh empty database and succeeds only once. To promote additional admins or recover if all existing admins lose Passkeys, use `chirp admin grant` on the server CLI. [Admin Console Guide](./admin-console.md)
+::: tip `/livez` vs `/healthz`
+- `/livez` checks only that the HTTP process responds.
+- `/healthz` also verifies that the **inner online certificate is not expired** and that the **in-memory key generation matches the database**.
+- Neither endpoint tests WebSocket upgrades, login, UDP voice, or attachment chunks — always finish with real clients.
 :::
 
-4. **Approve a second account for testing**: Have a friend submit `/register` from their device, share their Request ID, and approve them inside `/admin/` → **Requests**.
+## 2. Generate the Site Connection Code
 
-## Step 3: Two-Party Bidirectional Voice Check
+```sh
+docker compose exec app chirp invite
+```
 
-Passing `/healthz` alone never proves `7882/UDP` works—complete a real two-account call:
+The first line starts with `chirp://connect?` (encoding origin, `sid`, and `root=` root public key fingerprint), followed by a terminal QR code of the same URI.
 
-1. **Sign in on two separate approved accounts**: Enter the exact server HTTPS URL in two native clients (any mix of macOS, iOS, Android, Windows), complete Passkey login, set recovery passphrases, and store each `.chirpkey` backup.
-2. **Join Public Lobby & compare SAS**: Enter the default **Public Lobby**, tap the other member to run SAS verification, compare all **3 security code groups** out-of-band, and wait for OpenMLS keying.
-3. **Verify audio both ways**: Unmute both clients, allow microphone access, and confirm **A hears B and B hears A** over public `7882/UDP`.
+- `chirp invite` is idempotent: it **never creates accounts or one-time tokens**.
+- The URI remains verbatim identical across normal online certificate rotations because it pins the offline site root.
+- Share the URI privately and verify the domain and `root=` fingerprint out-of-band.
 
-If one or both directions stay silent or stall in verification, see [First Call](/en/guide/first-call) and [Troubleshooting](./troubleshooting.md).
+## 3. Bootstrap the First Administrator (One-Time Only)
+
+Chirp V6 ships with no default admin account and no web registration portal. The first administrator registers on a native client, and the host operator approves that request after checking its full device certificate fingerprint.
+
+### Register on the Applicant Device
+
+1. Enter or scan the connection code, compare the **Server Root Fingerprint** against `root=`, and connect.
+2. Choose **Register Account**, pick an ordinary nickname (reserved names such as `admin` are rejected even for the first administrator), and set a recovery file password (16–1024 UTF-8 bytes).
+3. Export your personal `.chirpkey` recovery file and click **Select & Verify Saved File** to read it back (personal `.chirpkey` files are unrelated to the server's `.chirproot`).
+4. Submit the approval request and leave the **Request Submitted** receipt visible.
+
+<figure class="compact-figure">
+  <img src="/images/mac-receipt.png" alt="macOS registration approval receipt showing the 64-hex request ID and 96-hex device certificate SHA-384 fingerprint" />
+  <figcaption>Registration receipt: share only the 64-hex Request ID and 96-hex Device Certificate SHA-384 fingerprint with the operator — never your .chirpkey or password</figcaption>
+</figure>
+
+| Field | Format | Usage |
+| --- | --- | --- |
+| **Request ID** | 64 lowercase hex chars | Passed to `--request` (Account ID has the same length — do not confuse them) |
+| **Full Fingerprint** | 96 hex chars | Entered interactively to verify the device's ML-DSA-87 certificate SHA-384 digest |
+
+### Approve on the Server Host
+
+Read the request ID interactively to keep it out of shell history, then run `bootstrap`:
+
+```sh
+printf 'Request ID > '
+IFS= read -r request_id
+docker compose exec app chirp admin bootstrap --request "$request_id"
+```
+
+The CLI prints `First administrator`, `Account`, and `Certificate SHA-384`. Verify the applicant and read the 96-hex fingerprint **directly from the applicant device** (never blindly copy the terminal's own output or enter the server root fingerprint). Enter it and press Return. On success:
+
+```text
+Approved. Confirm the verified account backup on the device to activate.
+```
+
+### Activate & Sign In on the Original Device
+
+1. Return to the applicant device and click **Unlock & Sign In**. The client submits the verified-backup activation proof and opens the lobby.
+2. Confirm **Admin** (iOS/iPadOS) or **Space Management** (macOS) appears along with the default room (`friends`).
+
+::: danger One-Time Bootstrap Slot
+- Once `chirp admin bootstrap` commits, the host bootstrap slot is **permanently consumed**.
+- There is currently no CLI command to reset bootstrap, promote another account to admin, or approve account recovery.
+- Do not reinstall or wipe the device before first activation. Right after signing in, **[pair a backup admin device](/en/guide/devices)** and test signing in to Space Management — if all active admin devices are lost, nobody remains to approve a `.chirpkey` recovery request.
+:::
+
+#### Common Bootstrap Errors
+
+| Symptom / Error | Resolution |
+| --- | --- |
+| No Request ID after verifying `.chirpkey` | Tap **Submit Approval Request**; if offline during submit, retry or check via **Unlock & Sign In** on the original device |
+| `chirp: not found` | Check target site and confirm you did not pass Account ID instead of Request ID; after fingerprint entry, it can also mean bootstrap was already completed |
+| `chirp: state changed or key already registered` | Confirm the request is still a pending **registration** (not recovery) and the fingerprint is complete; a typo does not consume the bootstrap slot |
+| Terminal disconnected before seeing `Approved.` | Check status and try signing in from the original applicant device before retrying |
+
+## 4. Verify Your First Two-Account Room
+
+From an **external network**, test end-to-end with **two distinct accounts** and non-sensitive data:
+
+1. **Approval & Mutual Verification**: Register a second account with the same connection code, approve it in-app under **Space Management → Registrations & Approvals** after checking full ID + 96-hex fingerprint, add each other as friends, and complete [PQ-SAS three 4-digit group verification](/en/guide/first-call).
+2. **Voice, Chat & 60-Second Rotation**: Join the default room, wait for **E2EE Ready**, manually unmute both sides, verify bidirectional audio and text, and **stay in the call past 60 seconds** to verify automatic rekeying and per-frame ratcheting.
+3. **Multi-Chunk Attachment**: Send a test file **larger than 1 MiB** so multiple `1 MiB` chunk tickets are exercised; download, export, and verify byte-for-byte integrity.
+4. **Rejoin Forward Isolation**: Leave and rejoin from one device, confirm prior messages are not replayed, and exchange new messages once the roster settles.
+
+Record the image digests, online key generation, and expiry date, then review [In-App Space Management](/en/hosting/admin-console).
+
+---
+
+**Source references**: [`cmd/chirp/main.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) · [`internal/authorization/keys.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) · [`internal/store/registration.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/registration.go) · [`internal/store/login.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/login.go)

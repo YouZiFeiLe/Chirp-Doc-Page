@@ -138,7 +138,7 @@ export default defineConfig({
   },
   head: [
     ['link', { rel: 'icon', type: 'image/png', href: '/chirp.png' }],
-    ['meta', { name: 'theme-color', content: '#246448' }],
+    ['meta', { name: 'theme-color', content: '#095EB5' }],
     ['script', {}, autoLanguageScript],
   ],
   transformPageData(pageData) {
@@ -176,8 +176,8 @@ export default defineConfig({
     const isHome = pageData.relativePath === 'index.md' || pageData.relativePath === 'en/index.md'
     const siteName = isEn ? 'Chirp Docs' : 'Chirp 文档'
     const imageAlt = isEn
-      ? 'Chirp — Self-hosted end-to-end encrypted voice rooms'
-      : 'Chirp — 自托管端到端加密语音房间文档'
+      ? 'Chirp V6 — Self-hosted post-quantum end-to-end encrypted voice rooms'
+      : 'Chirp V6 — 自托管后量子端到端加密语音房间文档'
 
     const tags: HeadConfig[] = [
       ['link', { rel: 'canonical', href: canonicalUrl }],
@@ -310,7 +310,7 @@ export default defineConfig({
       lang: 'zh-Hans',
       title: 'Chirp 文档',
       titleTemplate: ':title · Chirp 文档',
-      description: 'Chirp 自托管端到端加密语音房间的成员指南、部署手册、客户端架构与协议参考。',
+      description: 'Chirp V6 自托管后量子端到端加密语音房间的成员指南、部署手册、客户端架构、可否认性与协议参考。',
       themeConfig: {
         sidebar: zhSidebar,
         outline: { label: '本页目录', level: [2, 3] },
@@ -349,7 +349,7 @@ export default defineConfig({
       title: 'Chirp Docs',
       titleTemplate: ':title · Chirp Docs',
       description:
-        'Member guides, self-hosting manuals, cross-platform client architecture, and E2EE protocol references for Chirp.',
+        'Member guides, self-hosting manuals, cross-platform client architecture, post-quantum E2EE, and cryptographic deniability references for Chirp V6.',
       themeConfig: {
         sidebar: enSidebar,
         outline: { label: 'On this page', level: [2, 3] },

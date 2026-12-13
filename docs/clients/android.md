@@ -1,33 +1,52 @@
-# Android 客户端架构与实现
+---
+description: Chirp V6 Android 原生客户端架构：Android 15+ Jetpack Compose Material 3、libchirp_mls.so（Rust + JNI + WebRTC 帧桥）、LiveKit 2.31.0 补丁与 Core-Telecom。
+---
 
-Android 客户端基于 **[Kotlin](https://kotlinlang.org/) + [Jetpack Compose](https://developer.android.com/compose) + [Material 3](https://m3.material.io/)** 构建，最低支持 **Android 15（API 35）**（`targetSdk = 37`），单包同时内置 `arm64-v8a` 与 `x86_64` 原生 ABI。它与 Apple 端共享同一套身份、群组与加密语义，同时深度适配了 [Android Keystore](https://developer.android.com/privacy-and-security/keystore)、Core-Telecom 与系统前台通话服务。
+# Android 客户端
 
-## 设计思路与代码分层
+Chirp Android V6 是面向 **Android 15+（API 35–37）** 的纯原生 Jetpack Compose / Material 3 客户端（应用 ID `cn.youzifeile.chirp.android`，支持 `arm64-v8a` 与 `x86_64`），直接对接 V6 Go 服务端（SQLite `schema 101`），**不包含任何 V5 协议入口、旧身份导入或自动降级逻辑**。
 
-Android 端采用经典的单向状态流（`MainViewModel` + Repository + Service）架构，将持久化敏感身份、网络协调与媒体前台服务清晰解耦：
+::: info 当前测试与验收进度
+Android V6 已在 **API 35 与 API 37 模拟器**上完成安装与常规手机竖屏复核；Go 网关、Rust/JNI 与本地 LiveKit 联调已使用临时身份与合成音频通过自动化验证。**真机麦克风收音、听感及实体蓝牙/有线耳机动态切换仍待持续真机实测**（相关自动化用例见 [`Client/android/app/src/androidTest`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/android/app/src/androidTest)）。
+:::
 
-| 模块 / 核心文件 | 职责与设计要点 |
-| --- | --- |
-| [`ServerRepository.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/ServerRepository.kt) · [`ChirpHttp.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/ChirpHttp.kt) | 负责服务发现（校验版本策略与 4 项诊断/排队/维护/投递能力标记）、浏览器 Custom Tabs Passkey 回调（`cn.youzifeile.chirp.android://auth/callback`）与禁用重定向的安全 HTTP 会话；老设备登录认证使用独立单连接池并在瞬时断连时对挑战请求安全单次重试。 |
-| [`IdentityVault.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/IdentityVault.kt) | 使用 **Android Keystore AES-256-GCM**（密钥别名 `chirp-identity-v5`，AAD 绑定 `origin\|account`）加密读写 `noBackupFilesDir/identity-v5` 中的设备私钥与授权检查点，利用 `AtomicFile` 防止写入半截损坏。 |
-| [`BiometricLoginVault.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/BiometricLoginVault.kt) · [`LoginResumption.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/LoginResumption.kt) | 用随机 AES-GCM 密钥加密登录恢复记录，并以 Android Keystore 专用 RSA 公钥封装后原子写入 `noBackupFilesDir/login-resumption-v1`；恢复时通过 [`BiometricPrompt.CryptoObject`](https://developer.android.com/reference/kotlin/android/hardware/biometrics/BiometricPrompt.CryptoObject) 绑定 `BIOMETRIC_STRONG` 强生物识别（生物特征变动即失效）并构造 `Chirp login resumption v1` 设备签名。 |
-| [`AccountIdentity.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/AccountIdentity.kt) · [`Authorization.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/Authorization.kt) | 验证随 APK 打包的 `assets/AuthorizationTrust.json` 公钥、增量游标/前缀摘要 `receipt` 与快照签名，确认本机撤销时即刻清理会话；**特别注意**：Android 端要求同时完成快照验签**且**成功拉取业务黑名单后才刷新授权截止时间。 |
-| [`NetworkClock.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/NetworkClock.kt) | 在登录和设备授权前校验系统时间可靠性（异常时提示 `NETWORK_TIME_REQUIRED`）。 |
-| [`CallController.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CallController.kt) · [`SmoothJoin.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/SmoothJoin.kt) · [`CallService.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CallService.kt) | 整合 Android **Core-Telecom** 框架与前台服务通知，默认优先路由至扬声器并提供底部弹窗式路由快捷切换；支持平滑入房排队、普通入房二次确认与麦克风意图保持，在音频焦点被其他应用抢占时自动退房（`CLIENT_AUDIO_TAKEN_OVER`）；从最近任务划掉应用时立即彻底结束通话与内存态（重开如有有效恢复记录则弹出生物识别解锁，主动退出则清库）。 |
-| [`SecureGroup.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/SecureGroup.kt) · [`MediaPermit.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/MediaPermit.kt) | 协程驱动的群组状态机与基于 `SystemClock.elapsedRealtime()`（含深度休眠，并受 `accountIdentity.deadline` 封顶）的 3 秒媒体租约管理器。 |
-| [`RoomChat.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomChat.kt) · [`RoomAttachments.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomAttachments.kt) · [`AttachmentTransport.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/AttachmentTransport.kt) | 实现加密数据通道聊天（2 分钟同发送者气泡聚合），并在 `chirp-attachments` 缓存目录管理附件密文、独立 `OkHttp` 连接池严格 HTTP `206`（含 `Content-Range`）128/64 KiB 分段下载（[`AttachmentBandwidth.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/AttachmentBandwidth.kt)）、断点前缀续传以及发送者投递摘要与暂存清理查询。 |
-| [`ChirpApp.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/ChirpApp.kt) · [`ServiceFeedback.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/ServiceFeedback.kt) · [`LockedLoginScreen.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/LockedLoginScreen.kt) · [`TaskPreview.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/TaskPreview.kt) | 基于 **Navigation3** 的全应用路由与自适应手机/折叠屏/平板分栏（[`AdaptivePane.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/AdaptivePane.kt)）；支持自适应盾牌声波图标（含单色主题图标层）、可选 Material You 动态取色、12 瓣扇形说话光环与悬浮快捷开麦底栏；`ServiceFeedback` 提供维护横幅、分级到期提醒与本机通话诊断对话框；另包含最近任务预览遮挡、Android 17 局域网授权引导与 [ZXing](https://github.com/zxing/zxing) 二维码配对。 |
+## 核心模块与原生库架构
 
-## Android 端 E2EE 全链路与 C++ JNI 实现
+Android 客户端通过 CMake `4.1.2` + NDK `30.0.16248370` 将共享 Rust 核心、JNI 桥和 WebRTC 编码帧回调静态编译进同一份 **`libchirp_mls.so`**，并将固定模型的 RNNoise 独立构建为 **`libchirp_audio.so`**：
 
-Android 通过 `Client/android/patches/livekit-2.31.0.patch` 修改 LiveKit Android SDK 源码，并利用 CMake（[`CMakeLists.txt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/CMakeLists.txt)）将四块原生代码编入应用：
+| 关注领域 | 核心源码位置 | 实现说明 |
+| --- | --- | --- |
+| **隧道与协议编码** | `Protocol.kt`、`Cbor.kt`、`ChirpHttp.kt` | 严格确定性 CBOR、`WSS → rustls PQ TLS 1.3 → HTTP/2` 隧道、2 秒 NTP 校时检查 |
+| **身份保险库与认证** | `IdentityVault.kt`、`IdentitySetup.kt`、`ActiveAccount.kt`、`Authorization.kt` | 独立本机 V6 记录、站点根/代次/授权版本防回退、生物识别/系统锁屏验证、`.chirpkey` 回读校验 |
+| **好友、配对与空间管理** | `DevicePairing.kt`、`Friends.kt`、`Administration.kt` | `chirp://connect` / `verify` / `pair` 码解析、三组四位数字 PQ-SAS、加密好友表同步与应用内 428 空间管理 |
+| **原生密码与帧桥** | `app/src/main/cpp/CMakeLists.txt`、`mls_jni.c`、`voice_receiver.cpp` | 链接 `Client/apple/MLS/native`、暴露 JNI 业务接口及 WebRTC 底层编码帧加解密回调 |
+| **媒体与系统通话** | `SmoothJoin.kt`、`SecureGroup.kt`、`CallService.kt`、`RoomMedia.kt` | 10 名额候场、有序事件流、AndroidX **Core-Telecom** 通话保活与路由切换、定制 LiveKit `2.31.0` 补丁 |
+| **聊天与附件** | `RoomChat.kt`、`RoomAttachments.kt`、`AttachmentDocuments.kt`、`AttachmentTransport.kt` | 按当前在场名单发送对称 MAC 聊天、1 MiB 分块暂停/续传、SAF 另存导出与离房自动清空 |
 
-1. **Rust OpenMLS JNI 桥接**（[`mls_jni.c`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/mls_jni.c) + [`MlsNative.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/MlsNative.kt)）：将共享 Rust 库打包为 `.so`，在 Rust 层通过 `CLOCK_BOOTTIME` 强制校验 90s/120s 密钥年龄，并在切换或退出时在 `NonCancellable` 协程上下文中清空原生状态。
-2. **自定义音频处理与 RNNoise**（[`rnnoise_jni.c`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/rnnoise_jni.c) + [`RNNoiseProcessor.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RNNoiseProcessor.kt)）：在 WebRTC `JavaAudioDeviceModule` 采集链路中介入处理，支持「WebRTC AEC + RNNoise（默认）」「WebRTC 内置降噪」「仅回声消除」三种预设以及 `-45 dBFS` 默认 VAD 门控。
-3. **WebRTC 发送前自检与接收端帧验签**（[`voice_receiver.cpp`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/voice_receiver.cpp) + [`VoiceKeys.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/VoiceKeys.kt)）：
-   - **出站双保险**：WebRTC 触发发送加密后，`VoiceKeys.authenticatesOutgoing` 会在真正放行到 RTP 前再做一次出站密文自检——校验 SSRC、活跃槽位、密钥是否能正确认证解密以及同一密钥下已发送 Nonce 数量是否低于 `65,536`，防止任何底层异常状态发错密钥或漏出明文；
-   - **入站防重放**：通过 C++ `voice_receiver.cpp` 挂接接收端拦截，在 Opus 解码前交由 `VoiceKeys` 用 `AES/GCM/NoPadding` 验签，并维护每发送者、每轮密钥的 96 位 Nonce 集合过滤重复帧，达到 65,536 帧上限后停止接收直至换钥；
-   - **ABI 虚表适配注意**：由于 WebRTC `150.7871.09` 在 `arm64-v8a` 与 `x86_64` 上的 C++ 虚函数表布局不同，工程测试会专门在双 ABI 上验证 `VoiceTransportTest`。
+## 定制 LiveKit `2.31.0` 与语音路径
 
-> [!TIP] Android 构建与发布签名
-> 关于 JDK/NDK 版本、Gradle 编译、发布版签名证书说明及真机联调脚本，请查看[各平台客户端构建手册 · Android](/development/clients#android)。
+[`Client/android/livekit/build.gradle.kts`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/livekit/build.gradle.kts) 会先校验上游源码归档摘要，再精确应用 [`Client/android/patches/livekit-2.31.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.31.0.patch)：
+
+- 将房间信令定向到已准入的后量子隧道 `/room/signal`，阻断直连与未授权重连。
+- 将编码音频帧直接接入 `libchirp_mls.so` 内的 `voice_receiver.cpp`（每次升级 WebRTC 时须复核原生 C++ 虚表布局以及 `arm64-v8a`、`x86_64` 两种 ABI）。
+- 发言状态指示同时结合**认证后的接收时间戳**与**本机解码电平**，不被未认证的远端元数据欺骗。
+- **播放设备快捷切换**（`RoomAudioOutputButton.kt`）：当内置听筒与扬声器均就绪时，轻按一键在「扬声器 / 听筒」之间切换，长按展开完整音频路由列表；连接蓝牙或有线耳机时轻按直接打开选择器，切换播放设备不影响当前的收听或开麦状态。
+
+## 海盐 Material 3、壁纸动态色与自适应多形态
+
+Android 界面遵循 [海盐视觉规范](/clients/shared-and-design)，并融入系统原生特性：
+
+- **色彩与动态色**：浅色基础画布 `#F6FAFA` / 主强调 `#165F7A`，深色画布 `#0F1B22` / 强调 `#94D2ED`，支持 Android **壁纸动态色（Dynamic Color）**与系统对比度档位；同时应用内品牌标识、启动画面、桌面图标（`mipmap-anydpi-v33`）和隐私遮罩始终以 `Image` 原色渲染海鸥蓝白金标志，不被动态主题错误染色（由 `BrandMarkTest.kt` 自动化回归校验）。
+- **共享海鸥全景原画**：Gradle `prepareTide` 任务直接从 `Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset` 打包日间与夜间 `2172 × 724` 原画（无需复制图片或安装 Xcode），由 `TideArtwork.kt` 在当前主题生命周期内按需解码复用。
+- **手机、平板与折叠屏自适应（`AdaptivePane.kt`）**：
+  - 窄屏手机使用底栏（房间、好友、我的，管理员额外出现「管理」）；宽屏或横屏矮窗自动切换侧边导航栏。
+  - 房间目录与详情、通话成员与聊天在展开态可并排显示，并感知折叠屏竖向铰链位置使两侧独立滚动，避免铰链遮挡提交与挂断按钮；大字号或水平折叠时自动回退单栏。
+- **无障碍与细节打磨**：PQ-SAS 三组四位数字采用等宽字体与逐位读屏（如 `0042-0900-0007` 保留前导零）；候场倒计时读屏提示与跳动秒数解耦；输入法弹出时自动将表单与主操作按钮滚入视口；离开通话页后保留返回通话条，并按需在开麦、扫码、局域网连接时申请最小权限。
+
+## 构建环境要求
+
+Android 工程使用 Gradle Wrapper、`JDK 27`（字节码目标 Java `17`）、`compileSdk 37.2` / `targetSdk 37` / `minSdk 35`、`NDK 30.0.16248370`、`CMake 4.1.2`、Python 3、Git、`patch` 与 Rust（含 `aarch64-linux-android` 与 `x86_64-linux-android` 目标）。完整命令见 [各平台客户端构建](/development/clients)。
+
+---
+
+**参考源码**：[`Client/android`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/android) · [`Client/android/app/build.gradle.kts`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/build.gradle.kts) · [`Client/android/patches/livekit-2.31.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.31.0.patch) · [`Client/android/app/src/main/cpp/CMakeLists.txt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/CMakeLists.txt)

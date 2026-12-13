@@ -1,44 +1,78 @@
-# Apple Clients (macOS & iOS) Architecture
+---
+description: "Chirp V6 Apple (iOS / iPadOS / macOS 27+) native architecture: 5 LiveKit Swift 2.21.0 patches, ChirpVoiceReceiver C++ ABI bridge, first-frame encryption, 40ms lookback, RNNoise, and non-sync Keychain."
+---
 
-Apple serves as Chirp's reference client implementation via two Xcode targets—`Chirp-macOS` and `Chirp-iOS`—supporting **macOS 27.0+ (Apple Silicon) and iOS 27.0+ (`arm64`)**, written in [Swift 6](https://www.swift.org/) strict concurrency mode (`SWIFT_STRICT_CONCURRENCY = complete`).
+# Apple Client (macOS / iOS)
 
-## Design Philosophy & Module Layout
+The Apple client is Chirp V6's reference implementation. One Xcode workspace builds both **iOS / iPadOS 27.0+** and **macOS 27.0+ (Apple Silicon)** in Swift 6 strict concurrency, linking the shared Rust core `ChirpMLSNative.xcframework` and a five-patch build of LiveKit Swift `2.21.0`.
 
-Apple maximizes code sharing (`Client/apple/Shared/` holds 90%+ of authentication, sync, identity, group protocol, chat, and cache logic) while keeping platform divergence thin—restricted mainly to windowing (macOS single-instance single main window + in-window blurred settings overlay, keeping calls and drafts alive on window close vs. iOS tabbed shell) and audio routing (macOS explicit output picker vs. iOS speaker/earpiece/CallKit).
+<figure class="compact-figure">
+  <img src="/images/mac-connect-dark.png" alt="macOS dark mode Chirp V6 connect view with Salt dark ocean-blue theme and night Tide panorama" />
+  <figcaption>macOS dark mode connect view featuring the Mac Salt dark palette (#131A22 canvas / #96CBFF accent) and night Tide panorama</figcaption>
+</figure>
 
-| Module / Core File | Responsibility & Implementation Notes |
-| --- | --- |
-| [`ApplicationSession.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ApplicationSession.swift) · [`ChirpApp.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ChirpApp.swift) · [`ServiceFeedback.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ServiceFeedback.swift) | Top-level `@MainActor` session root and foreground/background observer; macOS enforces single-instance launch via `MacAppInstance` file lock with a single main window + in-window blurred settings overlay; `ServiceFeedback` coordinates maintenance banners, two-tier expiry reminders, and local read-only Call & Sign-in Diagnostics. |
-| [`ClientLogin.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientLogin.swift) · [`DeviceLogin.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DeviceLogin.swift) | System [`ASWebAuthenticationSession`](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession) Passkey sign-in (`cn.youzifeile.chirp://auth/callback`, S256 [PKCE](https://datatracker.ietf.org/doc/html/rfc7636)) plus macOS QR polling login. |
-| [`SavedLogin.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/SavedLogin.swift) · [`LoginSession.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/LoginSession.swift) · [`LoginLockView.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Views/LoginLockView.swift) | Seals resumption records in `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` Keychain (`biometryCurrentSet` on iOS, `userPresence` on macOS, fresh `LAContext` per cold launch) with atomic backup-excluded index hints, lock screen UI, and retry state machine. |
-| [`DeviceIdentityStore.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DeviceIdentityStore.swift) | Local `KeychainIdentityPersistence` using **[Data Protection Keychain](https://developer.apple.com/documentation/security/keychain-services)** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, `kSecAttrSynchronizable = false`) so private keys never sync to iCloud. |
-| [`DevicePairingSession.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DevicePairingSession.swift) · [`DevicePairingImages.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DevicePairingImages.swift) | Executes `chirp-device-pair-v1`; image imports decode primary frame via Image I/O and scan QR codes with [Apple Vision](https://developer.apple.com/documentation/vision) (Core Image fallback). |
-| [`AuthorizationAuthority.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AuthorizationAuthority.swift) · [`SocialIdentity.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/SocialIdentity.swift) | Validates bundled `AuthorizationTrust.json` keys, refreshes signed snapshots or `Chirp-Authorization-Cursors` incremental deltas every 20s (`ContinuousClock` 60s expiry), and persists `(version, hash, receipt)` checkpoints and friend trust. |
-| [`CallController.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/CallController.swift) · [`SmoothRoomJoin.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/SmoothRoomJoin.swift) · [`LiveKitCallMedia.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/LiveKitCallMedia.swift) | Coordinates preflight, queued smooth room join (`SmoothRoomJoin`), normal-join confirmation (`NormalJoinSheet`), audio presets, VAD gating, and LiveKit rooms; tracks explicit mic intent to suppress unwanted unmutes and automatically leaves on iOS when another app takes over audio (`CLIENT_AUDIO_TAKEN_OVER`). |
-| [`RoomChat.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RoomChat.swift) · [`AttachmentCache.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCache.swift) · [`AttachmentTransport.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentTransport.swift) | Encrypted data-channel chat (4,096 B / 1,000-message ring with 2-minute sender clustering; iOS auto-dismiss/scroll-dismiss/manual Hide Keyboard) and `Caches/ChirpRoomAttachments` storage (512 MiB cap) guarded by revocable `AttachmentLease`s, using a dedicated `URLSession` for strict HTTP `206` (full `Content-Range`) 128/64 KiB `Range` downloads plus sender delivery summaries and post-delivery server staging checks. |
-| [`ChirpLogStore.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ChirpLogStore.swift) | SQLite `ATTACH/DETACH` + `secure_delete=ON` writer and 24-hour `.chirplog` single-file exporter (strictly validates all 12 table/index SQL definitions before opening WAL). |
+## Architecture Layers
 
-## Apple End-to-End Encryption Pipeline
+| Layer | Key Files | Responsibilities |
+| --- | --- | --- |
+| **Transport & Clock** | `ServerConnection.swift`, `APIClient.swift`, `NetworkClock.swift` | Connection URI parsing, 2s NTP clock gate, zero-redirect discovery, `WSS → Rust PQ TLS 1.3 → HTTP/2` tunnel, and outer 1 MiB attachment chunks |
+| **Identity & Trust Floors** | `DeviceIdentityStore.swift`, `IdentitySetup.swift`, `ClientLogin.swift`, `SocialIdentity.swift` | Non-sync Keychain, anti-rollback floors (site root, generation, auth revision, friend sync digest), `.chirpkey` read-back check, pairing protocol |
+| **Room State Machine** | `ApplicationSession.swift`, `SmoothRoomJoin.swift`, `GroupSession.swift`, `RoomPresenceSounds.swift` | 10-slot waiting room, verification alert chimes (2 bursts of 3 beeps every ~5s), 60s rekey orchestration, ≤1s old-round grace |
+| **Media & Native Frame Bridge** | `LiveKitCallMedia.swift`, `VoiceSession.swift`, `VoiceAdapter.swift`, `ChirpVoiceReceiver.mm` | Single-PeerConnection signaling proxy, mandatory first-frame encryption, 40 ms capture lookback, RNNoise `0.2`, device enumeration |
+| **Space Management & Logs** | `NativeAdministration.swift`, `NativeAdminView.swift`, `DiagnosticsLog.swift` | In-app 428 two-step confirmation, 30-day online cert warning, and 12-table 24-hour `.chirplog` diagnostics |
 
-[`prepare-livekit-swift.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-livekit-swift.py) applies **11 source patches** (including `livekit-smooth-join.patch` and `livekit-nanopb-runtime.patch`) to pinned `client-sdk-swift 2.20.1` (WebRTC `150.7871.09`, LiveKitFFI `0.15.0`, nanopb `0.4.9.3`) and injects C++/Objective-C++ frame hooks:
+## Five LiveKit Swift `2.21.0` Patches
 
-1. **Strip external ICE & block remote unmutes**: `livekit-no-external-ice.patch` clears third-party STUN/TURN entries on connect/join/reconnect; `livekit-local-microphone-intent.patch` drops server-initiated remote unmute commands.
-2. **Entry & SAS verification lock**: `GroupSession.swift` and `RoomIdentity.swift` validate peer certificates, 60s snapshot freshness, and pairwise SAS confirmation before group creation starts.
-3. **Rust OpenMLS group & exporter**: `MLS/Sources/ChirpMLS/MLSClient.swift` invokes `ChirpMLSNative.xcframework` across the C boundary to verify the exact roster, process OpenMLS `Add`/`Welcome`, and derive 32-byte per-sender keys via `Chirp LiveKit sender key v5`.
-4. **Dual-slot smooth rotation & 20ms expiry sweeps**: `livekit-group-key-provider.patch` and `livekit-smooth-rotation.patch` enforce 2 key slots per sender (zero ratchet window, SIF plaintext bypass disabled); `livekit-v5-expiry.patch` plus a **~20 ms** `ContinuousClock` watchdog invalidates providers immediately when a 3s lease, 60s snapshot, or 120s key cap expires.
-5. **Pre-Opus frame authentication & 96-bit IV replay protection** ([`ChirpVoiceReceiver.mm`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Voice/ChirpVoiceReceiver.mm) · [`ChirpVoiceKeys.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Voice/ChirpVoiceKeys.swift)):
-   - `livekit-voice-receiver.patch` hooks `ChirpVoiceReceiver` ahead of the WebRTC Opus decoder;
-   - Each frame verifies and decrypts using a 16-byte AES-GCM key derived via `HKDF<SHA256>` (128 zero-byte `info`);
-   - Per-sender, per-key `Set<Nonce>` drops duplicate 96-bit IVs across subscriptions while permitting out-of-order delivery, halting after **65,536 distinct IVs** until rotation;
-   - Audio callbacks avoid logging, heap allocations, or blocking locks, recording `CLOCK_MONOTONIC_RAW` timestamps on every verified frame (for live diagnostics) and accumulating timing counters sampled externally every second into `.chirplog`.
+[`scripts/prepare-livekit-swift.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-livekit-swift.py) verifies SHA-256 checksums for LiveKit Swift `2.21.0`, WebRTC `45da21b2`, and Abseil `8fb4507d`, applies **5 strict `--fuzz=0` patches**, and stages `AdmittedSignal.swift`, `EncodedAudio.swift`, and `ChirpVoiceReceiver.mm` inside the SDK build tree:
 
-## Audio Processing Presets & RNNoise
+| # | Patch | Purpose |
+| --- | --- | --- |
+| **1** | `livekit-audio-devices.patch` | Standalone audio capture, device routing, iOS listen-only route, and input enumeration without opening capture |
+| **2** | `livekit-native-dependencies.patch` | Aligns upstream FFI dependency from `0.13.4` to `0.18.0` |
+| **3** | `livekit-nanopb-runtime.patch` | Updates embedded `nanopb` runtime from `0.4.9.2` to `0.4.9.3` |
+| **4** | `livekit-voice-receiver.patch` | Adds native Objective-C++ `ChirpVoiceReceiver` target; installs outbound transform before attaching track, silences inbound track until bound, rejects RED |
+| **5** | `livekit-admitted-signal.patch` | Binds one-shot tunnel transport `/room/signal` into SDK state machine while disabling direct connections, external ICE/STUN, redirects, SDK auto-reconnect, and remote unmute |
 
-Located in `Client/apple/Audio/`, offering live-switchable presets confirmed via active track state readbacks:
+## First-Frame Protection & 40 ms Capture Lookback
 
-- **Apple System Processing + RNNoise (Default)**: Hardware VoiceProcessingIO AEC/AGC followed by RNNoise denoising.
-- **Apple System Processing**: Native hardware voice unit only.
-- **WebRTC AEC + RNNoise**: Software WebRTC AEC/AGC paired with RNNoise for external interfaces incompatible with Apple system processing.
+```mermaid
+flowchart TD
+    A["Create or update WebRTC transport"] --> B{"sframeRequireFrameEncryption<br/>enabled?"}
+    B -->|No| X["Reject setup or drop frame (never pass plaintext)"]
+    B -->|Yes| C["Mute sender / silence receiver first<br/>install & read back encoded transform"]
+    C --> D{"Track, media alias & round<br/>match active binding?"}
+    D -->|No| X
+    D -->|Yes| E["Transform frame via Rust chirp_voice_* inside valid permit"]
+    E --> F{"Re-verify binding & permit<br/>before returning?"}
+    F -->|No| X
+    F -->|Yes| G["Deliver to network or audio decoder"]
+```
 
-> [!TIP] Building & Testing on Apple
-> See [Native Client Builds · Apple](/en/development/clients#apple-macos--ios) for Xcode scripts, SwiftPM test commands, and physical iPhone signing.
+- **Zero First-Frame Leak**: Installing a decryptor only in async application callbacks leaves a race window where initial media packets arrive unbound. `ChirpVoiceReceiver.mm` bridges the exact C++ ABI of `LiveKitWebRTC 150.7871.10` (including Chromium `libc++` by-value `std::unique_ptr` calling conventions) and sets `sframeRequireFrameEncryption` on initial offer, JOIN, and reconfiguration so unbound or expired packets are always dropped.
+- **10 ms `ptime` Preference & 40 ms Capture Lookback**: `AdmittedSignal.swift` adds `a=ptime:10` when SFU SDP permits local Opus send with no explicit `ptime`. Because capture, encoding, and packetization run on separate queues, `ChirpVoiceReceiver.mm` tags the earliest PCM capture timestamp across queues and looks back across at least two non-empty prior packets covering **≥ 40 ms** of Opus RTP time (2 packets at 20 ms, 4 packets at 10 ms; empty DTX does not advance history) so pre-unmute or pre-rotation buffers can never leak under a newer permit.
+- **RNNoise `0.2`**: Built deterministically via [`scripts/prepare-rnnoise.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-rnnoise.py).
+
+## Keychain Isolation, Foreground Recovery & Platform Differences
+
+- **Non-Sync Keychain**: Device private keys, certificate chains, and the 32-byte friend sync key are stored under service `cn.youzifeile.chirp.identity.v6` with `AfterFirstUnlockThisDeviceOnly` (never synced to iCloud); secret entries require `userPresence` (Face ID / Touch ID / device passcode). Multiple local accounts per site are isolated cleanly.
+- **iOS Background Privacy & Silent Recovery**:
+  - Covers the UI with a Salt privacy veil in the app switcher so screenshots never leak chats or SAS digits.
+  - If the transport drops or authorization expires while the process remains alive, iOS ends the old session/call cleanly; returning to the foreground attempts silent recovery within **8 seconds** using the unlocked identity and in-memory continuity token (with one `400 ms` retry on transport error), falling back to a single biometric prompt with `only_if_idle`. Recovery **never auto-rejoins rooms, unmutes, or replays requests**.
+- **macOS Behavior**:
+  - Transport drops or expired authorization return directly to manual sign-in.
+  - Single-instance desktop window with close-mutes protection, native sidebar keyboard navigation, and verified codeless resource-bundle signing (`check-project.py`).
+
+<div class="phone-gallery">
+  <figure class="compact-figure">
+    <img src="/images/ios-call-dark.png" alt="iOS dark mode voice call view showing E2EE Ready, speaking halos, and mute controls" />
+    <figcaption>iOS dark mode room call view</figcaption>
+  </figure>
+  <figure class="compact-figure">
+    <img src="/images/ios-sas.png" alt="iOS 3x4-digit PQ-SAS device verification view" />
+    <figcaption>iOS 3×4-digit PQ-SAS verification</figcaption>
+  </figure>
+</div>
+
+---
+
+**Source references**: [`Client/apple`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple) · [`Client/apple/Package.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Package.swift) · [`scripts/prepare-livekit-swift.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-livekit-swift.py) · [`Client/apple/Patches`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Patches) · [`Client/apple/Voice/ChirpVoiceReceiver.mm`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Voice/ChirpVoiceReceiver.mm) · [`Client/apple/Shared/DeviceIdentityStore.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DeviceIdentityStore.swift)

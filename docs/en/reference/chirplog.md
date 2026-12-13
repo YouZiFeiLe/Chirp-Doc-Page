@@ -1,107 +1,87 @@
-# Client Diagnostic Log Specification (`.chirplog` v1)
+---
+description: Chirp V6 client .chirplog 12-table diagnostics, 24-hour UTC hourly shards, storageOverflow folding, safe read-only sqlite3 queries, and server daily JSONL logs with logging driver none.
+---
 
-`.chirplog` is Chirp's local diagnostic database format—a standard single-file **SQLite 3** database sharing identical English table schemas, event names, and strict redaction rules across macOS, iOS, Android, and Windows.
+# Diagnostics & `.chirplog`
 
-::: info Per-install local diagnostics—zero automatic upload
-Recording state applies per app install across accounts/servers. Clients **never upload logs automatically**; users explicitly export the trailing 24-hour snapshot whenever sharing diagnostics.
-:::
+Chirp V6 separates **opt-in client `.chirplog` diagnostics** from **server daily JSONL logs**. Neither records message bodies, keys, audio, or passwords, yet timing, operation sequences, and network metadata remain privacy-sensitive — **never post unsanitized logs in public forums**.
 
 <ChirpLogDiagram />
 
-## Switch Behavior & Lifecycle
+## Client `.chirplog` Lifecycle
 
-- **Off by default**: Disabled on fresh install; configurable both before and after login under **Settings → Diagnostic Logs**.
-- **Toggle semantics**: Enabling starts recording immediately (call quality and crypto metrics always run internally regardless); disabling stops new ingestion, flushes queued writes, and lets shards expire naturally after 24 hours.
-- **Export & clear**: **Export Logs** merges the trailing 24-hour closed interval into one self-contained `.chirplog`; **Clear Logs** wipes shards/buffers while **keeping** the toggle state; sign-in **Clear Local Data** wipes logs and resets the switch off.
+- **Off by default, device-wide**: Toggling, exporting, or clearing affects all accounts in that app installation. Enable in login Settings before entering a connection code to capture connection issues (past events are not backfilled); once signed in, use **Account → Log Management**.
+- **UTC hourly shards & 24h retention**: Stored inside a backup-excluded folder (Apple: `Application Support/Chirp/ClientLogs`) split by UTC hour, pruned on startup, every minute, and on export with `PRAGMA secure_delete`.
+- **Unencrypted SQLite export**: Exports `<Platform>_YYYY-MM-DD_HHMMSSZ.chirplog` covering the last 24 hours; **never uploaded automatically**. Note that **Clear All Local Accounts** intentionally **preserves logs** — use **Clear Logs** explicitly and delete external copies when done.
+- **Overflow protection (`storageOverflow`)**: If the pending write queue reaches **`2048` rows**, inserting another folds the oldest **`512` rows** into one `application.storageOverflow` event (`details.count`) so calls never stall.
 
-## Hourly Shards & 24-Hour Sliding Retention
+### 12 Allowlisted Category Tables
 
-- **UTC hour shards**: `<utc_hour>.chirplog` (`floor(unix_ms / 3600000)`), eliminating timezone/DST shifts.
-- **Per-platform paths** (excluded from cloud backups):
-  - **Apple (macOS / iOS)**: `Application Support/Chirp/ClientLogs/`
-  - **Android**: `noBackupFilesDir/ClientLogs/`
-  - **Windows**: `ClientLogs/` under the Go engine cache directory
-- **Sliding trim**: `cutoff = now_ms - 86400000`. Entire expired shards unlink cleanly; boundary shards purge `time_ms < cutoff` with `PRAGMA secure_delete=ON` (removing empty shards afterward).
+Every table shares the same 9 columns (`time_ms`, `segment`, `seq`, `event`, `outcome`, `error_code`, `http_status`, `duration_us`, `details`):
 
-## SQLite Headers & 12 Standardized Tables
+`application` · `navigation` · `account` · `identity` · `network` · `room` · `call` · `audio` · `crypto` · `chat` · `attachment` · `settings`
 
-Every shard and export embeds standard SQLite markers: [SQLite PRAGMA Docs](https://www.sqlite.org/pragma.html#pragma_application_id)
-
-| Marker | v1 Standard Value |
-| --- | --- |
-| SQLite Header | `SQLite format 3\0` |
-| `PRAGMA application_id` | `1128813136` (`0x43485250`, ASCII `CHRP`) |
-| `PRAGMA user_version` | `1` |
-| Extension / Apple UTI | `.chirplog` · `cn.youzifeile.chirp.log` (`public.data`) |
-
-All **12 tables** always exist (even when empty):
-
-| Table | Scope | Sample `event` Names |
+| Issue to Investigate | Key Tables & Events | Notes |
 | --- | --- | --- |
-| `application` | App lifecycle, runtime env, write overflows | `launch`, `active`, `background`, `storageOverflow` |
-| `navigation` | Screen visits & toggles | `room`, `roomChat`, `friends`, `settings`, `logSettings` |
-| `account` | Passkey/QR sign-in, cold-launch unlock, sign-out, profile | `browserLogin`, `phoneLogin`, `loginAccepted`, `saveLoginForRelaunch`, `loginWithoutResumptionGrant`, `sessionEnded`, `logout` |
-| `identity` | Pairing, `.chirpkey`, SAS checks, friends | `approveDevice`, `verifyBackup`, `verificationMismatch`, `removeFriend` |
-| `network` | HTTP/SSE timings, codes, retries | `preflight`, `groupHeartbeat`, `mediaLease`, `rotationActivate`, `eventStreamEnded` |
-| `room` | Room entry operations | `join` |
-| `call` | Call transitions & track quality samples | `lifecycle`, `trackSample` |
-| `audio` | Device switches, VAD, presets | `selectInput`, `preferOutput`, `captureInitialized`, `changeActivationThreshold` |
-| `crypto` | Voice, attachment & thumbnail crypto timings | `voiceDecrypt`, `attachmentDecrypt`, `thumbnailEncrypt` |
-| `chat` | Drafts, message send/receive | `compose`, `restoreDraft`, `sendMessage`, `receiveAttachment` |
-| `attachment` | Transfers, pause/cancel, preview, export | `selectFile`, `upload`, `retryUpload`, `previewAttachment`, `exportAttachment` |
-| `settings` | Preferences, cache clear, log toggle | `confirmServer`, `changeLanguage`, `recordingEnabled`, `recordingDisabled`, `exportLogs` |
+| Connect / Sign-In failure | `network.connect`, `account.login` | Separates transport success from `REGISTRATION_PENDING`, etc. |
+| Message failed | `chat.compose`, `chat.sendMessage` | Operations remain logged even after room leave clears chat |
+| Attachment stall / export | `attachment.{upload,download,exportAttachment}`, `network.{upload,download}Chunk` | Single chunk failure may retry and succeed |
+| Microphone failure | `audio.captureInitialized`, `audio.captureFailed` | `details` captures sample rate, channels & RNNoise preset |
+| Audio glitch during rekey | `crypto.voiceDecrypt`, `crypto.voiceDropsWhileStaged` | `voiceDecrypt` tracks `total_ns`/`max_ns`; `voiceDropsWhileStaged` counts native RX failures while a next round is staged (includes early next-round or duplicate packets — **not raw network packet loss**) |
+| Missing timeline gap | `application.storageOverflow` | Inspect `details.count` for folded rows |
 
-Uniform schema across all 12 tables (`call` example):
+## Safe Read-Only `sqlite3` Queries
 
-```sql
-CREATE TABLE call (
-    time_ms INTEGER NOT NULL,
-    event TEXT NOT NULL,
-    outcome TEXT,
-    error_code TEXT,
-    duration_us INTEGER,
-    http_status INTEGER,
-    details TEXT,
-    segment TEXT NOT NULL,
-    seq INTEGER NOT NULL
-);
-CREATE INDEX call_time ON call(time_ms);
-```
+Always inspect exported `.chirplog` files with `-readonly`, `PRAGMA query_only=ON`, and `PRAGMA trusted_schema=OFF`:
 
-## Telemetry Metrics & Allowlist Privacy Rules
-
-- **`call.lifecycle`**: Captures `event`, `phase`, `sequence`, `elapsedMilliseconds` (monotonic timing from `authorizationStarted` to `activated`), `transportGeneration`, `keyRevision`, optional `failure` and `audio`.
-- **`call.trackSample`**: Captures `schema=1`, local states, and anonymous `tracks` entries (`number`, `muted`, `subscribed`, `encryption`, `quality`, `packetsReceived/Lost`, `jitterMS`, `roundTripMS` capped at `600000` on Apple, `lastDecryptionEventAgeMS`).
-- **`crypto.voiceDecrypt`**: Aggregates decrypted playout frame metrics (`frames`, `total_ns`, `max_ns`), flushing summaries periodically so high-frequency audio threads never block on disk I/O.
-
-::: danger Strict Allowlist Redaction
-LiveKit default logging is disabled at boot, and `.chirplog` uses an **explicit field allowlist**: never logs full HTTP bodies, stack traces, raw SDK dumps, account IDs, room IDs, names, fingerprints, server IPs/URLs, file paths, plaintext chat, audio, passwords, tokens, or keys.
-:::
-
-## Background Flushing, Export & SQL Examples
-
-Writes batch serially per generation on a background queue; **Export** uses `ATTACH DATABASE` inside a rollback-journal SQLite output so exported `.chirplog` files are standalone single files. [SQLite ATTACH](https://www.sqlite.org/lang_attach.html) · [Apple Store](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ChirpLogStore.swift) · [Android Store](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/ChirpLogStore.kt) · [Windows Writer](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/client_log_windows.go)
-
-Inspect headers and query mean/peak voice decryption latency (`µs`):
+**1. Verify magic & version** (must print `1128813136` = ASCII `CHRP`, then `1`):
 
 ```sh
-sqlite3 -readonly 'report.chirplog' 'PRAGMA application_id; PRAGMA user_version;'
+sqlite3 -readonly "./sample.chirplog" <<'SQL'
+PRAGMA query_only=ON;
+PRAGMA trusted_schema=OFF;
+PRAGMA application_id;
+PRAGMA user_version;
+SQL
 ```
 
-```sql
-SELECT sum(json_extract(details, '$.frames')) AS frames,
-       sum(json_extract(details, '$.total_ns')) /
-         (1000.0 * nullif(sum(json_extract(details, '$.frames')), 0)) AS mean_us,
-       max(json_extract(details, '$.max_ns')) / 1000.0 AS max_us
-FROM crypto WHERE event = 'voiceDecrypt';
+**2. Query the latest 50 failures, errors, or overflows across all 12 tables**:
+
+```sh
+sqlite3 -readonly -header -column "./sample.chirplog" <<'SQL'
+PRAGMA query_only=ON;
+PRAGMA trusted_schema=OFF;
+WITH events AS (
+  SELECT 'application' AS source, * FROM application
+  UNION ALL SELECT 'navigation', * FROM navigation
+  UNION ALL SELECT 'account', * FROM account
+  UNION ALL SELECT 'identity', * FROM identity
+  UNION ALL SELECT 'network', * FROM network
+  UNION ALL SELECT 'room', * FROM room
+  UNION ALL SELECT 'call', * FROM call
+  UNION ALL SELECT 'audio', * FROM audio
+  UNION ALL SELECT 'crypto', * FROM crypto
+  UNION ALL SELECT 'chat', * FROM chat
+  UNION ALL SELECT 'attachment', * FROM attachment
+  UNION ALL SELECT 'settings', * FROM settings
+)
+SELECT strftime('%Y-%m-%dT%H:%M:%fZ', time_ms/1000.0, 'unixepoch') AS utc,
+       source, event, outcome, error_code, http_status, duration_us,
+       CASE WHEN event='storageOverflow' THEN details END AS overflow
+FROM events
+WHERE outcome='failed' OR error_code IS NOT NULL OR event='storageOverflow'
+ORDER BY time_ms DESC, segment, seq DESC LIMIT 50;
+SQL
 ```
 
-Portability verification fixture (must evaluate to `3` frames, `mean_us = 50.0`, `max_us = 70.0`):
+## Server & Infrastructure Logs
 
-```sql
-INSERT INTO crypto (time_ms, event, details, segment, seq) VALUES
-(1800000000000, 'voiceDecrypt', '{"frames":2,"total_ns":80000,"max_ns":50000}',
- '51dd4149-46fa-432e-bb84-bab6d005e39c', 1),
-(1800000001000, 'voiceDecrypt', '{"frames":1,"total_ns":70000,"max_ns":70000}',
- '51dd4149-46fa-432e-bb84-bab6d005e39c', 2);
-```
+| Component | Storage & Privacy Policy |
+| --- | --- |
+| **Go Server (`app`)** | Compose sets **`logging: { driver: none }`** (`docker logs app` is empty); Go writes daily JSONL to `log/chirp-YYYY-MM-DD.log` (`Asia/Hong_Kong`, retaining **today + 6 prior days**) |
+| **LiveKit (`livekit`)** | Docker log driver is **`none`**; default `level: error` (still can include SDP/ICE errors — never leave `info` enabled in production) |
+| **Reverse Proxy (Nginx / SWAG)** | Official templates disable access logging (`access_log off`); verify upstream proxies/WAFs never log transfer URLs, Bearer tickets, connection codes, or request bodies |
+
+---
+
+**Source references**: [`Client/apple/Shared/ClientLog.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientLog.swift) · [`Client/apple/Shared/ChirpLogStore.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ChirpLogStore.swift) · [`Client/windows/engine/journal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/journal.go) · [`internal/logging/daily.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/daily.go)

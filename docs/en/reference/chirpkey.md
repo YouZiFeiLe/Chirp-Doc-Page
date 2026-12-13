@@ -1,68 +1,69 @@
-# `.chirpkey` Offline Recovery File Specification (v1)
+---
+description: "Chirp V6 Format v2 specification for personal .chirpkey account backups and server-root.chirproot offline site roots: deterministic CBOR, Argon2id + AES-256-GCM parameters, pairing vs recovery, and troubleshooting."
+---
 
-`.chirpkey` is the universal offline account root backup format shared across iOS, macOS, Windows, and Android. Holding the file plus its recovery passphrase lets any client decrypt your Ed25519 root key purely offline before signing in via Passkey on the same server origin to authorize new hardware.
+# `.chirpkey` & `.chirproot` (Format v2)
 
-> [!NOTE] Backup scope
-> `.chirpkey` seals **solely your account Ed25519 root keypair for one server origin**. It never contains Passkeys, device-specific private keys, Bearers, friend trust, MLS secrets, chat history, or file keys. [Devices & Recovery](/en/guide/devices)
+Chirp V6 unifies personal account recovery files (`.chirpkey`) and offline site root backups (`server-root.chirproot`) under **Format v2 deterministic CBOR** shared identically between Go and Rust (verified by cross-language test vectors). Legacy V5 backups and early 64-byte development backups are rejected.
 
 <ChirpKeyLayoutDiagram />
 
-## Filename & Magic Verification
+## Format v2 Binary Layout & Cryptographic Parameters
 
-- **Extension & Magic**: Fixed `.chirpkey` extension starting with exact 8-byte ASCII **`CHIRPKEY`** (`cn.youzifeile.chirp.chirpkey` UTI on Apple).
-- **Suggested filename**: `<username>_<YYYY-MM-DD>_<platform>.chirpkey` (users may rename freely; recovery trusts only authenticated payload contents).
+The entire file is a single deterministic CBOR array (`version = 2`), where `kind` and `origin` are text strings and all remaining elements other than integer `2` are raw byte strings:
 
-## Passphrase Rules & Memory Hygiene
+```text
+header = [2, kind, sid, origin, salt, nonce]
+file   = C([2, kind, sid, origin, salt, nonce, ciphertext_with_tag])
+```
 
-- **Passphrase rules**: Minimum **16 Unicode scalar values**, maximum **1,024 UTF-8 bytes**. Preserves casing, leading/trailing spaces, and raw UTF-8 code points verbatim without normalization.
-- **Offline brute-force warning**: Any holder of `.chirpkey` can attempt offline password guesses, so choose a high-entropy passphrase; administrators cannot reset it, and re-encrypting newer copies does not invalidate previously leaked older copies.
-- **Minimal key residency**: Passphrases, Argon2id-derived keys, and decrypted root seeds reside strictly in transient RAM during setup/recovery and zeroize immediately afterward—never logged, copied to clipboard, or saved into device keystores.
+| Field / Parameter | Specification |
+| --- | --- |
+| **`version`** | Integer `2` |
+| **`kind`** | `"chirpkey"` (personal account recovery) or `"chirproot"` (offline site root) |
+| **`sid`** | 32-byte site instance ID (plaintext header prevents cross-site misuse) |
+| **`origin`** | Verbatim HTTPS origin string used at issuance (plaintext; carries no site root fingerprint) |
+| **`salt`** | Fresh 16-byte random salt per file |
+| **`nonce`** | Fresh 12-byte random AES-GCM nonce per file |
+| **Password** | **`16–1024` UTF-8 bytes** (spaces included; no Unicode normalization) |
+| **KDF** | **Argon2id**: `65536 KiB` (64 MiB), `3` iterations, parallelism `4` → 32-byte key |
+| **AEAD** | **AES-256-GCM** with `C(header)` as AAD and 16-byte authentication tag |
+| **Max Read Size** | Apple clients accept non-empty regular `.chirpkey` files up to **`4096` bytes** |
 
-## Binary Layout (v1)
+### Payload Comparison
 
-Sequence: **54-byte fixed header + `N`-byte AES-256-GCM ciphertext + 16-byte GCM authentication tag**, total file size strictly **71 to 65,606 bytes** (unsigned Big-Endian integers):
-
-| Offset | Bytes | Field | v1 Fixed Constraint |
-| ---: | ---: | --- | --- |
-| `0` | `8` | Magic | ASCII `CHIRPKEY` (`43 48 49 52 50 4B 45 59`) |
-| `8` | `2` | Container Version | `1` |
-| `10` | `2` | Cipher Suite | `1` (Argon2id + AES-256-GCM) |
-| `12` | `4` | Argon2id Memory | `65536` KiB (64 MiB) |
-| `16` | `4` | Argon2id Iterations | `3` |
-| `20` | `2` | Argon2id Parallelism | `4` |
-| `22` | `16` | Salt | Fresh CSPRNG per export |
-| `38` | `12` | GCM Nonce | Fresh CSPRNG per export (never reused under same key) |
-| `50` | `4` | Ciphertext Length `N` | `1 ≤ N ≤ 65536` (exact plaintext JSON length) |
-| `54` | `N` | Ciphertext | AES-256-GCM encrypted UTF-8 JSON |
-| `54 + N` | `16` | GCM Auth Tag | EOF immediately follows tag (no trailing bytes) |
-
-Key derivation uses **Argon2id v1.3 (`0x13`)** into a 32-byte AES-256 key, with **all 54 header bytes passed as AAD**. References: [RFC 9106 Parameter Selection](https://www.rfc-editor.org/rfc/rfc9106.html#section-4) · [OWASP Cryptographic Storage](https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#cipher-modes)
-
-## Plaintext JSON Schema
-
-Must parse cleanly as a strict UTF-8 JSON object containing **exact 10 required fields** (zero duplicate/unknown keys):
-
-| Field | Type | Validation |
+| Aspect | `.chirpkey` (`kind = "chirpkey"`) | `server-root.chirproot` (`kind = "chirproot"`) |
 | --- | --- | --- |
-| `payload_version` | int | `1` |
-| `identity_protocol` | string | `chirp-mls-authenticated-v5` |
-| `root_algorithm` | string | `Ed25519` |
-| `root_seed` | string | 32B Ed25519 seed in padded Base64 |
-| `root_public_key` | string | 32B Ed25519 public key matching `root_seed` |
-| `service_origin` | string | Canonical origin with explicit port (`:80` / `:443`, ≤ 2048 B) |
-| `account_id` | string | Server immutable account ID (1–128 B) |
-| `username` | string | Display handle at export (≤ 320 B, UI hint only) |
-| `created_at` | string | UTC RFC 3339 ending in `Z` (≤ 64 B) |
-| `source_platform` | string | `iOS`, `macOS`, `Windows`, or `Android` (fully cross-importable) |
+| **Custodian** | Account owner | Site operator (offline media) |
+| **Plaintext (96B / 32B)** | `account_root_seed (32B) \|\| sync_key (32B) \|\| account_id (32B)` (**`112 B`** sealed) | `server_root_seed (32B)` (**`48 B`** sealed) |
+| **Default Filename** | `<nickname>_<platform>_YYYY-MM-DD.chirpkey` (rename freely) | `server-root.chirproot` |
+| **Capability** | Locally sign a new device cert for `/recover` + decrypt friend table | Run `chirp rotate-online-key` offline to sign generation `G+1` |
+| **Still Requires** | Active unbanned account on original site + **admin approval** | Continuous-history `chirp.db`, `data/keys/`, and `livekit.keys` |
+| **Never Contains** | Device private keys, room keys, chat/voice history, anti-rollback floors | Key generation, SQLite DB, LiveKit keys, admin approval rights |
 
-## Self-Check Export & Defensive Read Order
+## Own-Device Pairing vs `.chirpkey` Recovery
 
-1. **Export loop-check**: Encrypt locally, immediately decrypt in RAM with the same passphrase to verify byte-exact JSON roundtrip, and preserve idempotent ciphertext within an interrupted setup flow.
-2. **Wait gate**: Enforce 5s countdown after save before committing root binding; retain draft ciphertext only until initial server activation commits.
-3. **Pre-KDF read validation**: Enforce total size bounds, `CHIRPKEY`, version `1`, suite `1`, exact Argon2id params, `N` bounds, and `file_size === 54 + N + 16` **before** running 64 MiB Argon2id to thwart DoS inputs; collapse bad password and tag failures into one generic unlock error.
-4. **Account binding check**: Re-derive public key from `root_seed` and match against `service_origin`, `account_id`, and server root key before generating a fresh device keypair and activating.
+| Aspect | Own-Device Pairing (`chirp://pair`) | `.chirpkey` Recovery (`/recover`) |
+| --- | --- | --- |
+| **Old device online?** | Yes (scans new device QR + compares 3×4 digits) | No (used when all active devices are lost) |
+| **Admin approval needed?** | **No** (old device signs child cert, chain ≤ 8) | **Yes** (admin verifies 64-hex request ID + 96-hex fingerprint) |
+| **Transfers account root?** | **No** (delivers child cert + 32B friend sync key only) | Unseals root seed locally to sign new device cert; never uploaded |
+| **Friends re-verify?** | Yes — friends must PQ-SAS verify the new device | Yes — plus new device starts without local anti-rollback history |
 
-## Cross-Language Test Vectors
+::: warning Mandatory Read-Back During Registration
+Daily device keychains **never store the account root seed**, so `.chirpkey` cannot be re-exported after registration. Clients enforce saving the file, re-selecting it via the OS picker, and verifying byte-for-byte decryption before submitting registration. Starting a new registration generates a brand-new account — never overwrite the backup belonging to an approved account.
+:::
 
-[`recovery-v1.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/testdata/recovery-v1.json) (generated by [Go Vector Gen](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/main.go)) validates a 453-byte v1 sample (`N = 383`) across Rust, Swift, Windows, and Android:
-[Rust Recovery](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/recovery.rs) · [Swift Vector Tests](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/Tests/ChirpMLSTests/RecoveryVectorTests.swift) · [Apple Recovery](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RecoveryFile.swift) · [Windows Recovery](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/login_windows.go) · [Android Recovery](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/IdentitySetup.kt)
+## Troubleshooting
+
+| Symptom | Cause & Resolution |
+| --- | --- |
+| **Cannot read file** | Confirm file is fully downloaded locally and is a regular file `≤ 4096 B` |
+| **File does not match this request** | Registration read-back requires the exact newly exported file |
+| **Cannot verify recovery file** | Verify target site (`sid` differs on rebuilt servers), file integrity, and exact password bytes; renaming legacy V5 files does not convert them |
+| **Approved registration cannot recover** | First activation must finish on the original applicant device before `/recover` is allowed |
+| **File and password exposed together** | Ask admin to block suspicious recovery requests; since recovery does **not** rotate account root or sync key, ban the old account and register fresh if compromise is confirmed |
+
+---
+
+**Source references**: [`internal/identity/recovery.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/recovery.go) · [`Client/apple/MLS/native/src/recovery.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/recovery.rs) · [`Client/apple/Shared/RecoveryFile.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RecoveryFile.swift) · [`scripts/identity-vectors/interop_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go)

@@ -1,52 +1,135 @@
-# 统一设计规范、共享资源与跨端联动
+---
+description: Chirp V6「海盐 Salt v1.0.1」视觉与配色规范、日夜海鸥全景原画、WCAG 对比度复查以及 Apple、Android、Windows 三端共用的 Rust 后量子核心与交互契约。
+---
 
-Chirp 的四个原生客户端（macOS、iOS、Android、Windows）以及 Passkey/管理台网页端并非各自孤立实现，而是围绕「**一套密码学内核 + 一套设计语言 + 一套共享资源源头 + 统一的服务端状态契约**」协同工作。无论是哪一个平台的用户，都能在同一房间里以完全一致的安全保障与交互心智模型语音通话、发消息和传文件。
+# 海盐设计与共享内核
+
+Chirp V6 在全部三个原生平台（Apple、Android、Windows）上统一了两大支柱：**「海盐（Salt v1.0.1）」品牌视觉系统**与**同一份共享 Rust 后量子核心（`Client/apple/MLS/native`）**。各平台只做最地道的原生系统界面、硬件音频与平台安全存储，密码学协议、状态机与风控校验则完全同源。
+
+## 跨平台技术栈与共享边界
 
 <CrossPlatformMatrixDiagram />
 
-## 统一设计规范（Chirp — Together）
+## 「海盐 Salt v1.0.1」品牌视觉与色板
 
-所有端共享 [`design-tokens.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/Branding/design-system/design-tokens.json)（v2）定义的品牌语义视觉规范，确保浅色、深色与系统高对比度模式下都能保持柔和克制的阅读与通话体验：
+Salt v1.0.1 以海鸥与潮汐为意象：大面积低饱和冷色调搭配清晰的平面轮廓与留白，正文始终落在纯色表面，渐变只用于欢迎页与封面插画；标志性的鸟喙金黄 `#F2B445` 则克制地留给插画高光与琥珀色核验提醒。
 
-| 视觉维度 | 跨端统一标准（`design-tokens.json` v2） |
-| --- | --- |
-| **主题色板（Light / Dark）** | 画布背景 `#F4F6F2` / `#101B17`、卡片表面 `#FFFFFF` / `#192A23`、强调绿 `#246448` / `#A9DAB5`、危险警示 `#AF403D` / `#FFB4A8`、聊天气泡画布 `#EDF3ED` / `#14231D`。 |
-| **稳定成员头像四色池** | 依据去掉 `.login_` 后缀的稳定成员 ID 哈希映射到 4 组莫兰迪浅/深色头像配色，确保同一个人每次重登进房都保持相同的身份识别色。 |
-| **间距与圆角阶梯** | 间距梯度 `4 / 8 / 12 / 16 / 24 / 32 / 40`（逻辑 pt/dp/DIP）；圆角阶梯为控件 `14`、卡片 `24`、主视觉区 `32`、头像圆形 `50%`、通话操作胶囊按钮。 |
-| **桌面端布局尺度（macOS / Windows）** | 默认窗口 `1120 × 780`、最小窗口 `900 × 620`；侧边栏 `220–300`（理想 `252`）、右侧聊天栏 `280–400`（理想 `320`）、主内容最大宽 `800`。 |
-| **移动端布局尺度（iOS / Android）** | 统一「房间 / 好友 / 我的」三标签架构；内容边距 `24`、成员卡片网格最小列宽 `132`（无障碍大字号下自动升至 `240`）。 |
-| **未核验状态视觉隔离** | 一旦房间内存在未完成 SAS 互认的设备，主画面立即切换至红褐警示色调（`roomVerificationCanvas` `#FBEDEA` / `#291F20`），直观提醒成员“当前房间内容已锁定”。 |
+### 海鸥图标核心五色
 
-各端实现入口：[Apple `ChirpTheme.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Views/ChirpTheme.swift) · [Android `ChirpTheme.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/ChirpTheme.kt) · [Windows `App.xaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml)
+<div class="swatch-grid">
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#CFE7EF;"></div>
+    <div class="swatch-meta"><strong>海盐底色</strong><code>#CFE7EF</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#FCFCF7;"></div>
+    <div class="swatch-meta"><strong>暖白羽毛</strong><code>#FCFCF7</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#6F8390;"></div>
+    <div class="swatch-meta"><strong>灰蓝双翼</strong><code>#6F8390</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#23323A;"></div>
+    <div class="swatch-meta"><strong>墨色双眸</strong><code>#23323A</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#F2B445;"></div>
+    <div class="swatch-meta"><strong>金黄鸟喙</strong><code>#F2B445</code></div>
+  </div>
+</div>
 
-## 跨端共享资源体系（Single Source of Truth）
+### 三端界面浅色 / 深色语义色板
 
-为了避免四端出现协议分叉、错误码翻译不一致或公钥漂移，Chirp 把所有最容易出错的核心资产收拢为**唯一权威来源**，在各平台构建期自动校验并分发：
+原始海盐蓝 `#CFE7EF` 与纯白的对比度仅约 `1.29:1`，因此只作标志底色与选中柔衬；界面主操作在浅色模式加深同系海蓝以承托白字，深色模式改为高明度亮海蓝配深墨字，从深海蓝底逐层抬升表面层级：
 
-| 共享资产 | 权威来源位置 | 如何分发到四个平台 |
-| --- | --- | --- |
-| **共享 Rust 加密内核** | [`Client/apple/MLS/native/`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) | 封装 [OpenMLS](https://openmls.tech/) `0.9.2`、[vodozemac](https://github.com/matrix-org/vodozemac) `0.11.2`（SAS）、Argon2id + AES-GCM（`.chirpkey`）及各平台休眠连续时钟。<br>• Apple：编译为 `ChirpMLSNative.xcframework`<br>• Android：CMake + `mls_jni.c` 编入 `arm64-v8a` / `x86_64` `.so`<br>• Windows：编译为 `chirp_mls_native.dll` 供 Go 引擎调用 |
-| **授权信任公钥** | [`AuthorizationTrust.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Resources/AuthorizationTrust.json) | 仅含 `public_key` 字段：<br>• Apple 直接打入 App Bundle<br>• Android Gradle 任务 `prepareAuthorizationTrust` 校验 32 字节 Ed25519 后打入 `assets/`<br>• Windows `Build-Native.ps1` 校验并复制到 `Chirp.Protocol.exe` 同级目录 |
-| **双语文案与错误码表** | [`Client/apple/Shared/Resources/`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Shared/Resources)（`Localizable.strings`、`Errors.strings`） | • Apple 原生直接读取 `.lproj`<br>• Android 由 [`prepare-android-messages.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-android-messages.py) 在构建时校验参数占位符并自动生成 `values/` 与 `values-zh-rCN/` XML<br>• Windows 通过 `Chirp.csproj` 内嵌为 `EmbeddedResource` 供 `SharedCopy.cs` 解析 |
-| **进出房提示音** | `Client/apple/Shared/Resources/Sounds/`（`JoinTheRoom.mp3`、`LeftTheRoom.mp3`） | Apple 原生打包；Android 与 Windows 在构建时直接从同一资源目录复制进各自应用包。 |
-| **RNNoise 降噪源码与补丁** | [`prepare-rnnoise.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-rnnoise.py) | 统一拉取锁定版 RNNoise 并应用 `rnnoise-model-loading.patch`，分别接入 Apple `ChirpAudio`、Android JNI 与 Windows `Chirp.RNNoise.dll`。 |
-| **跨语言测试向量** | [`internal/identity/testdata/`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/identity/testdata) | 包含 `v5.json`、`device-pairing-v1.json` 与 `recovery-v1.json`，Go、Swift、Rust 与 Android 测试共同读取校验二进制字节兼容性。 |
+<div class="swatch-grid">
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#095EB5;"></div>
+    <div class="swatch-meta"><strong>iOS 浅色主强调</strong><code>#095EB5</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#91CAFF;"></div>
+    <div class="swatch-meta"><strong>iOS 深色主强调</strong><code>#91CAFF</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#1559AC;"></div>
+    <div class="swatch-meta"><strong>Mac 浅色主强调</strong><code>#1559AC</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#165F7A;"></div>
+    <div class="swatch-meta"><strong>Android 海盐强调</strong><code>#165F7A</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#10634D;"></div>
+    <div class="swatch-meta"><strong>已加密 / 成功</strong><code>#10634D / #80E3C1</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#7F480D;"></div>
+    <div class="swatch-meta"><strong>候场 / 核验警告</strong><code>#7F480D / #FFCF83</code></div>
+  </div>
+  <div class="swatch-card">
+    <div class="swatch-chip" style="background:#B0233F;"></div>
+    <div class="swatch-meta"><strong>撤销 / 危险操作</strong><code>#B0233F / #FFA9B5</code></div>
+  </div>
+</div>
 
-## 客户端与服务端、客户端之间的联动关系
+| 语义角色 | iOS / iPadOS（浅 / 深） | macOS（浅 / 深） | Android 基础（浅 / 深） |
+| --- | --- | --- | --- |
+| 页面画布 (`canvas`) | `#F3F6FA` / `#0E151F` | `#F4F7FA` / `#131A22` | `#F6FAFA` / `#0F1B22` |
+| 主表面卡片 (`surface`) | `#FFFFFF` / `#1A2533` | `#FFFFFF` / `#1E2834` | `#FFFFFF` / `#152B38` |
+| 抬升浮层 (`raised`) | `#FFFFFF` / `#202E40` | `#FFFFFF` / `#222E3B` | Material 3 抬升层 |
+| 正文 (`ink`) | `#12243B` / `#F2F6FF` | `#13263B` / `#EFF5FC` | `#182B34` / `#E4EFF3` |
+| 说明文字 (`secondary`) | `#405570` / `#C2D1E4` | `#40566B` / `#C6D5E5` | M3 `onSurfaceVariant` |
+| 主操作 (`accent`) | `#095EB5` / `#91CAFF` | `#1559AC` / `#96CBFF` | `#165F7A` / `#94D2ED`（支持壁纸动态色） |
+| 主按钮文字 (`onAccent`) | `#FFFFFF` / `#082542` | `#FFFFFF` / `#082443` | M3 `onPrimary` |
+| 聊天画布 (`chatCanvas`) | `#F1F5FA` / `#111C2A` | `#F0F5F9` / `#18212D` | 随画布语义 |
 
-在实际运行中，客户端之间并不是孤立运行的，而是通过以下五条精确的协议联动链路实现**跨平台无缝互通**：
+### 自动化 WCAG 对比度复查
 
-1. **服务发现与版本准入联动**：四端启动确认地址时均请求 `GET /v1/client-config` 并携带 `X-Chirp-Platform`、`X-Chirp-Version`、`X-Chirp-Build`，强制核验 `diagnostics`、`attachment_delivery_summary`、`join_queue`、`maintenance` 等能力标记，使服务端可按平台精准下发版本策略与统一端点。
-2. **跨平台登录与授权接力联动**：
-   - 桌面端（macOS / Windows）或 Android 可生成一次性登录二维码，由持有 Passkey 的手机访问同域 `/device` 完成授权；
-   - 换机时任意两台设备（例如 iPhone 与 Windows 电脑）可通过 `chirp-device-pair-v1` 互相扫码或导入 PNG 二维码图片签发设备证书，或跨平台通用导入 `.chirpkey`。
-3. **目录 SSE、维护窗口与个人诊断联动**：四端均订阅 `GET /v1/events` SSE 事件流并在变动时拉取 `GET /v1/state`（含 `server_time` 与 `maintenance`），及时响应管理员房间配置、移出操作与维护窗口状态，并通过只读 `GET /v1/diagnostics` 在本机诊断面板聚合展示登录/证书倒计时、附件流与音轨质量。
-4. **群组状态机、平滑换钥与排队平滑入房联动**：四端在签名 `join` 中均声明 `smooth_rotation: true` 与 `smooth_join: true`。当房间内混用 macOS、iOS、Android 与 Windows 客户端时，Go 群组协调器协同全员提前预装候选轮密钥并在 `switching` 阶段同步切换发送槽；成员加入时通过平滑入房（并发自动进入单房最多 64 人的 FIFO 排队槽）与同意信号协同接入，回退普通换钥入房且房间非空或正处于通话中时四端均弹窗二次确认，保持现存成员的持续通话体验与麦克风意图；若发生异常掉线则广播新 `generation` 重建群组。
-5. **媒体加密与聊天/附件互通联动**：四端均使用相同的 [Opus](https://opus-codec.org/) 帧尾密封格式（`TOC | ciphertext | tag | IV | 12 | key index`）、相同 [HKDF](https://datatracker.ietf.org/doc/html/rfc5869) 密钥派生（`LKFrameEncryptionKey`）、相同的可靠数据通道 JSON 信封（`RoomChat`，全端统一 2 分钟同发送者消息聚合）、相同 v3 附件协议（256 KiB AES-256-GCM 分片 + 1 MiB HTTPS 分块、严格 HTTP `206` 128/64 KiB `Range` 分段流控下载及发送者投递摘要/暂存回收核查）以及统一支持 `Chirp-Authorization-Cursors` 增量授权校验，实现完全透明的跨系统语音与文件互传。
+[`Client/apple/Tests/ChirpThemeTests.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Tests/ChirpThemeTests.swift) 在每次构建中按实际 sRGB 解析值核验 9 类文字 × 10 项表面、渐变上 101 个采样点、发言光晕叠加与相机半透明衬边，确保普通正文对比度 **`≥ 4.5:1`**、图形/边界 **`≥ 3.0:1`**：
 
-## 按平台深入阅读
+| 测试组合（iOS / iPadOS） | 浅色对比度 | 深色对比度 |
+| --- | ---: | ---: |
+| 正文 / 卡片表面 | `15.66 : 1` | `14.30 : 1` |
+| 说明 / 页面画布 | `7.04 : 1` | `11.81 : 1` |
+| 主按钮（默认 / 悬停 / 按下） | `6.40` / `8.10` / `9.96` | `8.94` / `10.93` / `7.18` |
+| 房间标题 / 纯白浪花叠加衬底 | `6.02 : 1` | `7.73 : 1` |
+| 发言实线 / 光晕叠加最低值 | `4.10 : 1` | `4.06 : 1` |
+| 全量 9×10 矩阵最低值（文字 / 图形） | `5.09` / `3.16` | `5.32` / `3.61` |
 
-- [Apple 客户端（macOS & iOS）实现详解](/clients/apple)
-- [Android 客户端实现详解](/clients/android)
-- [Windows 客户端实现详解](/clients/windows)
-- [安全扫描与加密链路评估报告](/reference/security-audit)
+### 跨端共享的「海鸥与潮汐」日夜全景原画
+
+Apple、Android（通过 Gradle `prepareTide` 任务）和 Windows 连接页共同引用同一套 `2172 × 724`（`3:1`）的日间与夜间全景原画 [`ChirpTidePanorama.imageset`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset)：日间为海盐蓝、暖白羽毛与微弱金色波光，夜间为深海蓝与银灰浪花。各端按容器比例裁切并依据海鸥锚点保留完整双翼，插画本身不表示安全状态。
+
+<figure class="compact-figure">
+  <img src="/images/tide-day.jpg" alt="Chirp 海盐日间海鸥潮汐全景原画（2172 × 724）" />
+  <img src="/images/tide-night.jpg" alt="Chirp 海盐夜间海鸥潮汐全景原画（2172 × 724）" style="margin-top:0.55rem;" />
+  <figcaption>三端共用的 ChirpTidePanorama 日间与夜间原画（2172 × 724）：用于连接页、房间封面与换钥明细头部</figcaption>
+</figure>
+
+## 共享 Rust 后量子核心（`CHIRP_FRAME_ABI = 2`）
+
+位于 [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native)（Rust `1.100.1`）的同一套源码分别编译为：
+- **Apple**：`ChirpMLSNative.xcframework`（macOS / iOS / iOS Simulator 静态库）
+- **Android**：`libchirp_mls.so`（合并 Rust 核心 + `mls_jni.c` + `voice_receiver.cpp`，覆盖 `arm64-v8a` & `x86_64`）
+- **Windows**：`chirp_mls_native.dll`（由 Go 协议进程 `Chirp.Protocol.exe` 与 C# 共享调用）
+
+它通过 [`ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) 对外暴露统一的 `chirp_mls_call` JSON/CBOR 命令总线和零拷贝 `chirp_voice_*` 帧加解密接口（ABI 版本 `CHIRP_FRAME_ABI = 2`）：
+
+- **内层后量子 TLS 1.3 客户端**：基于 `rustls 0.23`，强制 `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87`，导出 48 字节通道绑定材料 `EXPORTER-Chirp-v6-binding`。
+- **身份、证书与备份**：COSE_Sign1 (`{1: -50}`) 站点委托、清单、设备证书链（≤8）、永久撤销声明、Format v2 `.chirpkey`（Argon2id + AES-256-GCM）、四包承诺 PQ-SAS 与加密好友表。
+- **群组与媒体加密**：OpenMLS 草案套件 `0x0022`（仅允许此套件，无经典算法降级）、`pqKK` 两两认证、65,536 槽二叉树每帧语音棘轮、32 槽 / 500 ms 乱序窗口、对称每接收人 MAC 群聊、以及附件 256 KiB AES-256-GCM 记录加密。
+- **休眠感知时钟**：语音许可与乱序窗口全部基于**单调实时时钟**，系统休眠唤醒后不误判未过期许可。
+
+## 跨平台统一交互与安全契约
+
+除视觉与密码学外，三端还共同遵守以下安全与体验约束：
+- **网络校时门槛**：登录与设备授权前并发校验网络时间源（NTP `UDP 123`），本机时钟与网络时间偏差超过 **2 秒** 时锁定按钮，防止客户端在错误时钟下误接受或拒绝短期凭证。
+- **入房默认静音**：任何平台加入或切换房间后默认静音，远端信令绝不可替用户解除静音。
+- **单账号单活动登录**：在新设备手动登录会接管并结束旧设备会话；退出登录保留本机钥匙串/保险库身份，清空本机账号才删除本地密钥与信任历史。
+- **共享错误码与本地化**：服务端与原生核心错误码统一维护在 [`Client/apple/Shared/ClientError.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientError.swift) 与 [`Errors.strings`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Resources/zh-Hans.lproj/Errors.strings)，并经 [`scripts/sync-errors.mjs`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/scripts/sync-errors.mjs) 同步到本文档站的 [客户端错误码](/reference/error-codes) 速查表。
+
+---
+
+**参考源码**：[`Client/apple/Shared/Views/ChirpTheme.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Views/ChirpTheme.swift) · [`Client/apple/Tests/ChirpThemeTests.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Tests/ChirpThemeTests.swift) · [`Client/apple/MLS/native/Cargo.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [`Client/apple/MLS/native/include/ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h)

@@ -1,48 +1,49 @@
-# 选择和安装客户端
+---
+description: Chirp V6 四端原生客户端系统要求、当前适配与复测进度、版本兼容性及获取与安装说明。
+---
 
-Chirp 的全部核心体验——实时加密通话、临时文字聊天、端到端文件传输以及本地设备密钥保管——均在**原生客户端**中完成；浏览器只负责账号申请、Passkey 身份验证以及管理员的后台管理。
+# 客户端安装与支持平台
 
-::: tip 获取匹配服务器版本的安装包
-请向你的服务器管理员索取客户端安装包与完整的服务器 HTTPS 地址。如果管理员自行更换了服务器的[授权签名密钥](/reference/authorization-keys)（而非使用开源版默认密钥），客户端必须使用由同一套公钥编译构建的安装包，否则登录后会因无法验证服务端授权签名而被拦截。
+Chirp V6 是全面转向后量子密码体系的破坏性大版本。**所有 V5 客户端（含旧版浏览器注册入口）均无法接入 V6 服务端**，请确认下载或自行构建与目标 V6 站点配套的客户端版本。
+
+::: warning 没有网页版通话客户端
+访问部署好的 V6 站点域名（`https://your-domain`）只会看到一张静态的[中英文加入指南页面](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/home/index.html)。注册、登录、空间管理、好友核验与通话均在原生客户端内完成，网页不会向你索要连接码、密码或恢复文件。
 :::
 
-## 各平台系统要求与安装方式
+## 支持平台与系统要求
 
-| 平台 | 最低系统与架构要求 | 安装与分发方式 | 注意事项 |
-| --- | --- | --- | --- |
-| **macOS** | macOS 27 及以上<br>Apple Silicon（`arm64`） | 打开维护者分发的 `.dmg` 镜像，将 Chirp 拖入「应用程序」。 | 开源发布包带有开发者签名并经过 Apple 公证（Notarization）；关闭窗口时默认保留后台通话，完全退出需使用 `Cmd + Q`。 |
-| **iOS** | iOS 27 及以上（`arm64`） | 向管理员取得 `.ipa` 安装包。 | 当前未上架 App Store，需使用你的 Apple 开发者/自签工具签名后安装到 iPhone。 |
-| **Windows** | Windows 11 24H2 及以上<br>`x64`（系统内部版本 ≥ `26100`） | 运行单用户安装包 `Setup.exe` 或 `MSIX` 包。 | `Setup.exe` 内置所需 .NET 与 [WinUI 3](https://learn.microsoft.com/windows/apps/winui/winui3/) 运行时；默认构建未做 Authenticode 代码签名，遇到 SmartScreen 提示时请向管理员核对哈希与来源。Arm64 Windows 尚未验证。 |
-| **Android** | Android 15（API 35）及以上<br>`arm64-v8a` 或 `x86_64` | 安装管理员提供的 `.apk`（单包同时包含两种架构）。 | **Android 17** 访问局域网内自建服务时，需在客户端「我的 → 使用偏好」中授予局域网访问权限；部分厂商定制系统需留意后台保活与 Passkey 管理器兼容性。 |
+四端均由同一套 Rust 后量子核心（[`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native)）驱动，底层协议、加密向量、`.chirpkey` v2 与 `.chirplog` 完全互通：
 
-### 如何快速确认本机版本与架构？
+| 平台 | 最低系统与架构 | 界面与音频框架 | 当前 V6 源码版本 | 当前适配与验证状态 |
+| --- | --- | --- | --- | --- |
+| **macOS** | **macOS 27.0+** · Apple Silicon（`arm64`） | Swift 6 / SwiftUI · Apple 系统处理 + RNNoise `0.2` · LiveKit Swift `2.21.0` | `2026.12.12`（构建 `7`） | **V6 基准参考实现**（全流程、宿主测试与隔离联调完备） |
+| **iOS / iPadOS** | **iOS 27.0+** · `arm64`（iPhone / iPad） | Swift 6 / SwiftUI · Apple 系统处理 + RNNoise `0.2` · LiveKit Swift `2.21.0` | `2026.12.12`（构建 `7`） | **V6 基准参考实现**（含后台静默恢复、生物识别重登与缩略图扩展） |
+| **Android** | **Android 15+（API 35+）** · `arm64-v8a` / `x86_64` | Kotlin / Jetpack Compose Material 3 · Core-Telecom · LiveKit `2.31.0` + RNNoise | `2026.12.12`（构建 `1` / `versionCode 26`） | **开发版已接入 V6**（已在 API 35 / 37 模拟器完成网关、SFU 与界面联调；真机声学与实机跨端互通见[复测清单](/development/testing)） |
+| **Windows** | **Windows 10 1809（17763）+**（含 LTSC 2019）与 Windows 11 · `x64` | `.NET 11` WinUI 3 + Go 协议子进程 · WASAPI / Sonora AEC3 + AGC2 + RNNoise | `2026.12.13.1` | **开发版已接入 V6**（已在 Windows 11 构建并测试独立 EXE 安装包；LTSC 真机与 Apple 双端硬件复测进行中） |
 
-- **Mac**：点击屏幕左上角苹果菜单 ` → 关于本机`，查看芯片类型（需为 M 系列 Apple 芯片）和 macOS 版本。
-- **Windows**：按下 `Win + R`，输入 `winver` 回车查看「版本号」与「OS 内部版本」（须不低于 `26100`）；在「设置 → 系统 → 系统信息」中确认系统类型为「基于 x64 的处理器」。
+## 获取与安装方式
 
-## 首次启动与登录方式
+1. **从 GitHub Releases 获取预编译包**：访问 [YouZiFeiLe/Chirp Releases](https://github.com/YouZiFeiLe/Chirp/releases)，核对版本号是否为对应的 V6 批次，并尽量核对发布页提供的校验信息。
+2. **从源码自行构建**：对于希望自行签名安装到真机（尤其是 iPhone / iPad 需要个人 Apple Development 签名，或 Windows 需要自有 Authenticode 签名、Android 需要自有发布签名）的小组，可直接按照[各平台客户端构建](/development/clients)在本地编译打包。
 
-1. **填写完整服务器地址**：打开 Chirp 后，输入管理员给你的完整 HTTPS 地址。如果服务器使用了自定义端口，**必须保留端口号**（例如 `https://voice.example.com:8443`）。正式发行版客户端强制要求 HTTPS；只有面向开发调试的 Debug 构建才允许连接 `localhost` 的 HTTP 地址。
-2. **确认服务器信息**：客户端会自动请求服务发现接口并校验服务器版本策略。确认显示的服务器地址无误后，选择以下任意一种方式登录：
-   - **本机 Passkey 登录**：拉起系统浏览器或认证弹窗，使用本机或密码管理器中的 [Passkey](https://fidoalliance.org/passkeys/) 验证后自动回调客户端（回调协议为 `cn.youzifeile.chirp://`、`cn.youzifeile.chirp.windows://` 或 `cn.youzifeile.chirp.android://`）。在 Windows 上，浏览器页完成验证后会通过最多 **60 秒**指数退避轮询确认协议客户端已顺利接管回调，防止系统拦截自定义 URL Scheme 导致无响应。
-   - **手机扫码登录**（macOS、Windows、Android 均支持）：在客户端登录页生成一次性登录二维码，用已经存有该账号 Passkey 的手机扫描二维码并打开 `/device` 页面确认即可，非常适合桌面端没有同步 Passkey 的情况。每个扫码请求有效期为 **3 分钟**且仅限使用一次。
-3. **等待管理员批准或恢复身份**：尚未获批的成员需要先在浏览器完成登记并等待审批；已获批的成员则继续完成加密身份初始化或设备授权。[第一次和朋友通话](/guide/first-call)
+## 各平台安装与权限提示
 
-<PasskeyQrLoginDiagram />
+### macOS 与 iOS / iPadOS
 
-::: tip 冷启动恢复与本机解锁（2026.11.27-1 起）
-完成一次 Passkey 登录并在支持的设备上开启或保存本地恢复凭证后，若关闭应用或进程被系统回收，在原业务凭证有效期（**20 小时**与设备叶证书到期时间的较早者）内重新打开 Chirp，客户端会自动唤起系统本机验证（iOS/macOS Face ID 或 Touch ID / Mac 密码、Android 强生物识别，或 Windows 通用设置中主动开启的 Windows Hello）直接恢复登录，无需再次跳转浏览器或扫码。主动点击「退出登录」或凭证到期后仍需重新使用 Passkey。[登录恢复原理与版本说明](/changelog/2026-11-27-1)
-:::
+- **权限按需申请**：静音加入房间不会请求麦克风权限；仅在你点击「开麦」或运行「本机麦克风测试」时请求麦克风权限（拒绝后仍可只收听）。扫码时会请求摄像头权限，也可以始终改用「从图片导入」读取二维码。
+- **macOS 窗口与单实例**：Mac 端强制单实例运行；**关闭主窗口会自动静音，但通话仍会继续**，可通过菜单栏「通话」重新唤回或点「离开」彻底结束通话。
+- **iOS 真机安装**：如使用个人开发团队从源码安装，主应用与内嵌缩略图扩展 `cn.youzifeile.chirp.thumbnails` 必须使用同一个开发团队签名。
 
-## 常见安装与登录问题
+### Android
 
-- **Windows 安装程序无法运行或报错**
-  请先用 `winver` 核对系统是否为 Windows 11 24H2（内部版本 `26100`）及以上且为 `x64` 架构。
-  > [!WARNING] 卸载 Windows 版会清除本地设备身份
-  > `Setup.exe` 的卸载程序会清理应用数据目录（包含本机设备私钥与设置）。升级或重装前，请务必确认手头仍有可用的 `.chirpkey` 恢复文件与密码，或留有另一台仍处于授权状态的旧设备！
-- **客户端提示「版本过旧，需要更新」**
-  管理员已在管理台提高了该平台的最低版本要求（`minimum_version` / `minimum_build`）。请联系管理员获取新版安装包。正在进行中的旧会话通常不受影响，但下次重新登录时必须升级。
-- **提示「服务器配置无效」或「时间校验失败」**
-  - 检查输入的 URL 是否准确，以及设备当前网络能否访问该域名。
-  - 若客户端提示 `NETWORK_TIME_REQUIRED`，说明设备本地系统时间与网络标准时间偏差过大，或 UDP 123（[NTP](https://datatracker.ietf.org/doc/html/rfc5905)）校时受阻，请开启系统自动对时后重试。
-  - 若连接正常但提示授权签名无法验证，请向管理员确认客户端公钥是否与服务端签发种子匹配。[故障排查](/hosting/troubleshooting)
+- **包名与独立数据**：Debug 与 Release 包名均为 `cn.youzifeile.chirp.android`，V6 使用独立的本机身份存储，不会读取、迁移或降级兼容 V5 身份。
+- **权限说明**：开麦、扫码、系统通话通知以及 API 37 环境下连接局域网测试站点会按需申请对应权限；默认 Release 构建不附带签名密钥，如从社区或管理员处获取 APK，请确认其来源与签名指纹一致。
+
+### Windows
+
+- **独立安装程序**：官方 Inno Setup 7 安装包（`Chirp-Windows-<版本>-x64-Setup.exe`）采用 Windows App SDK 自包含部署，默认安装至当前用户目录 `%LOCALAPPDATA%\Programs\Chirp`，无需管理员权限即可安装。
+- **本地数据与卸载警告**：身份库与缓存位于 `%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\V6`（受当前 Windows 用户 DPAPI 及可选 Windows Hello 保护）。**卸载程序会清理对应的 Windows Hello 密钥与本机身份库**，卸载前请务必确认已妥善保存 `.chirpkey` 与密码，或已有另一台可登录的设备。
+
+## 安装完成后
+
+准备好管理员给的 `chirp://connect` 连接码后，继续阅读[第一次通话](/guide/first-call)完成入站、注册与首次互认。

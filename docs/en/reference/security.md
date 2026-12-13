@@ -1,82 +1,73 @@
-# Encryption & Security Boundaries
+---
+description: "Chirp V6 security boundaries and compromise impact: visibility across network, proxy, Go, LiveKit, admins, and members; what \"E2EE Ready\" proves; three anti-rollback stores; compromise matrix; and incident response."
+---
 
-Chirp is built around one invariant: **even if your server or media relay is compromised, the server cannot decrypt voice audio, text chat, or transferred files**. All four native clients share one Rust core handling OpenMLS group crypto, device certification, and `.chirpkey` recovery, integrated with OS keystores (Apple Keychain, Android Keystore, Windows DPAPI) and patched WebRTC receivers.
+# Security Boundaries & Compromise Impact
 
-Below is the complete map of credentials, key lifetimes, device trust verification, smooth rotation gates, and explicitly accepted security boundaries. [V5 E2EE Protocol](/en/reference/e2ee-v5) · [Security Audit & E2EE Review](/en/reference/security-audit) · [Attachment Transport](/en/reference/attachments)
+Chirp V6 encrypts **voice payloads, chat text, file contents, thumbnails, and pairwise audio status boxes** end-to-end between verified member devices. Equally important is clarity on what E2EE does **not** hide: **the server sees who signs in, who joins which room, timing, and approximate ciphertext lengths**; voice frames keep the Opus TOC byte readable; and legitimate recipients can save files, screenshot, or record audio.
 
-## Key Hierarchy & Dual-Slot Rotation Overview
+## Visibility Matrix Across Roles
 
-<KeyHierarchyAndRotation />
-
-## Credentials, Cryptographic Material & Lifetimes
-
-Access credentials (Passkeys, Bearers, LiveKit JWTs) prove admission to servers and SFUs; **decryption capability belongs exclusively to OpenMLS keys bound to SAS-verified devices and current `entry_id` sessions**:
-
-| Material | Storage & Creation | Expiry & Retirement |
+| Role | Visible During Normal Operation | Not Visible |
 | --- | --- | --- |
-| **Passkey Private Key** | User device / password manager (server stores public key only). | Long-lived; deleting server accounts does not delete user Passkeys remotely. |
-| **WebAuthn Challenge** | Temporary server SQLite record. | Single-use; browser ceremony expires in **5 minutes**. |
-| **Browser Session Cookie** | Digest in DB; `HttpOnly; SameSite=Strict` (`Secure` over HTTPS) in browser. | Up to **8 hours**; revoked immediately on role change, disable, or sign-out. |
-| **Native Auth Code** | Digest in DB bound to S256 PKCE + platform scheme. | Single-use, expires in **1 minute**. |
-| **Phone QR Claim** | Server short-lived record bound to client verifier. | Expires in **3 minutes**; exchanged for Setup Grant without dropping old session until activation. |
-| **Identity Setup Grant** | Short-lived credential bound to Origin, account, PKCE, and challenge. | **5 minutes**; activates/pairs a device only—grants no directory or room access. |
-| **Native Bearer Token** | SHA-256 digest on server; RAM-only on client. | Earlier of **20 hours** or device leaf cert expiry; atomically superseded by new device login or cold-launch resumption rotation. |
-| **Login Resumption Token (`resume_token`)** | SHA-256 digest + bound `origin`/`platform`/`login_id` on server; sealed behind OS per-use auth on client (Apple `biometryCurrentSet`/`userPresence` Keychain, Android `BIOMETRIC_STRONG` + Keystore RSA, Windows opt-in Hello KSP `NCryptDecrypt`). | Shares the **exact `expires_at` deadline** of initial sign-in; requires fresh V5 device signature over a 1-minute challenge; cleared immediately on logout, takeover, or revocation. [Release Note](/en/changelog/2026-11-27-1) |
-| **Room Preflight Proof** | [HMAC-SHA256](https://datatracker.ietf.org/doc/html/rfc2104) signed by an in-memory `app` secret. | Up to **30 seconds**; invalidated on `app` restart or room password update. |
-| **Room Entry (`entry_id`)** | Server SQLite record tying `login`, `room`, and `entry`. | **30 seconds** renewed by group join or 2s heartbeat, bounded by login lifetime. |
-| **LiveKit JWT** | Signed with shared `keys.json` between `app` and `livekit`. | Default **5 minutes**; allows publishing mic, subscribing tracks, and sending data frames only. |
-| **Account [Ed25519](https://datatracker.ietf.org/doc/html/rfc8032) Root Key** | Generated locally on first approved login from CSPRNG. | **Never written to disk, Keychain, or server**; lives transiently in RAM during setup/restore. |
-| **`.chirpkey` Recovery File** | Offline encrypted backup exported by user (Argon2id + AES-256-GCM). | Valid indefinitely unless passphrase lost or replaced. [Format Spec](/en/reference/chirpkey) |
-| **Device Ed25519 Identity** | Per-origin, per-account isolated OS keystore (Data Protection Keychain / Android Keystore / DPAPI). | Retained across sign-out to authorize future hardware; max **5-year** lifetime, depth **8**. |
-| **Auth Snapshot Seed** | Server signing seed (`authorization-key`). | Replaceable with private seed for exclusive signing authority. [Signing Keys](/en/reference/authorization-keys) |
-| **Auth Snapshot Cache** | Refreshed every 20s with fresh nonce (using `Chirp-Authorization-Cursors` for incremental deltas when in-memory state matches); client persists `(version, hash, receipt)` checkpoints. | Valid **60 seconds** from request start (`ContinuousClock`); revocations are immutable and immediately halt auth, calls, and attachments upon local confirmation. |
-| **MLS Session Keypair** | Ephemeral RAM keypair bound to current `entry_id`. | Destroyed on room exit; fresh `KeyPackage` generated per round. |
-| **MLS Exporter Sender Keys** | Native RAM exclusively. | Smooth swap overlaps dual slots briefly, overwriting retired slots with CSPRNG bytes +1s post-switch. |
-| **Attachment File Key** | Random 256-bit key per transfer sent over encrypted chat channel. | Lives solely inside revocable `AttachmentLease` RAM; wiped on exit or cache clear. |
+| **Transit Network / ISP** | Outer TLS endpoints, packet sizes, timing, UDP `7882` pacing | Inner HTTP/2 paths, accounts, rooms, or any E2EE room content |
+| **Outer Reverse Proxy (Nginx)** | Public home page, discovery manifest, `/v6/tunnel` upgrades, attachment chunk URLs, single-use Bearer tickets, `Range`, ciphertext sizes | Inner PQ TLS 1.3 requests (`/login`, `/admin`, `/room/signal`) and all E2EE content |
+| **Go Server** | Accounts, device chains, nicknames/avatars, approvals, auth queries, SAS relay endpoints, admitted/waiting membership, room password (stored as salted Argon2id), chat kind/seq/size, file recipients & ciphertext SHA-384, and in-memory waiting-room trust reports (cleared on completion) | Voice, chat text, filenames/MIME/thumbnails, file plaintext & keys, friend tables & private notes, PQ-SAS digits |
+| **LiveKit SFU** | Room IDs, random media aliases, internal signaling, IPs, tracks, Opus `TOC`, frame indices, random nonces, lengths & timing | Voice plaintext and account identity mapping (alias→entry lives only in Go) |
+| **In-App Administrator** | Space Management approvals, rooms, members/devices, and maintenance controls (host root also sees disk/network/processes) | **Zero access** to E2EE room keys; admins must still mutually verify devices to join calls |
+| **Other Signed-In Members** | Lobby room names, descriptions, password flags, admitted members & waiting counts (not waiting identities); auth directory of active devices | Content of any room they are not admitted to, plus other users' private notes |
 
-## Device Identity, Pairing & SAS Trust
-
-<DeviceTrustTreeDiagram />
-
-Chirp V5 (`chirp-mls-authenticated-v5`) supports only decentralized mutual-trust room contexts (`MutualRoom`), having removed legacy host whitelists and store migrations: Rust and platform clients independently check certificate chains, `entry_id` bindings, MLS keys, and `ReadyProof` (`Chirp epoch ready v5`) member confirmations, **never trusting server-provided `ready` flags alone**.
-
-### 1. Binding the Account Root Identity
-
-After approval and Passkey auth (5m Setup Grant), the first device creates an account root + candidate device key, exports `.chirpkey`, enforces a 5s safety wait, and signs a one-time challenge. Concurrent initial bindings serialize in SQLite so only the first wins; dropped responses resume cleanly with the staged candidate material without losing the exported root. [Setup Source](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/identity_setup.go)
-
-### 2. Device-to-Device QR Pairing (`chirp-device-pair-v1`)
-
-1. **Signed request & SAS commitment**: New device builds a signed request QR (valid **≤ 5 minutes**, capped by Setup Grant) binding Origin, account ID, root key, candidate key, nonce, and pre-committed SAS material.
-2. **Immutable server relay**: Short-lived relay (512 global slots, 3 per account) fixes the initial Offer digest to block swap/tamper attacks while remaining retry-idempotent.
-3. **Camera scan or image import**: Old device scans via camera or imports a single QR image (≤ 8 MiB, ≤ 4096 px/side via Vision/Core Image on Apple, ZXing on Android/Windows). **When importing images, the old device hides its computed SAS codes and requires manual entry of all 3 groups from the new device's screen** (3 wrong tries abort pairing).
-4. **Biometric approval & seamless takeover**: Both roles verify distinct [vodozemac](https://docs.rs/vodozemac/0.11.2/vodozemac/sas/) ([X25519](https://datatracker.ietf.org/doc/html/rfc7748) / HKDF / MAC) authenticators. Approving issues the cert without kicking the old device; handoff occurs only once the new device activates login. [Pairing Protocol](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/device_pairing.go)
-
-::: info Chain Depth & Independent Revocation
-Device certs nest up to **8 levels** and last up to **5 years**. Revoking an ancestor stops it from issuing future certs **without** invalidating already-issued descendant devices. `.chirpkey` can always enroll a *brand-new* device, never revive a revoked device or banned account.
+::: tip Unpadded Lengths & Non-Anonymity
+Chat and attachment records are not padded; knowing total attachment ciphertext length `L` reveals record count `ceil(L / 262160)` and exact plaintext size `L - 16 × records`. **Confidentiality is not metadata anonymity.**
 :::
 
-### 3. In-Room SAS Verification
+## What "E2EE Ready" Actually Proves
 
-- **Trust binds devices, not handles**: Friend lists are UI conveniences only; every unverified peer triggers a full-room lock across voice, chat, and files until pairwise SAS verification completes out-of-band. [SAS State Machine](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/security.rs)
+Clients display **E2EE Ready** when the local call state is `active`, a local media permit is valid, and WebRTC media is connected:
+1. **Candidate keys ≠ active traffic**: Selected newcomers may derive candidate group material before switching, but compliant clients never send or deliver traffic until receiving and verifying `switch` on `/room/events`.
+2. **Per-peer verification**: Each device checks inbound `consent`/`ready` MACs and relies on Go to collect matching `accept` votes before issuing `switch`.
+3. **Malicious server limits**: A rogue server can hide revocations, delay events, or partition members into split rooms, yet **cannot** add a verified friend to your local table or forge a device certificate under an existing account root. High-assurance calls should confirm complete attendance out-of-band.
 
-### 4. Snapshot Freshness & Blacklist Enforcement
+## Three Independent Local Anti-Rollback Stores
 
-Clients request signed history snapshots every **20 seconds**; responses stay valid for at most **60 seconds from request initiation (`ContinuousClock`)**. Clients persist highest checkpoints and reject empty or regressed snapshots. Apple and Windows update blacklists alongside fresh snapshots while enforcing known revocations offline; Android requires **both** snapshot signature and blacklist fetch to succeed before advancing the deadline.
+Clients persist three monotonic histories in local non-synced secure storage (Apple Keychain `cn.youzifeile.chirp.identity.v6`, Windows DPAPI vault, Android `IdentityVault`):
 
-## Group Keying, Gating & Smooth Rotation
-
-<GroupStateMachineDiagram />
-
-1. **Group setup (`collecting → welcoming → confirming → ready`)**: Rooms advance `generation` on roster shifts/rebuilds and `key/{key_epoch}` on scheduled rotations. All `/v1/group/` mutations carry Ed25519 signatures (`Chirp group request v5`) over exact paths and body SHA-256. [Action Validator](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/action.go)
-2. **2s heartbeats & 3s media leases**: Heartbeats keep room membership alive (6s timeout, 12s handshake timeout; skipped while awaiting manual SAS confirmation), whereas active transmission requires renewing a **3-second monotonic media lease** approximately every second; LiveKit internal webhooks and fallback reconciliation sweeps enforce database eligibility and evict unauthorized connections. [Session Cleanup](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sessions.go) · [LiveKit Webhook](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/livekit_webhook.go)
-3. **Dual-slot rotation, queued smooth join & hard age limits**: Server triggers routine rotation every **60 seconds** (pre-installing candidate slot `min(12s, interval/2)` early) and supports out-of-room smooth trusted join (`admit_consent` under `Chirp smooth join consent v1`, queueing up to 64 concurrent waiters per room with `429 JOIN_QUEUE_FULL` when full, and prompting for user confirmation before falling back to a key-changing normal join when occupied or already in a call; see [Smooth Trusted Room Join](/en/changelog/2026-12-02-n5-alpha#smooth-join) and [Join Queue](/en/changelog/2026-12-06-b1-alpha#join-queue)); both `join` and `admit_prepare` strictly require `smooth_join: true` and `smooth_rotation: true`. Previous slots overwrite with CSPRNG bytes +1s post-switch. Regardless of server timers, clients independently trigger rebuild at **90s** key age, **hard-halt at 120s**, and immediately expire active and staged keys on monotonic clock faults. Room timers display advisory `room_information` metadata (`update_reason`: `initial_connection`, `members_changed`, `scheduled_rotation`, or `connection_recovery`). [Public Info Source](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/public_info.go)
-4. **Local mic intent & no-fallback DataChannels**: Patches block server-triggered unmutes, and outbound chat re-checks lease + provider state right before dequeuing into WebRTC. [Chat Patch](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Patches/livekit-ephemeral-chat.patch)
-
-## Accepted Risks & Explicit Security Boundaries
-
-| Dimension | Enforced Guarantee | Explicitly Outside Threat Model |
+| Local Record | Attack Caught | Inherent Limit |
 | --- | --- | --- |
-| **Content confidentiality** | Servers & SFU see zero plaintext media/chat/files; unverified devices blocked. | Compromised endpoints, mistakenly confirming wrong SAS digits, or malicious authorized callers recording locally. |
-| **Metadata** | Chat text and original filenames stay off server storage. | Servers observe accounts, room attendance, public IPs, session duration, and encrypted packet cadence/sizes. |
-| **Forward secrecy & memory** | 60s rotation / 120s hard ceiling; retired secrets wiped from native slots. | Per-frame ratcheting; sub-second frames already queued inside OS/WebRTC C++ buffers; allocator-retained memory pages. |
-| **Revocation latency** | Anti-rollback checkpoints block stale snapshots; max 60s propagation bound. | Instantaneous sub-60s global push without server cooperation; default open-source seed shares verification root unless replaced. [Signing Keys](/en/reference/authorization-keys) |
+| **Site Pin** (normalized host+port → `sid`, root fingerprint, max `generation`) | Site swap, root tampering, online generation downgrade | Offline devices that never saw a new generation may still accept an unexpired older delegation |
+| **Auth History** (site + target account → max `members.revision` & known permanent bans/revocations) | Replaying stale snapshots or "unbanning" a known revoked device/account | Same revision may omit unqueried devices |
+| **Friend Sync History** (site + own account → max `account_sync.version` & accepted ciphertext SHA-384) | Friend table rollback or same-version ciphertext substitution | A fresh recovered device without local history may accept an older or empty table |
+
+None of these three histories travel inside `.chirpkey` or pairing. Never wipe local identities to bypass a conflict warning without out-of-band verification.
+
+## Material Compromise Impact Matrix
+
+Assuming **only the listed item** is exposed (a fully compromised host OS exposes live memory and on-screen plaintext simultaneously):
+
+| Compromised Artifact | Impact & Containment |
+| --- | --- |
+| **Device Login Private Key (ML-KEM-1024)** | Impersonates that device's login/account session; does not expose signing, peer, or friend sync keys |
+| **Device Peer Private Key (ML-KEM-1024)** | Affects future PQ-SAS and `pqKK` handshakes; still gated by login, auth, and room roster |
+| **Device Signing Private Key (ML-DSA-87)** | Can sign child device certs or self-revocations; revoking it **does not** auto-revoke already registered child devices |
+| **32B Friend Sync Key** | Exposes friend table & private notes; writes still require login + monotonic version |
+| **Decrypted `.chirpkey` Plaintext** | Exposes both 32B account root seed and 32B sync key — **recovering does not rotate them** (though normal recovery still requires admin approval) |
+| **Encrypted `.chirpkey` / `.chirproot`** | Enables offline Argon2id password guessing; if password also leaks, treat as plaintext compromise |
+| **Site Online Private Key (`online.key`)** | Compromises site tunnel identity and device-status signing during that delegation; **forged permanent bans may stick in client caches** |
+| **Offline Site Root (`.chirproot` + password)** | Compromises future site delegations; rotating online keys alone cannot restore root trust — deploy a fresh site |
+| **`livekit.keys`** | Grants LiveKit token/routing control; **cannot log into Chirp accounts or decrypt any voice or chat** |
+| **Voice leaf / subtree / chat `msgKey` / `chain_i` / file key** | Scoped strictly to that frame, range, message, remaining current round (≤ 60–120s), or single file; already-delivered file keys cannot be recalled |
+
+## Revocation Windows & Incident Response
+
+Authorization refreshes every **20s** (`60s` snapshot TTL); media permits renew every **1s** (max `3s` TTL); routine rotation runs at **60s** (`120s` hard cutoff); leave/revoke cuts off voice with **0ms** grace. Because routine rotation still delivers new rounds to any device remaining in the roster, **revoke compromised devices first and verify roster removal**.
+
+| Incident | Immediate Playbook |
+| --- | --- |
+| **SAS digits, fingerprint, or roster mismatch** | Cancel immediately, stop speaking/sending, leave the room, and verify out-of-band |
+| **Lost or mis-approved device** | Permanently revoke from another trusted device or ask admin to permanently ban; audit child devices and notify friends to untrust |
+| **`.chirpkey` + password suspected exposed** | Ask admin to block suspicious recovery requests; because recovery preserves root & sync keys, ban the old account and re-register fresh if confirmed |
+| **Site root, `online.key`, or DB history suspect** | Isolate Nginx ingress, stop `app`, pause deploys, and run the [Three-History Audit](/en/hosting/maintenance#three-histories) before deciding whether to reuse or rebuild |
+
+---
+
+**Source references**: [`internal/store/devices.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/devices.go) · [`Client/apple/Shared/AuthorizationAuthority.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AuthorizationAuthority.swift) · [`Client/apple/Shared/DeviceIdentityStore.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DeviceIdentityStore.swift) · [`.github/SECURITY.md`](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md)

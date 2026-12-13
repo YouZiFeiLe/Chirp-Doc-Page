@@ -1,87 +1,121 @@
+---
+description: 将 Chirp V6 接入宿主机或容器中已有的 Nginx 与 HTTPS 证书，含完整的 V6 路由白名单、WebSocket 隧道和 1 MiB 附件分块配置。
+---
+
 # 接入已有 Nginx 和证书
 
-如果你的服务器上已经运行着 Nginx，并且已经为目标域名申请了有效的 HTTPS 证书，可以选择这条路线：让现有的 Nginx 继续负责 TLS 终止和证书自动续期，Chirp 的 Compose 仅启动后端 `app` 与媒体节点 `livekit`。
+如果服务器已经运行 Nginx（或同机其他 HTTPS 反向代理）并维护着受信任的 TLS 证书，只需关闭内置 SWAG profile，让 `app` 在受控地址监听 `18115/TCP`，再由 Nginx 精确转发 V6 的外层路由即可。
 
-开始前，请确认你已完成[域名、端口与 Docker 准备](./index.md)，现有证书覆盖 Chirp 专用域名，且公网已放行 `443/TCP` 到 Nginx、放行 `7882/UDP` 到媒体主机。
+## 第一步：配置 `.env` 并启动服务
 
-## 第一步：配置并启动后端服务
+在仓库根目录（或独立部署目录，包含根目录 [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) 及 `deploy/start.sh`、`deploy/site.sh`）创建 `.env`：
 
-登录运行 Chirp 后端的主机，进入部署目录创建权限受限的 `.env` 文件：
+<<< @/.vitepress/snippets/existing-nginx.env
 
-```sh
-cd ~/chirp
-touch .env && chmod 600 .env
-nano .env
-```
+请将三个值替换为真实配置：
+- `CHIRP_PUBLIC_ORIGIN`：真实站点地址（小写 `https://`，无尾斜杠与路径）。`deploy/start.sh` 会明确拒绝 `https://voice.example.org`、`https://chirp.example.org` 等示例占位值。
+- `CHIRP_RTC_NODE_IP`：LiveKit 所在主机可达的**公网 IPv4**。
+- `CHIRP_HTTP_PUBLISH_IP`：按反向代理位置选择（见下节）；同机原生 Nginx 务必保持 `127.0.0.1`，避免将明文 `18115/TCP` 暴露到公网接口。
 
-如果你的 Nginx 直接安装在同一台宿主机的操作系统上（即「同机原生 Nginx」），只需写入以下两行。请将 `CHIRP_PUBLIC_ORIGIN` 改为客户端访问的完整 HTTPS 地址，将 `CHIRP_RTC_NODE_IP` 改为媒体主机的公网 IPv4（Nano 中按 `Ctrl+O` 回车保存，`Ctrl+X` 退出）：
-
-<<< @/.vitepress/snippets/existing-nginx.env{dotenv}
-
-根据你的已有 Nginx 与 Chirp 后端之间的网络位置，选择对应的一组上游地址与后端配置：
-
-| 已有 Nginx 的部署形态 | 业务上游（`chirp_app_backend`） | 信令上游（`chirp_livekit_backend`） | 后端补充设置 |
-| --- | --- | --- | --- |
-| **同机原生运行**（Nginx 装在宿主机） | `127.0.0.1:18115` | `127.0.0.1:7880` | 直接使用上方两行 `.env` 即可。两个 TCP 端口默认只绑定宿主机回环接口。 |
-| **异机独立部署**（通过内网或 VPN 互联） | 例如 `10.0.0.20:18115` | 例如 `10.0.0.20:7880` | 在 `.env` 中追加 `CHIRP_HTTP_PUBLISH_IP=10.0.0.20`（填后端真实的私网/VPN IP），且防火墙仅允许 Nginx 来源访问这两个 TCP 端口。 |
-| **同机 Docker 容器**（Nginx 运行在另一个容器） | `app:18115` | `livekit:7880` | 需让 Nginx 容器加入 Chirp 的 Compose 网络，使容器 DNS 能直接解析 `app` 和 `livekit`。 |
-
-启动 `app` 与 `livekit`（不启用 `https` profile，因此不会启动内置 Nginx）：
+执行启动脚本（空站点会自动完成隔离初始化并拉起 `app` 与 `livekit`）：
 
 ```sh
-sudo docker compose config --services
-sudo docker compose up -d --wait app livekit
-sudo docker compose ps
+sh deploy/start.sh
 ```
 
-正常情况下，`config --services` 会列出 `app` 和 `livekit` 两项，启动完成后两者的状态均应为 `healthy`。
-
-如果你的 Nginx 运行在同机的另一个 Docker 容器中，还需要将它接入 Chirp 的默认网络（请将 `my-nginx` 替换为你的实际容器名称）。对于由另一个 Compose 项目管理的 Nginx，建议将该网络正式写入其 `compose.yaml`，避免重建代理容器后网络断开：[持久化代理容器的网络配置](./operations.md#已有-nginx-容器的持久网络配置)
-
-```sh
-sudo docker network connect chirp_default my-nginx
-```
-
-## 第二步：配置 Nginx 反向代理规则
-
-登录 **Nginx 所在服务器**，下载项目提供的站点配置模板：[查看 Nginx 站点模板](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/nginx-upstreams.example.conf)
-
-```sh
-curl -fL https://raw.githubusercontent.com/YouZiFeiLe/Chirp/main/deploy/nginx-upstreams.example.conf -o chirp-nginx.conf &&
-  nano chirp-nginx.conf
-```
-
-根据你的 Nginx 现状修改并应用该文件：
-
-1. 将模板顶部的 `chirp_app_backend` 和 `chirp_livekit_backend` 两个 `upstream` 地址改为上一步表格中对应的一组。
-2. 把 `server_name` 替换为你的 Chirp 域名，把 `ssl_certificate` 与 `ssl_certificate_key` 指向已有证书链和私钥的真实路径。
-3. 将配置放入 Nginx 配置体系：
-   - **该域名尚未创建任何站点配置**：直接把修改后的文件安装到 Nginx 的 `conf.d` 目录（以 Debian 默认布局为例）：
-     ```sh
-     sudo install -m 0644 chirp-nginx.conf /etc/nginx/conf.d/chirp.conf
-     ```
-   - **该域名已有现成的 HTTPS 站点配置**：保留你原有的监听端口与证书配置；将 `upstream`、`map` 和 `limit_req_zone` 这几段放在全局 `http` 上下文（注意不要重复定义）；再将模板 `server` 块中的代理通用头和各 `location` 规则合并进现有 `server` 块中，替换同路径旧规则。
-
-::: info 反向代理路径分工说明
-- `/rtc` 及子路径：启用 WebSocket 升级头与长连接超时，转发至 LiveKit 信令端口 `7880/TCP`。
-- `/authorization/v5/`：转发至 `app:18115`，禁用缓存并开启请求限流。
-- `/twirp/` 与 `/internal/`：直接返回 `404`，防止内部接口暴露到公网。
-- `/` 其余路径：转发至 `app:18115`，并关闭 `proxy_buffering` 以确保 SSE 事件流实时送达客户端。
+::: warning 首次启动后立刻取走根备份
+空站点初始化完成后，`root-backup/` 中会生成 `server-root.chirproot` 与 `root-password.txt`。请立即下载、校验 SHA-256、**分开离线保管**，然后删除部署机上的 `root-backup/`。
 :::
 
-## 第三步：检查语法并重载 Nginx
+## 第二步：根据反向代理位置调整上游地址
 
-原生安装于宿主机的 Nginx 执行：
+| 反向代理位置 | `CHIRP_HTTP_PUBLISH_IP` 建议 | Nginx `proxy_pass` 目标 | 注意事项 |
+| --- | --- | --- | --- |
+| **同机原生 Nginx**（推荐） | `127.0.0.1` | `http://127.0.0.1:18115` | 最简单安全，检查宿主机防火墙未把 18115 转发至公网 |
+| **同机容器中的 Nginx** | 保持 `127.0.0.1` 或不发布端口 | `http://app:18115` | 容器内 `127.0.0.1` 指向容器自身；将 Nginx 加入同一受控 Docker 网络并限制其他无关容器加入 |
+| **异机独立 Nginx** | 仅监听内网/VPN 接口 IP | `http://<内网IP>:18115` | 外层 HTTPS 终止后，附件单次分块票据会经此链路传输，**必须走受保护私网或加密隧道** |
 
-```sh
-sudo nginx -t && sudo systemctl reload nginx
+## 第三步：配置 Nginx V6 路由白名单
+
+V6 对外仅暴露 **7 类必要路径**，其他任何路径（尤其是旧版的 `/rtc` 与 `/admin`）必须返回 `404`。
+
+将下方模板（来自 [`deploy/nginx-upstreams.example.conf`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/nginx-upstreams.example.conf)）放入已有 Nginx 的 `http` 上下文，替换 `server_name`、证书路径及按需调整 `proxy_pass`：
+
+```nginx
+map $http_upgrade $chirp_connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+server {
+    listen 443 ssl;
+    server_name voice.example.org;
+    ssl_certificate /path/to/chirp/fullchain.pem;
+    ssl_certificate_key /path/to/chirp/privkey.pem;
+
+    access_log off;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_request_buffering off;
+
+    # 可选：暴露内置双语静态首页与资源；若不需要公开落地页，可删除这两行让 / 返回 404
+    location = / { proxy_pass http://127.0.0.1:18115; }
+    location /assets/ { proxy_pass http://127.0.0.1:18115; }
+
+    # 健康与存活检查（仅支持 GET；HEAD 会返回 404）
+    location = /livez { proxy_pass http://127.0.0.1:18115; }
+    location = /healthz { proxy_pass http://127.0.0.1:18115; }
+
+    # 站点后量子发现清单（非空 application/cbor）
+    location = /.well-known/chirp/v6 { proxy_pass http://127.0.0.1:18115; }
+
+    # 外层 WebSocket 载体，内部承载 ML-KEM-1024 / ML-DSA-87 TLS 1.3 + HTTP/2
+    location = /v6/tunnel {
+        proxy_pass http://127.0.0.1:18115;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $chirp_connection_upgrade;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # 房间加密附件分块直传（严格匹配 64 位小写 hex ID 与非负整数块号，上限 1 MiB）
+    location ~ "^/v6/transfers/[0-9a-f]{64}/chunks/(0|[1-9][0-9]*)$" {
+        limit_except GET PUT { deny all; }
+        client_max_body_size 1m;
+        proxy_pass http://127.0.0.1:18115;
+    }
+
+    # 关闭包括 /rtc 和 /admin 在内的全部其余路径
+    location / { return 404; }
+}
 ```
 
-容器化运行的 Nginx 则通过 `docker exec` 校验并重载（替换 `my-nginx` 为实际容器名）：
+### 各项转发要求核对
+
+| 外层请求 | 必须遵守的代理规则 |
+| --- | --- |
+| `GET /`、`HEAD /`、`/assets/*` | 保留 `Accept-Language` 与 `Vary`（浏览器首选中文返回简体中文落地页，其余或缺失头返回英文） |
+| `GET /livez`、`GET /healthz` | 仅接受 `GET`；`curl -I`（`HEAD`）会返回 `404` |
+| `GET /.well-known/chirp/v6` | **禁止缓存、禁止重定向**。客户端不会跟随发现请求的任何 `301`/`302` 重定向，且要求响应头精确为 `application/cbor` |
+| `GET /v6/tunnel` | 必须使用 HTTP/1.1 透传 `Upgrade` / `Connection` 并保持长连接超时（如 `3600s`），关闭双向缓冲 |
+| `GET` / `PUT /v6/transfers/{id}/chunks/{i}` | 必须透传原路径、`Authorization: Bearer`、`Range` 和精确的 `Content-Length`；单块最大 `1 MiB`，全链路任意一级代理的请求体上限均不得低于 `1m` |
+| 日志隐私 | 模板已设置 `access_log off`。同时请核查宿主机其他前置代理、CDN 或集中日志采集器，确保不记录传输 URL、Authorization 票据或正文 |
+
+测试并重载 Nginx 配置：
 
 ```sh
-sudo docker exec my-nginx nginx -t &&
-  sudo docker exec my-nginx nginx -s reload
+sudo nginx -t && sudo nginx -s reload
 ```
 
-重载成功后，请继续完成[公网验收与首位管理员](./verification.md)。
+## 第四步：放行防火墙并验收
+
+确认外部可访问：
+- `443/TCP` → Nginx
+- `7882/UDP` → LiveKit 主机（内外端口保持 `7882` 一致）
+- `18115/TCP` 与 `7880/TCP` 均不可从公网直达
+
+接下来前往 [上线验收与首位管理员引导](/hosting/verification) 比对直连与公网发现清单、获取连接码并批准首位管理员。
+
+---
+
+**参考源码**：[`deploy/nginx-upstreams.example.conf`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/nginx-upstreams.example.conf) · [`internal/httpserver/tunnel.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go) · [`internal/httpserver/home.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/home.go) · [`internal/httpapi/attachments.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/attachments.go)

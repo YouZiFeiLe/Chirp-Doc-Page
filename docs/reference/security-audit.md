@@ -1,87 +1,55 @@
-# 安全扫描与加密链路评估报告
+---
+description: Chirp V6（提交 438c015）源码级安全扫描与后量子加密链路审查报告：六层防线核查、零 vodozemac 依赖审计、容器最小权限加固与客观残留局限。
+---
 
-本报告基于对 `chirp-go` 仓库 `push-to-github` 分支的**源码级静态审查、依赖与硬化核查以及离线单元测试验证**，系统评估 Chirp 从浏览器接入、身份授权、房间配钥、实时媒体到离线备份的全链路安全性与工程边界。
+# 安全扫描与加密链路评估
+
+本页基于公开仓库 [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/438c015fc62e54e17883a751611064f12335fc51) 在提交 `438c015`（2026-12-13，V6 破坏性重构基线）上的实际源码、锁定的依赖清单与自动化测试套件，对 **服务端、共享 Rust 后量子核心与容器运行边界** 进行静态审计与密码学链路核查。
 
 <E2eeAuditChainDiagram />
 
-## 一、评估范围与静态检查基线
+## 审计基线与工具链版本
 
-### 1. 代码与依赖审计基线
-
-- **服务端与协议核心**：Go `1.27.4`（`golang.org/x/crypto v0.59.0`、`go-webauthn/webauthn v0.18.2`、`modernc.org/sqlite v1.64.0`、`livekit/server-sdk-go/v2 v2.20.1`、`pion/ice/v4 v4.4.10`、`prometheus/client_model v0.6.3`、`prometheus/common v0.74.0`）。
-- **四端共用 Rust 密码库**（`Client/apple/MLS/native/Cargo.toml`）：`openmls =0.9.2`、`vodozemac =0.11.2`、`ed25519-dalek 3.0.0`、`aes-gcm =0.11.1`（开启 `zeroize`）、`argon2 =0.6.0`（开启 `zeroize`）、[`zeroize`](https://docs.rs/zeroize/) `1.9.2`、`getrandom =0.4.3`（Rust 工具链 `1.100.1`）。
-- **原生端与 SDK 补丁**：Apple Swift 6（`CryptoKit` + 11 个 LiveKit Swift `2.20.1` 源码补丁 + WebRTC `150.7871.09` + nanopb `0.4.9.3` + `ChirpVoiceReceiver.mm`）、Android Kotlin（`AndroidKeyStore` + `livekit-2.31.0.patch` + WebRTC `150.7871.09` + FFI `0.16.0` + `voice_receiver.cpp`）、Windows WinUI 3 + Go 协议子进程（DPAPI + Pion WebRTC Go overlay + Sonora AEC3）。
-
-### 2. 离线静态检测与单元测试执行记录
-
-| 检查项 | 执行结果与覆盖说明 |
-| --- | --- |
-| `go vet ./...` | **通过（0 告警）**。全仓库 Go 代码静态类型与可疑构造检查无异常。 |
-| 核心安全包单元测试 | `internal/identity`、`internal/authorization`、`internal/config`、`internal/store`、`internal/room`、`internal/telemetry`、`internal/passkeyhttp`、`internal/adminhttp`、`cmd/chirp` **全部通过**（覆盖 V5 签名向量、证书链校验、CAS 事件链、密码 Argon2id 校验、管理台 Origin 保护、零隐私遥测边界及配置 SSRF 校验）。 |
-| 网络集成测试说明 | 涉及绑定 `127.0.0.1` 套接字的包（`internal/group`、`internal/httpapi`、`internal/httpserver`、`internal/httpstream`）需在允许回环端口监听的宿主/Docker 环境执行（`sh scripts/test-sqlite.sh local` / `python3 scripts/test-v5-docker.py`）。 |
-
----
-
-## 二、端到端加密链路逐层评估
-
-### 1. 传输入口、Web 防护与路由隔离（评级：高）
-
-- **HTTPS/WSS 强制策略**：客户端配置加载阶段即拦截非 HTTPS 地址（仅 Debug 构建允许 `localhost` 回环开发例外）；HTTP 客户端显式配置 `CheckRedirect` 返回 `http.ErrUseLastResponse`，彻底拒绝自动跟随重定向导致的凭据泄露或降级。
-- **Web 安全响应头与 CSRF 防护**：`/register`、`/device` 与 `/admin/` 统一设置 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 以及严格的 [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP)（`default-src 'self'; frame-ancestors 'none'; base-uri 'none'`）。所有浏览器状态写入操作均启用 Go 标准库 `http.NewCrossOriginProtection()` 校验，且会话 Cookie 强制设置 `HttpOnly`、`SameSite=Strict`、`Secure`。
-- **内部管理面与监控端口隔离**：反向代理与 Go 主路由均对 `/twirp/*` 与 `/internal/*` 返回 `404`，LiveKit Prometheus 指标端口（`6789/TCP`）仅限容器内网访问且 `LIVEKIT_METRICS_URL` 启动时强制防 SSRF 校验并禁用重定向；HTTP 服务端配置了明确的防慢速攻击超时（`ReadHeaderTimeout: 5s`、`ReadTimeout: 10s`、`WriteTimeout: 15s`、`IdleTimeout: 60s`）。
-
-### 2. Passkey 认证与设备身份授权链（评级：高）
-
-- **抗钓鱼认证与 PKCE 绑定**：WebAuthn 注册与登录要求 `ResidentKeyRequirementRequired` 与 `VerificationRequired`（强制用户生物/PIN 校验），禁止弱降级；原生客户端授权码有效期仅 1 分钟且通过 S256 PKCE 绑定发起端。
-- **独立双库与防历史回滚**：主业务库 `chirp.db` 与授权日志库 `authorization.db` 物理分离。授权库内置不可删改保护触发器（`identity_blacklist_no_delete` / `identity_blacklist_no_update`），并在客户端持久化已见历史检查点，任何缺失项或版本号倒退的快照响应都会被客户端当场拒收。
-- **休眠感知单调时钟**：客户端授权新鲜度（60s）与媒体许可（3s）在 Rust 与原生层分别使用 `mach_continuous_time`（Apple）、`CLOCK_BOOTTIME`（Android）和 `GetTickCount64`（Windows），**设备休眠期间时钟照常流逝**，杜绝通过合盖休眠变相延长过期密钥与撤销宽限期的旁路漏洞。
-
-### 3. 成员设备互认与配对防钓鱼（评级：高）
-
-- **独立可信核验**：基于 `vodozemac` X25519 / HKDF / MAC 的三组 SAS 安全码计算将 `Origin`、`room_id`、`entry_id`、双方账号根公钥与设备公钥全部纳入上下文绑定，防止跨房间或跨成员身份混淆攻击。
-- **图片导入防中间人**：跨设备导入二维码图片配对（`chirp-device-pair-v1`）时，旧设备隐藏本地算出的安全码，强制用户手动输入新设备屏幕显示的全部 3 组数字，连续 3 次错码直接熔断。
-
-### 4. OpenMLS 建组与双槽平滑轮换（评级：高）
-
-- **零服务端密钥接触**：房间密码仅在服务端使用 16 字节随机盐 + Argon2id（`t=2, m=19MiB, p=1`）校验准入，不参与内容加密；Go 群组协调器只转发公开 `KeyPackage`、加密 `Welcome` 与全员签名确认值。
-- **双槽平滑切换与硬上限兜底**：通过 SDK 补丁禁用 SIF 明文绕过与自动棘轮，采用 2 个发送/接收槽交替切换（默认 60 秒轮换），切换 +1 秒后以安全随机材料覆盖淘汰旧槽。即使服务端调度异常，客户端仍强制执行 **90 秒主动重建、120 秒硬上限停发**。
-
-### 5. 媒体帧防重放与数据通道门控（评级：高）
-
-| 防御机制 | Apple 实现 | Android 实现 | Windows 实现 |
-| --- | --- | --- | --- |
-| **接收端解码前认证与 IV 防重放** | `ChirpVoiceReceiver.mm` + `ChirpVoiceKeys.swift` | `voice_receiver.cpp` + `VoiceKeys.kt` | `media_windows.go` (`keySlot` + `seen`) |
-| **单密钥 IV 计数上限** | 每成员每密钥最多 `65,536` 个不同 96 位 IV | 每成员每密钥最多 `65,536` 个不同 96 位 IV | 同密钥去重并受 120s 硬上限退役 |
-| **发送前额外出站自检** | `ContinuousClock` 逐帧检查 + 20ms 巡检作废 | `VoiceKeys.authenticatesOutgoing` 发送前验证 SSRC 与密文标签 | `ChirpReliable()` 通道写入前复核租约与提供器状态 |
-| **屏蔽外部 STUN / TURN** | `livekit-no-external-ice.patch` | `livekit-2.31.0.patch` | Go Pion SDK 连接层清空外部 ICE |
-| **拦截远程强制开麦** | `livekit-local-microphone-intent.patch` | 本地开麦状态机独立门控 | WinUI 与 Go 状态机分离控制 |
-
-### 6. 离线恢复文件与附件传输（评级：高）
-
-- **`.chirpkey` v1 抗离线爆破**：强制至少 16 个 Unicode 标量密码，采用 Argon2id（`64 MiB / 3 轮 / 4 并行`）派生密钥，AES-256-GCM 并将完整 54 字节文件头纳入 AAD，读取端在执行 Argon2id 前先做魔数与总长范围检查，防止畸形大文件拒绝服务。
-- **附件密钥零服务端落盘**：文件密钥仅随加密数据通道送达在线原接收者。服务端利用 `os.Root` 约束文件操作彻底阻止路径穿越，并在下载响应流中每读取至多 **64 KiB** 重新校验入房资格与在线 SSE 连接。
-
----
-
-## 三、服务端与容器运行时安全核查
-
-对 [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) 与 [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) 的硬化审计结果如下：
-
-1. **最小化攻击面镜像**：成品镜像基于 `FROM scratch`，静态编译（`CGO_ENABLED=0 -trimpath`），容器内除 `chirp` 单一二进制、CA 证书与时区文件外不包含任何 Shell 或系统工具，极大压缩容器逃逸后的横向工具链。
-2. **运行时最小特权**：`app` 与 `livekit` 均以非特权用户 `65532:65532` 运行，启用 `read_only: true` 只读根文件系统、`cap_drop: [ALL]`、`no-new-privileges:true`，并限制进程数（`pids_limit: 256 / 512`）与 `noexec,nosuid,nodev` 的 32 MiB `tmpfs`。
-3. **存储与密钥防护**：签名种子强制校验 `0400`/`0600` 权限且缺钥直接拒绝启动；附件目录拒绝符号链接且禁止与数据库同目录；客户端敏感秘密在 Rust 层通过 `zeroize`、Windows Go 层通过 `clear()`、Android 层通过 `ByteArray.fill(0)` 及时清理。
-
----
-
-## 四、已知工程局限、残余风险与加固建议
-
-客观评估任何安全体系都必须明确其边界与残余风险。基于源码审查，Chirp 当前存在以下明确的工程边界，供部署者与安全评估人员参考：
-
-| 风险 / 局限项 | 影响范围与原因说明 | 建议缓解措施 |
+| 审查对象 | 源码锁定版本 / 提交 | 关键密码学与核心依赖 |
 | --- | --- | --- |
-| **公开默认授权种子共享身份** | 公开 Docker 镜像内置 `deploy/authorization-key.default`，所有使用默认镜像的实例共享同一快照验签公钥。 | 对独占信任边界有严格要求的私有部署，应按[授权签名密钥](/reference/authorization-keys)生成自用种子并重新打包客户端。 |
-| **Android 安装包分发与旧版开源证书钓鱼风险** | 早期版本随源码公开了 `Chirp Open Source` 测试签名证书；自 `2026.12.2.N5-alpha` 起，GitHub 预编译 APK 已更换为不随仓库公开私钥的 `ChirpApp Github Version` 证书，且仓库不再保存预编译版签名证书。 | 请彻底卸载早期 `Chirp Open Source` 签名版 App 并重新安装新版，仅从官方 GitHub Releases 或可信自建管理员渠道获取 APK。 |
-| **Windows 安装器默认未签名且卸载清库** | `Setup.exe` 默认无 Authenticode 签名，且卸载会清理 DPAPI 保护的 `identities.v5`。 | 分发给终端用户前建议提供 SHA-256 校验值或自用代码签名，并提醒用户提前备份 `.chirpkey`。 |
-| **撤销实时性与服务元数据可见性** | 新设备撤销最迟受 60 秒授权快照窗口制约（首次传播依赖授权服务）；服务端依然可观察在线成员、房间、IP 与流量模式。 | 对极高敏感度场景需部署私有授权密钥，并充分认知元数据在自托管服务器侧可见的事实。 |
-| **WebRTC 底层缓冲与非取证级擦除** | 客户端未魔改 WebRTC C++ 内部队列硬打断，已入编码/播放队列的毫秒级在途帧无法追回；内存清零不覆盖系统分配器可能遗留的物理内存页。 | 遵循终端设备物理安全基线（开启系统全盘加密与锁屏密码），不在不可信共享设备上登录。 |
-| **单实例可用性边界** | `app` 依赖进程内群组协调状态与本地 SQLite WAL 锁，不支持多实例水平扩展。 | 通过高可用主机快照与定期备份（[升级与备份](/hosting/maintenance)）保障业务连续性。 |
+| **Go 服务端** (`go.mod`) | Go `1.27.5` | `modernc.org/sqlite v1.64.0`、`fxamacker/cbor/v2 v2.10.0`、`livekit/server-sdk-go/v2 v2.20.1`、`pion/webrtc/v4 v4.2.29`、`golang.org/x/crypto v0.61.0` |
+| **共享 Rust 核心** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.100.1`（`CHIRP_FRAME_ABI = 2`） | `openmls` (`rev = 10d7942e`, `draft-ietf-mls-pq-ciphersuites`)、`ml-kem 0.3`、`ml-dsa 0.1`、`aes-gcm 0.11.1`、`argon2 0.6.0`、`sha2 0.11`、`hkdf 0.13`、`hmac 0.13`、`ciborium 0.2`、`coset 0.4`、`rustls 0.23`、`rustls-webpki 0.103`、`zeroize 1.9`、`subtle 2`、`getrandom 0.4.4` |
+| **运行容器镜像** | `scratch`（`chirp-server:0.14.0`）、LiveKit `v1.13.11`、SWAG `5.10.0-ls503` | 非特权 UID `65532:65532`、只读根文件系统、`cap_drop: [ALL]`、`logging: { driver: none }` |
+
+::: info 关于已移除依赖与传递性依赖的透明披露
+1. **彻底移除 `vodozemac` 与 V5 经典套件**：源码树与 `Cargo.lock` 中已完全清理 V5 时代的 `vodozemac`、X25519 / Ed25519 业务身份、Passkeys / WebAuthn 及 AES-128-GCM 媒体加密路径。
+2. **诚实披露传递性 `ed25519-dalek`**：[`Client/apple/MLS/native/Cargo.lock`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) 中仍存在由上游 `openmls_rust_crypto` 传递引入的 `ed25519-dalek`。源码审查证实，[`room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) 强制锁定房间套件为 `0x0022`（ML-KEM-1024 / AES-256-GCM / SHA-384 / ML-DSA-87），**未开放任何回退到经典曲线或 Ed25519 的套件分支**。可使用 `cargo tree --manifest-path Client/apple/MLS/native/Cargo.toml -i ed25519-dalek` 随时复核。
+:::
+
+## 六层后量子防线源码审查结论
+
+| 防线层级 | 核心源码位置 | 审查结论 |
+| --- | --- | --- |
+| **1. 站点根与内层后量子隧道** | `internal/httpserver/tunnel.go`、`Client/apple/MLS/native/src/tunnel.rs`、`internal/authorization/keys.go` | **通过**。内层 TLS 1.3 硬锁定 `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87` + `h2`，禁用会话恢复与 0-RTT；发现响应与实际握手证书双校验；导出 48B `EXPORTER-Chirp-v6-binding` 绑定激活与登录挑战；客户端拒绝发现重定向并持久化站点根指纹与最低代次。 |
+| **2. COSE_Sign1 身份链与防回退** | `internal/identity/protocol.go`、`internal/store/devices.go`、`Client/apple/MLS/native/src/identity.rs` | **通过**。严格限定 COSE Tag 18 受保护头 `{1: -50}`（ML-DSA-87），设备链深度 ≤ 8，三用途公钥隔离且服务端全局查重；`/status` 带 32B 随机挑战与 60s 有效期；最后 60s 拒绝签发完整快照；三段本地单调历史各自防回退。 |
+| **3. 四包承诺 PQ-SAS 与 `pqKK`** | `Client/apple/MLS/native/src/security.rs`、`internal/group/round.go` | **通过**。好友核验与配对均使用四包承诺协议导出 39 位（三组 `0000`～`8191`）短码；房间内两两 `pqKK` 绑定 `session`、双方 `entry_id` 与完整证书指纹，建组 `intent` 与 `confirmation` 通过每对方向 `consent` / `ready` MAC 闭环核验。 |
+| **4. 房间 OpenMLS `0x0022` 与逐帧语音棘轮** | `Client/apple/MLS/native/src/room.rs`、`src/voice/{tree,frame,session,progress,secret}.rs` | **通过**。单轮独立 OpenMLS 组、60s 自动重建、120s 硬截止、减员 0ms 宽限；每帧语音单向消耗 16 层二叉树叶钥并立即清零父节点（`zeroize` + `Secret`）；原生 WebRTC 桥强制 `sframeRequireFrameEncryption` 与 40ms 采集回看，杜绝首帧明文泄露。 |
+| **5. 密码学可否认性分离** | `internal/testv6/deniability_test.go`、`internal/testv6/deniability.rs` | **通过（符合声明范围）**。长期 ML-DSA-87 私钥从不签名聊天、语音、登录挑战或管理确认；OpenMLS 叶密钥每轮临时生成且无长期绑定证书；群聊使用逐接收人对称 HMAC；3 人边界测试与 10 人离线可否认性模拟全部通过。 |
+| **6. 附件双层分块与运行时加固** | `internal/httpapi/attachments.go`、`internal/store/attachments.go`、`deploy/Dockerfile`、`compose.yaml` | **通过**。256 KiB AES-256-GCM 记录（固定名单 SHA-384 AAD）与 1 MiB 单次 HMAC 票据外层分块分离；`scratch` 无 shell、UID `65532`、只读根挂载、`data/keys:ro`、`cap_drop: [ALL]`、`logging: { driver: none }` 与独占数据目录锁全部到位。 |
+
+## 跨语言互操作测试向量覆盖
+
+为防止 Go 服务端、Rust 共享核心与 Swift/Kotlin/C# 宿主对序列化或密码派生理解漂移，仓库内固定了多组跨语言二进制向量并纳入持续回归：
+- **身份与恢复备份向量**：[`scripts/identity-vectors/interop_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go) 与 `RecoveryVectorTests.swift`，校验 Go 与 Rust 对 COSE_Sign1 证书链、撤销、状态快照与 `.chirpkey` / `.chirproot` Format v2 逐字节一致。
+- **逐帧语音与状态向量**：`voice-frame-ratchet-vectors.json`、`voice-frame-state-vectors.json` 与 [`internal/testv6/voice_sample_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/voice_sample_test.go)，由 Go 独立复算 Rust 语音树派生与 115B AAD AES-256-GCM 密文。
+- **房间增员与切换样例**：[`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata)，由 Go 协调器产出并与 Apple 客户端共同回放。
+- **附件加密向量**：[`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor)，交叉验证名单摘要、记录 AAD、缩略图子密钥与密文摘要。
+
+## 客观残留风险与已知边界
+
+保持科学、诚实的审计视角，以下边界并非漏洞，而是当前 V6 架构的固有取舍或尚待持续验证的事项：
+
+1. **外层通道仍依赖传统网络传输**：外层公网 HTTPS（Nginx 证书与 TLS 协商）与 WebRTC DTLS-SRTP/ICE 遵循各自标准栈；后量子机密性与认证保护由**内层自建 PQ TLS 1.3 隧道**与**端到端 OpenMLS `0x0022` / 语音帧加密**提供，而非假设外层基础设施已支持 PQC。
+2. **元数据与作恶站点限制**：端到端加密不隐藏站点可见的账号登录、房间成员关系、入房时间、消息/文件密文长度与网络流量节律；若站点恶意分裂房间名单或隐藏撤销，依赖用户侧人工复核与独立信道交叉确认。
+3. **跨端真机硬件回归持续推进**：Apple 端已完成全量宿主与真机集成测试；Android（API 35/37 模拟器）与 Windows（Windows 11 自动化测试）已完成核心协议与桌面/模拟器回归，真机实体麦克风/蓝牙路由与 LTSC 2019 实机覆盖仍在持续补充。
+4. **原生 WebRTC 底层 ABI 耦合**：Apple `ChirpVoiceReceiver.mm` 与 Android `voice_receiver.cpp` 依赖锁定版本的 WebRTC 内部 C++ ABI / 虚表布局，每次升级上游 LiveKit 或 WebRTC 时必须同步核对源码修订并重跑真机语音测试。
+5. **非同步恢复文件的密码强度与离线尝试风险**：`.chirpkey` 与 `.chirproot` 采用 Argon2id（64 MiB / 3 轮 / 4 并行）保护，但如果文件落入攻击者手中，弱口令仍可能遭遇离线暴力破解，因此强烈要求使用独立高熵长密码（≥ 16 字节）并将文件与口令分开保管。
+
+---
+
+**参考源码**：[`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [`Client/apple/MLS/native/Cargo.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [`internal/testv6`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6) · [`.github/SECURITY.md`](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md)

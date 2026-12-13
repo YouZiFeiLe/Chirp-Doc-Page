@@ -1,55 +1,84 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useData } from 'vitepress'
 
 const { lang } = useData()
 const isEn = computed(() => lang.value.startsWith('en'))
+const kind = ref<'chirpkey' | 'chirproot'>('chirpkey')
 </script>
 
 <template>
-  <figure class="diagram-card" :aria-label="isEn ? '.chirpkey v1 Binary Layout' : '.chirpkey v1 离线身份恢复文件二进制结构图'">
+  <figure class="diagram-card" :aria-label="isEn ? 'Chirp V6 Backup Format v2 (Deterministic CBOR)' : 'Chirp V6 恢复文件与站点根备份格式 v2（确定性 CBOR）'">
     <div class="diagram-header">
-      <div class="diagram-title">{{ isEn ? '.chirpkey v1 Binary Layout (Total Length: 71 to 65,606 Bytes)' : '.chirpkey v1 二进制文件布局（总长 71 至 65,606 字节）' }}</div>
+      <div class="diagram-title">{{ isEn ? 'Backup Format v2: Deterministic CBOR + Argon2id + AES-256-GCM' : 'V6 备份格式 v2：确定性 CBOR 数组 + Argon2id + AES-256-GCM' }}</div>
+      <div class="diagram-tabs" role="tablist">
+        <button type="button" role="tab" :aria-selected="kind === 'chirpkey'" :class="['diagram-tab', { active: kind === 'chirpkey' }]" @click="kind = 'chirpkey'">
+          {{ isEn ? 'Account (.chirpkey)' : '个人账号（.chirpkey）' }}
+        </button>
+        <button type="button" role="tab" :aria-selected="kind === 'chirproot'" :class="['diagram-tab', { active: kind === 'chirproot' }]" @click="kind = 'chirproot'">
+          {{ isEn ? 'Site Root (.chirproot)' : '站点根（.chirproot）' }}
+        </button>
+      </div>
     </div>
 
     <div class="diagram-body">
-      <div class="binary-bar" role="img" :aria-label="isEn ? '54-byte header, N-byte ciphertext, 16-byte tag' : '54 字节文件头、N 字节密文与 16 字节认证标签分段'">
+      <div class="binary-bar" role="img" :aria-label="isEn ? 'Deterministic CBOR 7-element array layout' : '确定性 CBOR 7 元素数组结构'">
         <div class="bin-seg bin-header" style="flex: 5">
-          <div class="bin-title">{{ isEn ? 'Header (54 Bytes)' : '文件头（Header · 54 字节）' }}</div>
-          <div class="bin-sub">{{ isEn ? 'Big-endian unsigned · Used as AES-GCM AAD' : '大端无符号整数 · 作为 AES-GCM 的 AAD' }}</div>
+          <div class="bin-title">{{ isEn ? 'CBOR Header Elements [0..5] (AAD = C(header))' : '明文头元素 [0..5]（C(header) 作为 AES-GCM AAD）' }}</div>
+          <div class="bin-sub">{{ isEn ? 'Plaintext metadata visible in file; never trusted for site root pinning' : '头字段明文可见但不含可独立信任的服务器根指纹' }}</div>
           <div class="bin-fields">
-            <span><code>0..8</code> CHIRPKEY</span>
-            <span><code>8..10</code> Ver=1</span>
-            <span><code>10..12</code> Suite=1</span>
-            <span><code>12..22</code> Argon2id(64MiB, t=3, p=4)</span>
-            <span><code>22..38</code> Salt(16B)</span>
-            <span><code>38..50</code> Nonce(12B)</span>
-            <span><code>50..54</code> N(4B)</span>
+            <span><code>[0]</code> int 2</span>
+            <span><code>[1]</code> "{{ kind }}"</span>
+            <span><code>[2]</code> sid (32B)</span>
+            <span><code>[3]</code> origin (text)</span>
+            <span><code>[4]</code> salt (16B)</span>
+            <span><code>[5]</code> nonce (12B)</span>
           </div>
         </div>
-        <div class="bin-seg bin-cipher" style="flex: 3">
-          <div class="bin-title">{{ isEn ? 'Ciphertext (N Bytes)' : '密文正文（N 字节）' }}</div>
-          <div class="bin-sub">1 ≤ N ≤ 65536</div>
-          <div class="bin-sub">{{ isEn ? 'AES-256-GCM encrypted 10-field UTF-8 JSON' : 'AES-256-GCM 加密的 10 字段 UTF-8 JSON' }}</div>
+        <div class="bin-seg bin-cipher" style="flex: 3.4">
+          <div class="bin-title">
+            {{ kind === 'chirpkey' ? (isEn ? 'Element [6]: Ciphertext + Tag (112B)' : '元素 [6]：密文 + 标签（112 字节）') : (isEn ? 'Element [6]: Ciphertext + Tag (48B)' : '元素 [6]：密文 + 标签（48 字节）') }}
+          </div>
+          <div class="bin-sub" v-if="kind === 'chirpkey'">
+            {{ isEn ? 'Plaintext (96B) = Root Seed (32B) || Sync Key (32B) || Account ID (32B)' : '明文 96 字节 = 账号根种子 (32B) || 好友同步密钥 (32B) || 账号编号 (32B)' }}
+          </div>
+          <div class="bin-sub" v-else>
+            {{ isEn ? 'Plaintext (32B) = Offline Site Root ML-DSA-87 Seed (32B)' : '明文 32 字节 = 站点离线根 ML-DSA-87 种子 (32B)' }}
+          </div>
         </div>
-        <div class="bin-seg bin-tag" style="flex: 2">
-          <div class="bin-title">{{ isEn ? 'Auth Tag (16 Bytes)' : '认证标签（16 字节）' }}</div>
-          <div class="bin-sub">offset: 54 + N</div>
-          <div class="bin-sub">{{ isEn ? 'GCM Tag (EOF)' : 'GCM Tag（文件末尾）' }}</div>
+        <div class="bin-seg bin-tag" style="flex: 1.6">
+          <div class="bin-title">{{ isEn ? 'GCM Tag' : '认证标签' }}</div>
+          <div class="bin-sub">16 Bytes</div>
+          <div class="bin-sub">{{ isEn ? 'Appended to [6]' : '紧附元素 [6] 末尾' }}</div>
         </div>
       </div>
 
       <div class="binary-flow">
-        <span>{{ isEn ? 'Password (≥16 scalars) + Salt' : '用户密码（≥16 Unicode 标量） + Salt' }}</span>
-        <span class="flow-op">→ Argon2id (0x13) →</span>
-        <span>{{ isEn ? '32B Key + 54B Header (AAD) + 12B Nonce' : '32 字节密钥 + 54B Header (AAD) + 12B Nonce' }}</span>
+        <span>{{ isEn ? 'Password (16–1024 UTF-8 bytes) + 16B Salt' : '恢复口令（16～1024 UTF-8 字节） + 16B Salt' }}</span>
+        <span class="flow-op">→ Argon2id (64 MiB, t=3, p=4) →</span>
+        <span>{{ isEn ? '32B Key + C(header) AAD + 12B Nonce' : '32B 密钥 + C(header) AAD + 12B Nonce' }}</span>
         <span class="flow-op">→ AES-256-GCM →</span>
-        <span>{{ isEn ? 'Ciphertext + 16B Tag' : '密文 + 16B Tag' }}</span>
+        <span>{{ kind === 'chirpkey' ? '112B' : '48B' }}</span>
       </div>
     </div>
 
     <figcaption class="diagram-caption">
-      {{ isEn ? 'The entire 54-byte header is authenticated via AES-256-GCM AAD; modifying the version, KDF parameters, or length field invalidates the tag.' : '完整的 54 字节文件头都会纳入 AES-256-GCM 的附加认证数据（AAD），任何对版本、KDF 参数或长度字段的篡改都会导致认证标签校验直接失败。' }}
+      <template v-if="isEn">
+        <span v-if="kind === 'chirpkey'">
+          <strong>.chirpkey v2</strong> restores the ability to issue a new device cert (still requires admin approval!) and decrypt the synced friend table. Incompatible with V5 v1 files.
+        </span>
+        <span v-else>
+          <strong>server-root.chirproot v2</strong> is kept strictly offline and restores only root delegation signing (<code>rotate-online-key</code>); it cannot rebuild SQLite accounts, revocations, or published generation history.
+        </span>
+      </template>
+      <template v-else>
+        <span v-if="kind === 'chirpkey'">
+          <strong>.chirpkey v2</strong> 用于为已激活且未被封禁的原账号申请登记新设备（仍需管理员审批）并取回好友同步密钥，与 V5 v1 格式完全不兼容。
+        </span>
+        <span v-else>
+          <strong>server-root.chirproot v2</strong> 由站点负责人离线保管，仅用于停机轮换在线证书（<code>rotate-online-key</code>），无法重建数据库中的账号、撤销记录或已发布的最高代次。
+        </span>
+      </template>
     </figcaption>
   </figure>
 </template>
