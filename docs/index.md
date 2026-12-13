@@ -19,14 +19,12 @@ import DocumentDirectory from './.vitepress/theme/components/DocumentDirectory.v
 
 <div class="salt-hero">
   <p class="salt-hero-eyebrow">Chirp V6 · 全链路后量子端到端加密</p>
-  <h2 class="salt-hero-title">和朋友聊一会儿<span class="accent-dot">。</span></h2>
   <p class="salt-hero-desc">面向熟人小组的自托管语音房间：自建 ML-KEM-1024 / ML-DSA-87 后量子隧道、OpenMLS 0x0022 每分钟独立换轮、16 层逐帧语音密钥树，以及分离长期签名与日常对称认证的可否认性设计。</p>
   <div class="salt-hero-pills">
     <span>ML-KEM-1024 · ML-DSA-87</span>
     <span>OpenMLS 0x0022</span>
     <span>16 层逐帧语音棘轮</span>
     <span>消息来源可否认性</span>
-    <span>最多 10 人 / 房</span>
   </div>
 </div>
 

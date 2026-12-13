@@ -4,7 +4,7 @@ description: Chirp V6 系统架构全景：单机组件拓扑、WSS 内嵌后量
 
 # 系统架构与后量子隧道
 
-Chirp V6 以**“单机可运维、全链路后量子认证、内容层端到端加密”**为核心设计目标。在标准自托管拓扑中，一台主机运行 Go 核心服务端 `app`（内嵌外层网关、内层后量子 TLS 1.3 隧道与 SQLite `schema 101` 单库）与 LiveKit `v1.13.11` 媒体转发器（SFU），前端由 Nginx（或内置 SWAG）承接公网 HTTPS。
+Chirp V6 以“**单机可运维、全链路后量子认证、内容层端到端加密**”为核心设计目标。在标准自托管拓扑中，一台主机运行 Go 核心服务端 `app`（内嵌外层网关、内层后量子 TLS 1.3 隧道与 SQLite `schema 101` 单库）与 LiveKit `v1.13.11` 媒体转发器（SFU），前端由 Nginx（或内置 SWAG）承接公网 HTTPS。
 
 <NetworkTopologyDiagram />
 

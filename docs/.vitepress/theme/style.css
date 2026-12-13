@@ -273,30 +273,19 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.78rem;
-  font-weight: 640;
-  letter-spacing: 0.1em;
+  font-size: 0.86rem;
+  font-weight: 680;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #ffcf78;
-  margin: 0 0 8px !important;
-}
-.salt-hero-title {
   margin: 0 0 10px !important;
-  font-size: clamp(1.55rem, 2.7vw, 2.05rem);
-  font-weight: 740;
-  line-height: 1.24;
-  letter-spacing: -0.03em;
-  color: #ffffff;
-}
-.salt-hero-title .accent-dot {
-  color: #f2b445;
 }
 .salt-hero-desc {
-  margin: 0 0 16px !important;
-  max-width: 500px;
-  font-size: 0.94rem;
-  line-height: 1.68;
-  color: rgba(242, 246, 255, 0.92);
+  margin: 0 0 18px !important;
+  max-width: 540px;
+  font-size: 0.98rem;
+  line-height: 1.7;
+  color: rgba(244, 248, 255, 0.95);
 }
 .salt-hero-pills {
   display: flex;

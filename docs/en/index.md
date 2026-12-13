@@ -19,14 +19,12 @@ import DocumentDirectory from '../.vitepress/theme/components/DocumentDirectory.
 
 <div class="salt-hero">
   <p class="salt-hero-eyebrow">Chirp V6 · Full Post-Quantum E2EE</p>
-  <h2 class="salt-hero-title">Catch up with friends<span class="accent-dot">.</span></h2>
   <p class="salt-hero-desc">Self-hosted voice rooms rebuilt from the ground up for post-quantum security: an inner ML-KEM-1024 / ML-DSA-87 TLS 1.3 tunnel, fresh OpenMLS 0x0022 groups every ~60 seconds, a 16-level per-frame voice ratchet, and cryptographic message-source deniability.</p>
   <div class="salt-hero-pills">
     <span>ML-KEM-1024 · ML-DSA-87</span>
     <span>OpenMLS 0x0022</span>
     <span>Per-Frame Voice Tree</span>
     <span>Deniable Chat MACs</span>
-    <span>Up to 10 / Room</span>
   </div>
 </div>
 

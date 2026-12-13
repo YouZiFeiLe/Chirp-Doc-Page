@@ -36,7 +36,7 @@ Android 客户端通过 CMake `4.1.2` + NDK `30.0.16248370` 将共享 Rust 核�
 
 Android 界面遵循 [海盐视觉规范](/clients/shared-and-design)，并融入系统原生特性：
 
-- **色彩与动态色**：浅色基础画布 `#F6FAFA` / 主强调 `#165F7A`，深色画布 `#0F1B22` / 强调 `#94D2ED`，支持 Android **壁纸动态色（Dynamic Color）**与系统对比度档位；同时应用内品牌标识、启动画面、桌面图标（`mipmap-anydpi-v33`）和隐私遮罩始终以 `Image` 原色渲染海鸥蓝白金标志，不被动态主题错误染色（由 `BrandMarkTest.kt` 自动化回归校验）。
+- **色彩与动态色**：浅色基础画布 `#F6FAFA` / 主强调 `#165F7A`，深色画布 `#0F1B22` / 强调 `#94D2ED`，支持 Android **壁纸动态色（Dynamic Color）** 与系统对比度档位；同时应用内品牌标识、启动画面、桌面图标（`mipmap-anydpi-v33`）和隐私遮罩始终以 `Image` 原色渲染海鸥蓝白金标志，不被动态主题错误染色（由 `BrandMarkTest.kt` 自动化回归校验）。
 - **共享海鸥全景原画**：Gradle `prepareTide` 任务直接从 `Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset` 打包日间与夜间 `2172 × 724` 原画（无需复制图片或安装 Xcode），由 `TideArtwork.kt` 在当前主题生命周期内按需解码复用。
 - **手机、平板与折叠屏自适应（`AdaptivePane.kt`）**：
   - 窄屏手机使用底栏（房间、好友、我的，管理员额外出现「管理」）；宽屏或横屏矮窗自动切换侧边导航栏。
