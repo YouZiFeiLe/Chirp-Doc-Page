@@ -1485,55 +1485,6 @@
   color: var(--vp-c-text-2);
 }
 
-.coast-layers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 16px;
-}
-.vp-doc .coast-layer-card {
-  display: block;
-  padding: 15px 16px;
-  border-radius: 10px;
-  border: 1px solid var(--doc-border);
-  background: var(--vp-c-bg);
-  color: var(--vp-c-text-1);
-  text-decoration: none;
-  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
-}
-.vp-doc .coast-layer-card:hover {
-  border-color: var(--vp-c-brand-3);
-  background: var(--doc-hover);
-  transform: translateY(-1px);
-}
-.vp-doc .coast-layer-card h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 !important;
-  font-size: 0.96rem;
-  font-weight: 660;
-  line-height: 1.4;
-  color: var(--vp-c-text-1);
-}
-.coast-layer-card h3 .coast-icon {
-  color: var(--vp-c-brand-1);
-}
-.vp-doc .coast-spec {
-  margin: 6px 0 8px !important;
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--vp-c-brand-1);
-}
-.vp-doc .coast-body {
-  margin: 0 !important;
-  font-size: 0.84rem;
-  line-height: 1.66;
-  color: var(--vp-c-text-2);
-}
-
 /* Developer's Note letter card */
 .coast-note {
   margin: 28px 0 32px;
@@ -1596,7 +1547,6 @@
 
 @media (max-width: 760px) {
   .coast-captions,
-  .coast-layers,
   .coast-note-grid {
     grid-template-columns: 1fr;
   }

@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:36:00+08:00'
 description: Chirp V6 全面后量子端到端加密深度规范：OpenMLS 0x0022、chirp-room-security-v1 加密核验报告、chirp-voice-tree-v2 同名单无感换轮、16 层逐帧语音密钥树、带宽估算与 Signal 客观对比。
 ---
 
@@ -24,7 +24,7 @@ Chirp V6 将房间内全部通信内容切换为 **NIST 标准化后量子密码
 
 <RoomSecurityAndRotationDiagram />
 
-## 两层密钥体系与 60 秒 × 逐帧双尺度棘轮
+## 两层密钥体系与 60 秒 × 逐帧双尺度棘轮 {#dual-scale-ratchet}
 
 <KeyHierarchyAndRotation />
 
@@ -112,7 +112,7 @@ rotateKey(s,r) = K(C, pair(s,r), "chirp-room-security-v1/rotate" || C || s || r,
 
 <AudioPipelineDiagram />
 
-### 二叉树密钥派生与原地置零
+### 二叉树密钥派生与原地置零 {#binary-key-tree}
 
 每棵语音树覆盖帧号区间 `[0, 65536)`（根高度 `h = 16`）。要取出第 `i` 帧的 32 字节 AES-256-GCM 叶密钥，从覆盖 `i` 的未用子树逐层向下拆分：
 
@@ -124,7 +124,7 @@ left || right = K(C, parent_key, info, 64)   // left(32B), right(32B)
 - [`voice/tree.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tree.rs) 始终只保留 **至多 17 个未用前沿子树槽位**（$O(\log N)$）、16 个临时兄弟槽、1 片临时叶与 32 个乱序槽，所有密钥均由释放时原地 `zeroize` 置零的 `Secret` 持有，内存中不会出现明文密钥迁移副本。
 - 发送端每分配一次帧号便立刻销毁旧父节点与已用叶，**即便随后关麦或换轮未发出也绝不复用**；用满 `65,536` 帧后暂停发送直至下一轮，绝不回绕到 `0`。
 
-### 线上传输格式与 `chirp_voice_valid_source` 逐帧源轮守门
+### 线上传输格式与 `chirp_voice_valid_source` 逐帧源轮守门 {#per-frame-voice}
 
 对于长度为 `N` 字节的 Opus 音频帧，保留 1 字节 `TOC` 供传输与解码感知并全部纳入 AAD 认证，每帧固定仅增 **`30 字节`**（Apple 限制封包后上行 ≤ `1100 B`，即原 Opus ≤ `1070 B`）：
 

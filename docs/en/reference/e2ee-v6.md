@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:36:00+08:00'
 description: "Deep specification of Chirp V6 post-quantum E2EE: OpenMLS 0x0022, chirp-room-security-v1 encrypted trust reports, chirp-voice-tree-v2 seamless same-roster rotation, 16-level per-frame voice ratchet, bandwidth math, and comparison with Signal."
 ---
 
@@ -24,7 +24,7 @@ Chirp V6 encrypts all room content using **NIST-standardized post-quantum primit
 
 <RoomSecurityAndRotationDiagram />
 
-## Dual-Scale Key Hierarchy & Ratcheting
+## Dual-Scale Key Hierarchy & Ratcheting {#dual-scale-ratchet}
 
 <KeyHierarchyAndRotation />
 
@@ -112,7 +112,7 @@ Capture and DSP pipelines (AEC / AGC / RNNoise / Opus encoder) stay live across 
 
 <AudioPipelineDiagram />
 
-### Binary Key Tree & In-Place Zeroization
+### Binary Key Tree & In-Place Zeroization {#binary-key-tree}
 
 Each voice tree spans frames `[0, 65536)` (root height `h = 16`). Deriving the 32B AES-256-GCM leaf key for frame `i` splits unused ancestor nodes down the path:
 
@@ -124,7 +124,7 @@ left || right = K(C, parent_key, info, 64)   // left(32B), right(32B)
 - [`voice/tree.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tree.rs) holds **at most 17 frontier subtree slots** ($O(\log N)$), 16 temporary sibling slots, 1 scratch leaf, and 32 late-frame slots—all wrapped in in-place `zeroize` `Secret` buffers.
 - Allocated frame indices are burned immediately and never reused, even if muted before transmission; exhausting all `65,536` frames pauses transmit until the next round without wrapping to `0`.
 
-### Wire Frame Format & `chirp_voice_valid_source`
+### Wire Frame Format & `chirp_voice_valid_source` {#per-frame-voice}
 
 Each Opus frame of `N` bytes retains its 1-byte `TOC` in the clear (fully authenticated in AAD) and adds exactly **`30 bytes`** (Apple caps encoded uplink frames at `1100 B`, i.e., raw Opus ≤ `1070 B`):
 

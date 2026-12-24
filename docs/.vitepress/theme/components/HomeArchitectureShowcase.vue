@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useData, withBase } from 'vitepress'
+import { useData } from 'vitepress'
 
 const { lang } = useData()
 const isEn = computed(() => lang.value.startsWith('en'))
@@ -43,99 +43,6 @@ const captions = computed(() => {
         { title: '嵌套后量子隧道', desc: 'WSS 承载内层 TLS 1.3，穿透 Nginx 直达 Go 网关' },
         { title: '零降级与通道绑定', desc: '仅接受单一套件与无 0‑RTT，48B Exporter 绑定登录' },
         { title: '三路隔离分流', desc: '信令、文件密文分块与 UDP 语音走各自独立通道' },
-      ]
-})
-
-const layers = computed(() => {
-  const prefix = isEn.value ? '/en' : ''
-  return isEn.value
-    ? [
-        {
-          id: 'tunnel',
-          title: 'Nested PQ tunnel',
-          spec: 'ML-KEM-1024 · ML-DSA-87 · TLS 1.3 · h2',
-          href: `${prefix}/reference/architecture#pq-tunnel`,
-          body: 'Sign-in and signaling ride a socket-free TLS 1.3 tunnel nested inside outer WSS (/v6/tunnel), crossing Nginx straight to the Go gateway. Clients pin the site’s offline root SHA-384 fingerprint rather than trusting public CAs, enforce a singleton-only offer with no resumption or 0-RTT, confirm chirp-room-security-v1 first, and bind login challenges to a 48-byte exporter.',
-        },
-        {
-          id: 'ratchet',
-          title: 'Dual-scale ratchet',
-          spec: 'OpenMLS 0x0022 · ~60s · TreeKEM',
-          href: `${prefix}/reference/e2ee-v6`,
-          body: 'The shared Rust core calls unmodified upstream OpenMLS pinned to post-quantum suite 0x0022 (ML-KEM-1024, AES-256-GCM, SHA-384, ML-DSA-87). An outer ratchet rebuilds a fresh independent group every ~60s (pre-staged at ~48s, 120s hard cutoff) and on any membership change, with seamless same-roster handover and zero grace on removal—distinct from Signal’s Double Ratchet.',
-        },
-        {
-          id: 'tree',
-          title: '16-layer binary key tree',
-          spec: 'HKDF-SHA384 · 65,536 leaves · zeroize',
-          href: `${prefix}/reference/e2ee-v6`,
-          body: 'Each speaker in each round owns an isolated 16-layer binary key tree spanning 65,536 (2¹⁶) one-time leaf keys. Every HKDF-SHA384 split immediately clears parents and spent leaves in place via zeroize without moving secrets, leaving at most 17 frontier subtree slots in memory (O(log N)). Receivers keep a 32-slot / 500 ms late window for UDP jitter; indices never wrap.',
-        },
-        {
-          id: 'voice',
-          title: 'Per-frame voice E2EE',
-          spec: 'AES-256-GCM · Opus · AAD · +30B',
-          href: `${prefix}/reference/e2ee-v6`,
-          body: 'Before entering WebRTC (7882/UDP), every Opus frame is sealed with AES-256-GCM using a fresh 32-byte leaf key and random 12-byte nonce, adding just 30 bytes of overhead. The 1-byte Opus TOC stays visible for transport compatibility yet is authenticated in AAD alongside the round digest, sender entry ID, frame ID, and nonce. LiveKit SFU fans out blind ciphertext.',
-        },
-        {
-          id: 'deniability',
-          title: 'pqKK & deniability',
-          spec: 'pqKK · HMAC-SHA384 · Ephemeral keys',
-          href: `${prefix}/reference/deniability`,
-          body: 'Before forming a group, each pair runs a 3-flight pqKK handshake for directional secrets used in consent tags, encrypted verification reports, and per-recipient 32-byte HMAC-SHA384 chat MACs. Routine voice, text, and file descriptors carry no long-term device signatures, OpenMLS uses ephemeral per-round ML-DSA-87 leaves, and login skips client certs—verifiable live, yet unprovable to third parties from MAC records alone.',
-        },
-        {
-          id: 'files',
-          title: 'Files & in-room verification',
-          spec: 'SHA-384 · 256 KiB · 1 MiB · PQ-SAS',
-          href: `${prefix}/reference/attachments`,
-          body: 'Every file gets a fresh random 256-bit key, encrypted in 256 KiB AES-256-GCM records. Its key and full-ciphertext SHA-384 digest ride inside an encrypted chat descriptor locked to the recipient roster at reservation time, while 1 MiB ciphertext chunks travel over separate ticketed HTTPS. Inside any room, admitted members can verify peers anytime with three-group PQ-SAS short codes.',
-        },
-      ]
-    : [
-        {
-          id: 'tunnel',
-          title: '后量子嵌套隧道',
-          spec: 'ML-KEM-1024 · ML-DSA-87 · TLS 1.3 · h2',
-          href: `${prefix}/reference/architecture#pq-tunnel`,
-          body: '登录与信令在外层 WSS（/v6/tunnel）内再嵌套一条无套接字 TLS 1.3 隧道，穿透 Nginx 直抵 Go 网关。客户端依据连接码固定离线根 SHA-384 指纹，不依赖公网 CA；网关仅接受单一套件 Offer、禁用会话恢复与 0-RTT，先核对 chirp-room-security-v1 应用协议再复用 HTTP/2，并以 48 字节 Exporter 将登录挑战绑定至当前握手。',
-        },
-        {
-          id: 'ratchet',
-          title: '双尺度棘轮架构',
-          spec: 'OpenMLS 0x0022 · ~60s · TreeKEM',
-          href: `${prefix}/reference/e2ee-v6`,
-          body: '共享 Rust 核心直接调用未修改的上游 OpenMLS，锁定后量子套件 0x0022（ML-KEM-1024、AES-256-GCM、SHA-384、ML-DSA-87）。外层约每 60 秒（48 秒预建、120 秒硬截止）及任意成员变更时独立重建新组，同名单换钥支持无感连续交接，减员时旧轮零宽限停用；配合内层逐帧推进构成“双尺度棘轮”（不同于 Signal Double Ratchet）。',
-        },
-        {
-          id: 'tree',
-          title: '16 层二叉密钥树',
-          spec: 'HKDF-SHA384 · 65,536 leaves · zeroize',
-          href: `${prefix}/reference/e2ee-v6`,
-          body: '每轮、每位发言者独享一棵 16 层二叉密钥树，覆盖 65,536（2¹⁶）把一次性叶密钥。每次经 HKDF-SHA384 向下拆分后，父节点与已用叶密钥即在原地 zeroize 置零且不随元数据迁移，内存中至多保留 17 个前沿子树槽位（O(log N)）。32 槽 / 500 ms 乱序窗应对 UDP 抖动，帧号永不回绕复用。',
-        },
-        {
-          id: 'voice',
-          title: '语音逐帧前向保密',
-          spec: 'AES-256-GCM · Opus · AAD · +30B',
-          href: `${prefix}/reference/e2ee-v6`,
-          body: '每帧 Opus 音频进入 WebRTC（7882/UDP）前，均以独立 32 字节叶密钥与随机 12 字节 Nonce 执行 AES-256-GCM 加密，每帧仅增 30 字节开销。1 字节 Opus 首字节保持可见以兼容传输，并与本轮确认摘要、发送入房号、帧号及 Nonce 一同纳入 AAD 联合认证。LiveKit SFU 仅做盲密文扇出，接收端须先验签通过才推进接收树。',
-        },
-        {
-          id: 'deniability',
-          title: '两两 pqKK 与可否认性',
-          spec: 'pqKK · HMAC-SHA384 · Ephemeral keys',
-          href: `${prefix}/reference/deniability`,
-          body: '建组前，每对设备先完成三包 pqKK 握手建立双向秘密，用于签发同意与就绪标签、加密核验报告以及聊天消息的逐接收者 32 字节 HMAC-SHA384。日常语音、文字与文件描述均不附带长期设备签名，OpenMLS 亦仅使用本轮临时 ML-DSA-87 叶密钥，登录采用无客户端证书的 KEM 挑战——当场可核验来源，事后却无法仅凭对称认证码向第三方举证。',
-        },
-        {
-          id: 'files',
-          title: '文件分段加密与房内核验',
-          spec: 'SHA-384 · 256 KiB · 1 MiB · PQ-SAS',
-          href: `${prefix}/reference/attachments`,
-          body: '每个文件独享随机 256 位密钥，按 256 KiB 明文记录分段执行 AES-256-GCM，并将文件密钥与整份密文的 SHA-384 摘要封入加密聊天描述，锁定预留时的接收名单；1 MiB 密文分块另走独立 HTTPS 凭短期票据续传，后入房者无法取得旧密钥。房内正式成员还可随时通过三组数字 PQ-SAS 短码逐对核验设备身份。',
-        },
       ]
 })
 </script>
@@ -623,41 +530,5 @@ const layers = computed(() => {
         </div>
       </figcaption>
     </figure>
-
-    <div class="coast-layers">
-      <a v-for="layer in layers" :key="layer.id" :href="withBase(layer.href)" class="coast-layer-card">
-        <h3>
-          <svg v-if="layer.id === 'tunnel'" class="coast-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2c3 2 6 3 9 3.5V11c0 5.5-4 9-9 11-5-2-9-5.5-9-11V5.5C6 5 9 4 12 2Z" />
-            <path d="m8 12 3 3 5-6" />
-          </svg>
-          <svg v-else-if="layer.id === 'ratchet'" class="coast-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8m0-4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4" />
-          </svg>
-          <svg v-else-if="layer.id === 'tree'" class="coast-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="5" r="2.5" />
-            <circle cx="6" cy="18" r="2.5" />
-            <circle cx="18" cy="18" r="2.5" />
-            <path d="M12 7.5V12l-6 3.5M12 12l6 3.5" />
-          </svg>
-          <svg v-else-if="layer.id === 'voice'" class="coast-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M2 10v4m4-8v12m4-16v20m4-14v8m4-12v16m4-10v4" />
-          </svg>
-          <svg v-else-if="layer.id === 'deniability'" class="coast-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="16" cy="8" r="5.5" />
-            <path d="m12 12-8.5 8.5M6 18l2.5 2.5m0-5 2 2" />
-          </svg>
-          <svg v-else class="coast-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z" />
-            <path d="M14 2v5h5" />
-            <rect x="8.5" y="13.5" width="7" height="5" rx="1.2" />
-            <path d="M10 13.5v-1.7a2 2 0 0 1 4 0v1.7" />
-          </svg>
-          <span>{{ layer.title }}</span>
-        </h3>
-        <p class="coast-spec">{{ layer.spec }}</p>
-        <p class="coast-body">{{ layer.body }}</p>
-      </a>
-    </div>
   </section>
 </template>

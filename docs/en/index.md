@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T22:24:00+08:00'
+updatedAt: '2026-12-24T22:36:00+08:00'
 title: Chirp V6 Documentation
 titleTemplate: false
 aside: false
