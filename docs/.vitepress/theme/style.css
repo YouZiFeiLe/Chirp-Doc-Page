@@ -367,11 +367,31 @@
   border-radius: 7px;
   background: var(--doc-callout);
 }
+.reader-note:has(.reader-note-item) {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.reader-note-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.reader-note-item + .reader-note-item {
+  padding-top: 10px;
+  border-top: 1px solid var(--doc-border);
+}
 .reader-note .note-icon {
   position: absolute;
   left: 13px;
   top: 16px;
   color: var(--vp-c-brand-1);
+}
+.reader-note-item .note-icon {
+  position: static;
+  flex-shrink: 0;
+  margin-top: 4px;
 }
 .vp-doc .reader-note p {
   margin: 0;

@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T22:36:00+08:00'
+updatedAt: '2026-12-24T22:42:00+08:00'
 title: Chirp V6 知识库
 titleTemplate: false
 aside: false
@@ -46,10 +46,18 @@ import DocumentDirectory from './.vitepress/theme/components/DocumentDirectory.v
 </div>
 
 <div class="reader-note" role="note">
+<div class="reader-note-item">
 <Info class="note-icon" :size="17" aria-hidden="true" />
 
-**拿到服务器连接码准备加入？** 直接阅读[第一次通话](/guide/first-call)：核对站点根指纹、保存系统生成的 `.chirpkey` 恢复文件与 20 位随机恢复密码，获批后无需房外提前加好友即可直接入房通话，并随时在房内补做三组数字核验。**打算自己部署一台 V6 站点？** 从[从零部署 V6](/hosting/)开始，通过 `sh deploy/start.sh` 一键完成离线根初始化并引导首位管理员；若需搭建独立送审或体验站，可继续查看[独立体验与送审站点](/hosting/app-review)。
+**拿到服务器连接码准备加入？** 直接阅读[第一次通话](/guide/first-call)：核对站点根指纹、保存系统生成的 `.chirpkey` 恢复文件与 20 位随机恢复密码，获批后无需房外提前加好友即可直接入房通话，并随时在房内补做三组数字核验。
 
+</div>
+<div class="reader-note-item">
+<Info class="note-icon" :size="17" aria-hidden="true" />
+
+**打算自己部署一台 V6 站点？** 从[从零部署 V6](/hosting/)开始，通过 `sh deploy/start.sh` 一键完成离线根初始化并引导首位管理员；若需搭建独立送审或体验站，可继续查看[独立体验与送审站点](/hosting/app-review)。
+
+</div>
 </div>
 
 <HomeArchitectureShowcase />

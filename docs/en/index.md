@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T22:36:00+08:00'
+updatedAt: '2026-12-24T22:42:00+08:00'
 title: Chirp V6 Documentation
 titleTemplate: false
 aside: false
@@ -46,10 +46,18 @@ import DocumentDirectory from '../.vitepress/theme/components/DocumentDirectory.
 </div>
 
 <div class="reader-note" role="note">
+<div class="reader-note-item">
 <Info class="note-icon" :size="17" aria-hidden="true" />
 
-**Have a server connection link (`chirp://connect`)?** Head straight to [Your First Call](/en/guide/first-call) to verify the root fingerprint, save your `.chirpkey` file and auto-generated 20-character recovery password, join rooms directly without pre-call friend adds, and verify friends inside the room anytime. **Hosting your own V6 site?** Start at [Getting Started (V6)](/en/hosting/) to initialize a fresh Schema 102 instance with `sh deploy/start.sh`, or see [Independent Demo & App Review Site](/en/hosting/app-review) for an isolated demo deployment.
+**Have a server connection link (`chirp://connect`)?** Head straight to [Your First Call](/en/guide/first-call) to verify the root fingerprint, save your `.chirpkey` file and auto-generated 20-character recovery password, join rooms directly without pre-call friend adds, and verify friends inside the room anytime.
 
+</div>
+<div class="reader-note-item">
+<Info class="note-icon" :size="17" aria-hidden="true" />
+
+**Hosting your own V6 site?** Start at [Getting Started (V6)](/en/hosting/) to initialize a fresh Schema 102 instance with `sh deploy/start.sh`, or see [Independent Demo & App Review Site](/en/hosting/app-review) for an isolated demo deployment.
+
+</div>
 </div>
 
 <HomeArchitectureShowcase />
