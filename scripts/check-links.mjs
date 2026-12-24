@@ -94,8 +94,13 @@ function collect(node, page, state = { inCode: false, strongDepth: 0, emDepth: 0
   if (!nextState.inCode && tag === 'em' && nextState.emDepth > 1) {
     failures.push(`${page.name}（检测到嵌套 <em>，可能是强调语法渲染异常）`)
   }
-  if (!nextState.inCode && node.nodeName === '#text' && typeof node.value === 'string' && node.value.includes('**')) {
-    failures.push(`${page.name}（检测到未渲染的 ** 语法：${node.value.trim().slice(0, 60)}）`)
+  if (!nextState.inCode && node.nodeName === '#text' && typeof node.value === 'string') {
+    if (node.value.includes('**')) {
+      failures.push(`${page.name}（检测到未渲染的 ** 语法：${node.value.trim().slice(0, 60)}）`)
+    }
+    if (node.value.includes(':::')) {
+      failures.push(`${page.name}（检测到未渲染的 ::: 容器语法：${node.value.trim().slice(0, 60)}）`)
+    }
   }
   for (const child of node.childNodes ?? []) collect(child, page, nextState)
 }

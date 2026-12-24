@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T23:22:00+08:00'
 description: "Operate Chirp V6 In-App Space Management: 428 two-step intent confirmation, approvals, passworded rooms, permanent bans, maintenance windows, and 30-day cert alerts."
 ---
 
@@ -95,7 +95,7 @@ Distinguish temporary removal from irreversible revocation — **there is no unb
 | Ban one device | Space Management → Members & Devices → Ban Device | Permanently disables that device & lists it in the read-only Blacklist; sibling devices keep working |
 | Ban entire account | Space Management → Members & Devices → Ban Account | Permanently disables every device on the account, lists it in the read-only Blacklist, and blocks `.chirpkey` recovery forever |
 
-::: caution Two Critical Ban Rules
+::: danger Two Critical Ban Rules
 1. **Banning devices individually ≠ banning the account**: An activated, unbanned account whose devices were all disabled one by one can still submit a `.chirpkey` recovery request. Always choose **Ban Account** to ban a person permanently. If an account already has zero active device rows, the Apple UI hides the per-device button; the backend still exposes [`/admin/ban-account`](/en/reference/api) directly.
 2. **Last-Admin Guard**: The server refuses any revocation/ban that would leave zero activated, unbanned administrators with at least one unrevoked device. However, the server cannot know whether your backup device still holds intact local keys — always test signing in with a second admin device before retiring your primary one.
 :::

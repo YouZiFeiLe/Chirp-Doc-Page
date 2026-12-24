@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T23:22:00+08:00'
 description: Pair a new device from an existing one (chirp://pair), recover with .chirpkey v2 & your 20-char password, revoke lost hardware, self-delete your account on macOS, and manage local trust & storage.
 ---
 
@@ -45,7 +45,7 @@ If interrupted, tap **Check Pairing and Sign In** on the new device first. If it
 3. Submit the `/recover` application (`.chirpkey`, password, and `sync_key` never leave your device) and verify the Request ID and full fingerprint out-of-band with an admin.
 4. After approval, tap **Unlock and Sign In** on the new device.
 
-::: important Two Checks Immediately After Recovery
+::: warning Two Checks Immediately After Recovery
 1. **Revoke lost hardware**: Recovery does not revoke old devices or lift bans. Open **Personal Devices** and permanently revoke any lost hardware.
 2. **Audit synced Trust Store**: Recovery restores `sync_key` without local anti-rollback history; review synced verified devices and account notes carefully.
 :::
