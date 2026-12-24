@@ -1,15 +1,18 @@
 ---
 createdAt: '2026-12-24T21:42:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
-description: Chirp V6（2026-12-24 Source Preview 基线，提交 bc5aacf）完整更新说明：chirp-room-security-v1 房间安全等级、chirp-voice-tree-v2 同名单无感换轮、SQLite schema 102、自助删号、独立送审站、Coast 官网与四端全面演进。
+updatedAt: '2026-12-24T22:16:00+08:00'
+description: Chirp V6 2026.12.24.B1-alpha（Source Preview，提交 bc5aacf）完整更新说明：chirp-room-security-v1 房间安全等级、chirp-voice-tree-v2 同名单无感换轮、SQLite schema 102、自助删号、独立送审站、Coast 官网与四端全面演进。
 ---
 
-# V6 · 房间安全 v1、同名单无感换轮与全端升级（2026-12-24）
+# 2026.12.24.B1-alpha · 房间安全 v1、同名单无感换轮与全端升级（Source Preview）
 
-本次发布基线对应公开仓库提交 [`bc5aacf`](https://github.com/YouZiFeiLe/Chirp/commit/bc5aacfd4771690644fb52c205fda297b09fe496)（较 2026-12-13 的 V6 初始基线 `438c015` 历经十余天高频重构与跨端联调）。本次更新面向即将发布的 **Source Preview**，在不妥协任何后量子端到端安全底线的前提下，重点打通了**“让普通朋友点开即聊”**与**“每分钟自动换轮零感知”**两项核心体验闭环。
+> **Release 版本号**：[`2026.12.24.B1-alpha`](https://github.com/YouZiFeiLe/Chirp/releases/tag/2026.12.24.B1-alpha)（已发布 · Source Preview 源码预览版 · 2026-12-24 · **破坏性更新**）
+> **上游源码基线**：[`YouZiFeiLe/Chirp @ bc5aacf`](https://github.com/YouZiFeiLe/Chirp/commit/bc5aacfd4771690644fb52c205fda297b09fe496)
+
+本次发布为 **Source Preview（源码预览版）**，暂时仅用于同步最新源代码、开发进度与后量子架构定型成果，**暂未附带预编译客户端安装包**（后端与四大原生客户端正处于最终联调与打磨阶段，完整版本将在下一个正式 Release 发布并筹备上架各大应用商店）。较 2026-12-13 的 V6 初始基线 `438c015`，本版在不妥协任何后量子端到端安全底线的前提下，重点打通了“**让普通朋友点开即聊**”与“**每分钟自动换轮零感知**”两项核心体验闭环。
 
 ::: danger 破坏性协议升级（SQLite `schema 102` + `chirp-room-security-v1`）
-本版本将数据库版本升级至 **`schema 102`**，并在每条新后量子隧道首包强制锁定应用协议 **`chirp-room-security-v1`**（语音套件升级为 **`chirp-voice-tree-v2`**）。**不支持从旧版 `schema 101` 或 V5 原地升级**；旧客户端连接新站将在首包收到 `409 PROFILE_MISMATCH`。请使用全新数据目录重新初始化站点并同步升级客户端。
+本版本将数据库版本升级至 **`schema 102`**，并在每条新后量子隧道首包强制锁定应用协议 **`chirp-room-security-v1`**（语音套件升级为 **`chirp-voice-tree-v2`**）。**不支持从旧版 `schema 101` 或 V5 原地升级**；升级后端后旧客户端将在首包收到 `409 PROFILE_MISMATCH` 拒绝，必须配套全新的 V6 客户端。由于本次预览版暂未发布客户端安装包，**建议现有自托管站点暂勿升级生产环境**，等待下一个附带完整客户端的正式 Release（或从源码自行构建体验）。
 :::
 
 ## 一、房间安全 v1（`chirp-room-security-v1`）：把复杂留给幕后

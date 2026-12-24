@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-27T17:38:01+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:16:00+08:00'
 description: Chirp release overview and changelog archive highlighting V6 Room Security v1 & Seamless Rotation, the V6 post-quantum overhaul, and archived V5 releases.
 ---
 
@@ -12,7 +12,7 @@ This index tracks major Chirp releases. The active architecture is **V6 (`chirp-
 
 | Date / Release | Milestone Highlights | Details |
 | --- | --- | --- |
-| **2026-12-24 · V6 Source Preview** | **Room Security v1, Seamless Rotation & All-Client Updates (`bc5aacf`)**: Mandatory `POST /session/profile`, `schema 102`, bounded CBOR-seq directory, Trust Store v1 (~15.7× capacity & account notes), TOFU auto-join & in-room PQ-SAS, 26B/42B/35B encrypted trust reports & bilingual downgrade warnings, `chirp-voice-tree-v2` seamless 60s rotation, macOS Menu Bar & account deletion, isolated `--demo` review site, Coast homepage, and 103 error codes | [Read 2026-12-24 Release Notes →](/en/changelog/2026-12-24-v6-room-security) |
+| [`2026.12.24.B1-alpha`](https://github.com/YouZiFeiLe/Chirp/releases/tag/2026.12.24.B1-alpha) (Published · Source Preview · 2026-12-24) | **Room Security v1, Seamless Rotation & All-Client Updates (`bc5aacf`)**: Source Preview (no pre-built clients yet); mandatory `POST /session/profile`, `schema 102`, bounded CBOR-seq directory, Trust Store v1 (~15.7× capacity & account notes), TOFU auto-join & in-room PQ-SAS, 26B/42B/35B encrypted trust reports & bilingual downgrade warnings, `chirp-voice-tree-v2` seamless 60s rotation, macOS Menu Bar & account deletion, isolated `--demo` review site, Coast homepage, and 103 error codes | [Read 2026.12.24.B1-alpha Notes →](/en/changelog/2026-12-24-v6-room-security) |
 | **2026-12-13 · V6 Baseline** | **Full Post-Quantum & Deniability Breaking Overhaul (`438c015`)**: Inner ML-KEM-1024 / ML-DSA-87 TLS 1.3 tunnel, offline site root & COSE_Sign1 device chains, 60s OpenMLS `0x0022` group rebuilds, 65,536-slot per-frame voice ratchet, deniable per-recipient MAC chat, in-app 428 Space Management, and Salt `v1.0.1` visual identity | [Read V6 Baseline Notes →](/en/changelog/2026-12-13-v6) |
 
 ## Historical Archive (V5 · Reference Only)

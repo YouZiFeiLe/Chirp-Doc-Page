@@ -73,7 +73,7 @@ async function readPages(directory, prefix = '') {
   }
 }
 
-function collect(node, page) {
+function collect(node, page, state = { inCode: false, strongDepth: 0, emDepth: 0 }) {
   const attrs = Object.fromEntries((node.attrs ?? []).map((attr) => [attr.name, attr.value]))
   if (attrs.id) page.ids.add(attrs.id)
   if ((node.tagName === 'a' || node.tagName === 'link') && attrs.href) {
@@ -82,7 +82,22 @@ function collect(node, page) {
   if ((node.tagName === 'img' || node.tagName === 'script') && attrs.src) {
     page.references.push(attrs.src)
   }
-  for (const child of node.childNodes ?? []) collect(child, page)
+  const tag = node.tagName
+  const nextState = {
+    inCode: state.inCode || tag === 'pre' || tag === 'code' || tag === 'script' || tag === 'style',
+    strongDepth: state.strongDepth + (tag === 'strong' ? 1 : 0),
+    emDepth: state.emDepth + (tag === 'em' ? 1 : 0),
+  }
+  if (!nextState.inCode && tag === 'strong' && nextState.strongDepth > 1) {
+    failures.push(`${page.name}（检测到嵌套 <strong>，可能是中文标点紧邻 ** 导致渲染异常）`)
+  }
+  if (!nextState.inCode && tag === 'em' && nextState.emDepth > 1) {
+    failures.push(`${page.name}（检测到嵌套 <em>，可能是强调语法渲染异常）`)
+  }
+  if (!nextState.inCode && node.nodeName === '#text' && typeof node.value === 'string' && node.value.includes('**')) {
+    failures.push(`${page.name}（检测到未渲染的 ** 语法：${node.value.trim().slice(0, 60)}）`)
+  }
+  for (const child of node.childNodes ?? []) collect(child, page, nextState)
 }
 
 await readPages(output)

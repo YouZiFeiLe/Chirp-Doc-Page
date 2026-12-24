@@ -5,16 +5,21 @@ import upstream from '../../../../upstream.json'
 
 const { lang } = useData()
 const isEn = computed(() => lang.value.startsWith('en'))
+const releaseUrl = `https://github.com/${upstream.repository}/releases/tag/${upstream.release}`
 const snapshot = `https://github.com/${upstream.repository}/commit/${upstream.revision}`
 </script>
 
 <template>
   <p class="source-edition">
     <template v-if="isEn">
-      Verified against <a :href="snapshot">Chirp source snapshot</a>
+      Release <a :href="releaseUrl">{{ upstream.release }} (Source Preview)</a>
+      <span aria-hidden="true">·</span>
+      <a :href="snapshot">source snapshot</a>
     </template>
     <template v-else>
-      依据 <a :href="snapshot">Chirp 源码快照</a>
+      已同步 Release <a :href="releaseUrl">{{ upstream.release }}（Source Preview）</a>
+      <span aria-hidden="true">·</span>
+      <a :href="snapshot">源码快照</a>
     </template>
     <span aria-hidden="true">·</span>
     <time :datetime="upstream.date">{{ upstream.date }}</time>

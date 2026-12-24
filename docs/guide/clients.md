@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:16:00+08:00'
 description: Chirp V6 四端原生客户端系统要求、最新源码版本、官方 Apple 商店分发计划、平台特性差异与安装说明。
 ---
 
@@ -25,7 +25,7 @@ Chirp V6（协议 `protocol: 6`、`chirp-room-security-v1`、`chirp-voice-tree-v
 
 ## 获取与安装方式
 
-1. **GitHub Releases 预编译包**：访问 [YouZiFeiLe/Chirp Releases](https://github.com/YouZiFeiLe/Chirp/releases)，核对是否为匹配的 V6 Source Preview / 正式发布批次及校验值。
+1. **GitHub Releases 预编译包**：访问 [YouZiFeiLe/Chirp Releases](https://github.com/YouZiFeiLe/Chirp/releases) 获取正式版本的客户端安装包并核对校验值。请注意：当前已发布的 [`2026.12.24.B1-alpha`](https://github.com/YouZiFeiLe/Chirp/releases/tag/2026.12.24.B1-alpha) 为 **Source Preview 源码预览版**，暂未附带客户端预编译包，四端完整安装包将在下一个正式 Release 一并发布。
 2. **Apple 官方商店分发计划**：作者正在筹备由本人直接向 **Mac App Store** 与 **App Store** 免费上架 Apple 官方构建（不改变公开仓库 `AGPL-3.0-only` 协议，商店构建遵循 Apple Standard EULA，详情请参阅[隐私说明与官方商店分发](/privacy)）。
 3. **从源码自行构建**：如需个人签名安装至 iPhone / iPad，或自行签名 Android APK / Windows 安装包，请按[各平台客户端构建](/development/clients)在本地编译。
 

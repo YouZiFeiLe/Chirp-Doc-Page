@@ -1,12 +1,12 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:16:00+08:00'
 description: Chirp V6 站点 PKI 离线根与在线代次、COSE_Sign1 设备证书链（≤8）、两种二维码 URI、有限 CBOR-seq 授权目录、信任库 v1（48B 根摘要与账号级备注）、房内 PQ-SAS、本地移除信任、只读黑名单与自助删号规范。
 ---
 
 # 站点 PKI、设备信任与同步
 
-Chirp V6 以**显式后量子公钥基础设施（[PKI](https://zh.wikipedia.org/wiki/%E5%85%AC%E9%92%A5%E5%9F%BA%E7%A1%80%E8%AE%BE%E6%96%BD)）**与**分层信任模型**支撑全站身份：站点拥有离线根与可轮换的在线代次，每位成员拥有独立的 ML-DSA-87 账号根与最深 8 层的 [COSE_Sign1（RFC 9052）](https://datatracker.ietf.org/doc/html/rfc9052) 设备证书链。在最新 `chirp-room-security-v1` 架构下，所有成员设备先凭服务端签名授权目录建立首次固定信任（[TOFU](https://zh.wikipedia.org/wiki/%E9%A6%96%E6%AC%A1%E4%BD%BF%E7%94%A8%E4%BF%A1%E4%BB%BB)），再按需在房间内通过四包承诺后量子短码（PQ-SAS）升级为人工核验状态。
+Chirp V6 以 **显式后量子公钥基础设施（[PKI](https://zh.wikipedia.org/wiki/%E5%85%AC%E9%92%A5%E5%9F%BA%E7%A1%80%E8%AE%BE%E6%96%BD)）** 与 **分层信任模型** 支撑全站身份：站点拥有离线根与可轮换的在线代次，每位成员拥有独立的 ML-DSA-87 账号根与最深 8 层的 [COSE_Sign1（RFC 9052）](https://datatracker.ietf.org/doc/html/rfc9052) 设备证书链。在最新 `chirp-room-security-v1` 架构下，所有成员设备先凭服务端签名授权目录建立首次固定信任（[TOFU](https://zh.wikipedia.org/wiki/%E9%A6%96%E6%AC%A1%E4%BD%BF%E7%94%A8%E4%BF%A1%E4%BB%BB)），再按需在房间内通过四包承诺后量子短码（PQ-SAS）升级为人工核验状态。
 
 ## 站点与账号两套后量子 PKI 体系
 

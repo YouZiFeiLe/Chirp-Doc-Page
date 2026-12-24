@@ -72,7 +72,7 @@ export const zhSidebar: DefaultTheme.SidebarItem[] = [
     collapsed: false,
     items: [
       { text: '版本发布概览', link: '/changelog/' },
-      { text: '2026-12-24 · 房间安全 v1 与无感换轮', link: '/changelog/2026-12-24-v6-room-security' },
+      { text: '2026.12.24.B1-alpha · 房间安全 v1 与无感换轮', link: '/changelog/2026-12-24-v6-room-security' },
       { text: '2026-12-13 · V6 全面后量子重构', link: '/changelog/2026-12-13-v6' },
       { text: '[V5 归档] 2026.12.6.B1-alpha', link: '/changelog/2026-12-06-b1-alpha' },
       { text: '[V5 归档] 2026.12.2.N5-alpha', link: '/changelog/2026-12-02-n5-alpha' },
@@ -154,7 +154,7 @@ export const enSidebar: DefaultTheme.SidebarItem[] = [
     collapsed: false,
     items: [
       { text: 'Release Overview', link: '/en/changelog/' },
-      { text: '2026-12-24 · Room Security v1 & Seamless Rotation', link: '/en/changelog/2026-12-24-v6-room-security' },
+      { text: '2026.12.24.B1-alpha · Room Security v1 & Rotation', link: '/en/changelog/2026-12-24-v6-room-security' },
       { text: '2026-12-13 · V6 Full Post-Quantum Overhaul', link: '/en/changelog/2026-12-13-v6' },
       { text: '[V5 Archive] 2026.12.6.B1-alpha', link: '/en/changelog/2026-12-06-b1-alpha' },
       { text: '[V5 Archive] 2026.12.2.N5-alpha', link: '/en/changelog/2026-12-02-n5-alpha' },

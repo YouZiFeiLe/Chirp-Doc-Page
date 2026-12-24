@@ -1,15 +1,18 @@
 ---
 createdAt: '2026-12-24T21:42:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
-description: "Chirp V6 (2026-12-24 Source Preview baseline, commit bc5aacf) release notes: chirp-room-security-v1, chirp-voice-tree-v2 seamless rotation, SQLite schema 102, self-service account deletion, independent demo/review site, Coast web homepage, and all four clients."
+updatedAt: '2026-12-24T22:16:00+08:00'
+description: "Chirp V6 2026.12.24.B1-alpha (Source Preview, commit bc5aacf) release notes: chirp-room-security-v1, chirp-voice-tree-v2 seamless rotation, SQLite schema 102, self-service account deletion, independent demo/review site, Coast web homepage, and all four clients."
 ---
 
-# V6 · Room Security v1, Seamless Rotation & Client Updates (2026-12-24)
+# 2026.12.24.B1-alpha · Room Security v1, Seamless Rotation & Client Updates (Source Preview)
 
-This milestone corresponds to commit [`bc5aacf`](https://github.com/YouZiFeiLe/Chirp/commit/bc5aacfd4771690644fb52c205fda297b09fe496) ahead of the upcoming **Source Preview** release. Building on the December 13 V6 post-quantum baseline (`438c015`), it delivers two major usability and protocol leaps without relaxing a single post-quantum boundary: **effortless click-and-talk onboarding with clear room security levels**, and **imperceptible 60-second same-roster key rotation**.
+> **Release Tag**: [`2026.12.24.B1-alpha`](https://github.com/YouZiFeiLe/Chirp/releases/tag/2026.12.24.B1-alpha) (Published · Source Preview · 2026-12-24 · **Breaking Release**)
+> **Upstream Source**: [`YouZiFeiLe/Chirp @ bc5aacf`](https://github.com/YouZiFeiLe/Chirp/commit/bc5aacfd4771690644fb52c205fda297b09fe496)
+
+This release is a **Source Preview** published to share the latest source code, progress, and finalized post-quantum architecture — **pre-built client binaries are not included yet** (the server and all four native clients are in final integration polish ahead of the next full release and upcoming app store submissions). Building on the December 13 V6 post-quantum baseline (`438c015`), it delivers two major usability and protocol leaps without relaxing a single post-quantum boundary: **effortless click-and-talk onboarding with clear room security levels**, and **imperceptible 60-second same-roster key rotation**.
 
 ::: danger Breaking Protocol Upgrade (SQLite `schema 102` + `chirp-room-security-v1`)
-This release advances SQLite to **`schema 102`**, mandates **`POST /session/profile` (`chirp-room-security-v1`)** on every new PQ tunnel, and upgrades the voice profile to **`chirp-voice-tree-v2`**. **There is no in-place upgrade from `schema 101` or V5**—older clients receive `409 PROFILE_MISMATCH`. Initialize a clean data directory and upgrade clients together.
+This release advances SQLite to **`schema 102`**, mandates **`POST /session/profile` (`chirp-room-security-v1`)** on every new PQ tunnel, and upgrades the voice profile to **`chirp-voice-tree-v2`**. **There is no in-place upgrade from `schema 101` or V5**—upgrading the server rejects legacy clients with `409 PROFILE_MISMATCH` and requires brand-new V6 clients. Because client binaries are not published in this Source Preview, **existing self-hosted servers should wait for the next full release** (or build from source for testing).
 :::
 
 ## 1. Room Security v1 (`chirp-room-security-v1`)

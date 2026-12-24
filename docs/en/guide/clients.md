@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:16:00+08:00'
 description: Supported Chirp V6 native client platforms, exact source versions, official Apple App Store distribution plan, platform highlights, and installation notes.
 ---
 
@@ -25,7 +25,7 @@ All four platforms share one Rust post-quantum core ([`Client/apple/MLS/native`]
 
 ## Where to Get Clients
 
-1. **GitHub Releases**: Download matching Source Preview or stable builds from [YouZiFeiLe/Chirp Releases](https://github.com/YouZiFeiLe/Chirp/releases) and verify checksums.
+1. **GitHub Releases**: Download official pre-built client packages from [YouZiFeiLe/Chirp Releases](https://github.com/YouZiFeiLe/Chirp/releases) and verify checksums. Note: [`2026.12.24.B1-alpha`](https://github.com/YouZiFeiLe/Chirp/releases/tag/2026.12.24.B1-alpha) is a **Source Preview** without pre-built client binaries yet—full client builds will ship in the next complete release.
 2. **Official Apple Store Distribution Plan**: The developer plans to distribute official free Apple builds directly on the **Mac App Store** and **App Store** under the Apple Standard EULA while keeping the public repository `AGPL-3.0-only` (see [Privacy & Official Distribution](/en/privacy)).
 3. **Build From Source**: Follow [Building Clients](/en/development/clients) to self-sign for iPhone/iPad, Android, or Windows.
 
