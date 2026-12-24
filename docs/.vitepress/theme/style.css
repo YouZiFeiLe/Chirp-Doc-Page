@@ -768,10 +768,33 @@
     padding-left: var(--vp-sidebar-width);
     padding-right: 20px;
   }
-  .Layout .VPNavBar.has-sidebar .content-body {
+  .Layout .VPNavBar.has-sidebar .container > .content > .content-body {
     justify-content: flex-end;
+    width: fit-content;
+    margin-left: auto;
+    margin-top: 10px;
+    height: 40px;
+    padding: 0 6px 0 10px;
+    border-radius: 999px;
+    background-color: transparent;
+    border: 1px solid transparent;
+    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   }
-  .Layout .VPNavBar.has-sidebar.top .divider {
+  .Layout .VPNavBar.has-sidebar:not(.top) .container > .content > .content-body {
+    background-color: color-mix(in srgb, var(--vp-c-bg) 94%, transparent);
+    border-color: var(--doc-border);
+    box-shadow: 0 2px 10px rgba(10, 35, 74, 0.07);
+  }
+  .dark .Layout .VPNavBar.has-sidebar:not(.top) .container > .content > .content-body {
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.32);
+  }
+  .Layout .VPNavBar.has-sidebar .content-body .VPFlyout .button {
+    height: 40px;
+  }
+  .Layout .VPNavBar.has-sidebar .content-body .VPFlyout .menu {
+    top: 44px;
+  }
+  .Layout .VPNavBar.has-sidebar .divider {
     display: none;
   }
   .Layout .VPNavBar.has-sidebar .VPNavBarSearch {
