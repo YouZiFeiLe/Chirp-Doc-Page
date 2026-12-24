@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:24:00+08:00'
 description: "Source-level security scan and post-quantum chain review for Chirp V6 (commit bc5aacf): six-layer verification, zero vodozemac audit, room-security-v1 & rotation test vectors, container hardening, and candid residual risks."
 ---
 
@@ -9,7 +9,7 @@ description: "Source-level security scan and post-quantum chain review for Chirp
 This page reviews the **Go server, shared Rust post-quantum core, and container runtime boundaries** directly against public repository [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/bc5aacfd4771690644fb52c205fda297b09fe496) at commit `bc5aacf` (2026-12-24, `schema 102` + `chirp-room-security-v1` + `chirp-voice-tree-v2`).
 
 ::: warning Candid Disclosure: No Independent Third-Party Audit Yet
-As stated plainly in [A note from the developer](/en/#developer-note), **Chirp has not undergone an independent third-party security audit**—this review is an engineering self-audit against locked source and test vectors, not a substitute for an external audit. To minimize custom-crypto risk, Chirp calls unmodified upstream OpenMLS directly, keeps protocol glue lean, and publishes all source code and cross-language test vectors openly.
+As stated plainly in [A Note from the Developer](/en/developer-note), **Chirp has not undergone an independent third-party security audit**—this review is an engineering self-audit against locked source and test vectors, not a substitute for an external audit. To minimize custom-crypto risk, Chirp calls unmodified upstream OpenMLS directly, keeps protocol glue lean, and publishes all source code and cross-language test vectors openly.
 :::
 
 <E2eeAuditChainDiagram />

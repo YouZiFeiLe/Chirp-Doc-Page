@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:24:00+08:00'
 description: "Deep dive into Chirp V6 cryptographic deniability: message-source deniability vs. participation anonymity, three-layer key separation, third-party verifiability matrix, and the 3-peer & 10-peer offline simulations."
 ---
 
@@ -11,7 +11,7 @@ description: "Deep dive into Chirp V6 cryptographic deniability: message-source 
 Any honest discussion of deniability in voice rooms must separate two distinct questions:
 
 1. **Message-Source Deniability**: Even if everyone agrees Alice was in the room, can the chat log, voice frames, or trust reports mathematically prove that Alice’s device sent a specific sentence or photo? — **Chirp V6 systematically designs for this.**
-2. **Participation Deniability**: If Alice denies ever visiting the site or joining the room at all, what can server records and certificates show? — **Chirp does not promise participation anonymity** (device certificates remain verifiable, the server observes login and room-membership metadata, and peers can always record audio or take screenshots). For the candid philosophy behind this trade-off, see [A note from the developer](/en/#developer-note).
+2. **Participation Deniability**: If Alice denies ever visiting the site or joining the room at all, what can server records and certificates show? — **Chirp does not promise participation anonymity** (device certificates remain verifiable, the server observes login and room-membership metadata, and peers can always record audio or take screenshots). For the candid philosophy behind this trade-off, see [A Note from the Developer](/en/developer-note).
 
 ## Three-Layer Assertion Separation
 

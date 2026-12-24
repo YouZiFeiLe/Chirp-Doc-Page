@@ -2,6 +2,7 @@ import type { DefaultTheme } from 'vitepress'
 
 export const zhSidebar: DefaultTheme.SidebarItem[] = [
   { text: '文档首页', link: '/' },
+  { text: '开发者留言', link: '/developer-note' },
   { text: '隐私与官方商店分发', link: '/privacy' },
   { text: '合规与法律声明', link: '/compliance' },
   {
@@ -84,6 +85,7 @@ export const zhSidebar: DefaultTheme.SidebarItem[] = [
 
 export const enSidebar: DefaultTheme.SidebarItem[] = [
   { text: 'Overview', link: '/en/' },
+  { text: 'Developer’s Note', link: '/en/developer-note' },
   { text: 'Privacy & Store Distribution', link: '/en/privacy' },
   { text: 'Compliance & Legal Notice', link: '/en/compliance' },
   {

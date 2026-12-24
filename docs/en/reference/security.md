@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:24:00+08:00'
 description: "Chirp V6 security boundaries & compromise impact: visibility matrix, E2EE ready vs. Restricted/Fully Verified levels, TOFU & default mic-on boundaries, three local anti-rollback stores, compromise matrix, and incident response."
 ---
 
@@ -8,7 +8,7 @@ description: "Chirp V6 security boundaries & compromise impact: visibility matri
 
 Chirp V6 end-to-end encrypts **room audio payloads, chat text, file contents, thumbnails, per-peer audio status boxes, and pairwise encrypted verification reports**. At the same time, any honest security guide must state the other half clearly: **the server still knows who signed in, who shares a room, when communication occurred, and approximate packet sizes**; voice frames keep the 1-byte Opus TOC visible; and any legitimate participant can save files, screenshot, or record audio on their own device.
 
-As YouZiFeiLe notes candidly in [A note from the developer](/en/#developer-note), every end-to-end encrypted voice tool rests on one hard assumption: **every participant’s endpoint device must itself be trusted.** Once an endpoint is compromised, an attacker can tap the microphone directly rather than fighting post-quantum math. For client permissions, data retention, and official Apple store policies, see [Privacy & Official Distribution](/en/privacy).
+As YouZiFeiLe notes candidly in [A Note from the Developer](/en/developer-note), every end-to-end encrypted voice tool rests on one hard assumption: **every participant’s endpoint device must itself be trusted.** Once an endpoint is compromised, an attacker can tap the microphone directly rather than fighting post-quantum math. For client permissions, data retention, and official Apple store policies, see [Privacy & Official Distribution](/en/privacy).
 
 ## Visibility Matrix Under Normal Operation
 

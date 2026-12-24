@@ -4,6 +4,7 @@ import {
   AudioLines,
   History,
   Laptop,
+  MessageCircle,
   Network,
   Scale,
   Server,
@@ -76,6 +77,12 @@ const entries = computed(() => {
           icon: History,
         },
         {
+          href: `${prefix}/developer-note`,
+          title: 'Developer’s Note',
+          detail: 'A personal note from YouZiFeiLe on building Chirp V6, trade-offs, and honest boundaries',
+          icon: MessageCircle,
+        },
+        {
           href: `${prefix}/privacy`,
           title: 'Privacy & Official App Store Distribution',
           detail: 'Apple client data practices, self-service account deletion, and Mac App Store / App Store grant',
@@ -142,6 +149,12 @@ const entries = computed(() => {
           title: '更新日志与版本说明',
           detail: '房间安全 v1 与同名单无感换轮更新、V6 全面后量子升级说明以及历代 V5 归档记录',
           icon: History,
+        },
+        {
+          href: '/developer-note',
+          title: '开发者留言',
+          detail: '来自 YouZiFeiLe 的个人留言：Chirp V6 的设计取舍、可否认性、安全边界与坦诚说明',
+          icon: MessageCircle,
         },
         {
           href: '/privacy',

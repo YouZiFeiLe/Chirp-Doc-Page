@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-24T22:24:00+08:00'
 description: Chirp V6（提交 bc5aacf）源码级安全扫描与后量子加密链路审查报告：六层防线核查、零 vodozemac 依赖审计、room-security-v1 与无感换轮测试向量、容器最小权限加固与客观局限。
 ---
 
@@ -9,7 +9,7 @@ description: Chirp V6（提交 bc5aacf）源码级安全扫描与后量子加密
 本页基于公开仓库 [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/bc5aacfd4771690644fb52c205fda297b09fe496) 在提交 `bc5aacf`（2026-12-24，`schema 102` + `chirp-room-security-v1` + `chirp-voice-tree-v2`）上的实际源码、锁定依赖与跨语言自动化测试集，对**服务端、共享 Rust 后量子核心与容器运行边界**进行静态审查与加密链路核查。
 
 ::: warning 坦诚声明：尚未进行独立第三方安全测评
-正如开发者在首页[开发者留言](/#developer-note)中明确说明的：**Chirp 目前尚未经过独立第三方安全机构审计**（本页内容属于基于公开源码的工程链路自查，不能替代正式第三方测评）。正因如此，Chirp 直接调用未修改的上游 OpenMLS 密码核心并尽量保持胶水协议层精简，同时将所有跨语言向量、测试与源码完整公开供社区审阅。
+正如开发者在[开发者留言](/developer-note)中明确说明的：**Chirp 目前尚未经过独立第三方安全机构审计**（本页内容属于基于公开源码的工程链路自查，不能替代正式第三方测评）。正因如此，Chirp 直接调用未修改的上游 OpenMLS 密码核心并尽量保持胶水协议层精简，同时将所有跨语言向量、测试与源码完整公开供社区审阅。
 :::
 
 <E2eeAuditChainDiagram />
