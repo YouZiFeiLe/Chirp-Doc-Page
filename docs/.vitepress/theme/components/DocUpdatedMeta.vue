@@ -1,41 +1,77 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useData } from 'vitepress'
-import { Clock } from '@lucide/vue'
+import { CalendarPlus, Clock } from '@lucide/vue'
 
-const { theme, page, lang } = useData()
+const { frontmatter, page, lang } = useData()
 
 const isEn = computed(() => lang.value.startsWith('en'))
-const label = computed(
-  () => theme.value.lastUpdated?.text || (isEn.value ? 'Last updated' : '最后更新于'),
-)
+const createdLabel = computed(() => (isEn.value ? 'Created' : '首次添加于'))
+const updatedLabel = computed(() => (isEn.value ? 'Last updated' : '最后修改于'))
 
-const isoDatetime = computed(() =>
-  page.value.lastUpdated ? new Date(page.value.lastUpdated).toISOString() : '',
-)
+function parseTimestamp(value: unknown): number | undefined {
+  if (value instanceof Date) {
+    const ms = value.getTime()
+    return Number.isFinite(ms) ? ms : undefined
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : undefined
+  }
+  if (typeof value !== 'string') return undefined
+  const raw = value.trim()
+  if (!raw) return undefined
+  let normalized = raw.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}(?::\d{2})?)/, '$1T$2')
+  normalized = normalized.replace(/\s+([+-]\d{2}:?\d{2}|Z)$/i, '$1')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(normalized)) {
+    normalized += 'T00:00:00+08:00'
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(normalized)) {
+    normalized += '+08:00'
+  }
+  const ms = Date.parse(normalized)
+  return Number.isFinite(ms) ? ms : undefined
+}
 
 function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
 
-const formattedDatetime = computed(() => {
-  if (!page.value.lastUpdated) return ''
-  const offsetMs = isEn.value ? 0 : 8 * 60 * 60 * 1000
-  const shifted = new Date(page.value.lastUpdated + offsetMs)
+function formatDatetime(ms: number | undefined, english: boolean): string {
+  if (ms === undefined) return ''
+  const offsetMs = english ? 0 : 8 * 60 * 60 * 1000
+  const shifted = new Date(ms + offsetMs)
   const y = shifted.getUTCFullYear()
   const m = pad(shifted.getUTCMonth() + 1)
   const d = pad(shifted.getUTCDate())
   const hh = pad(shifted.getUTCHours())
   const mm = pad(shifted.getUTCMinutes())
-  const tz = isEn.value ? 'UTC' : 'UTC+8'
+  const tz = english ? 'UTC' : 'UTC+8'
   return `${y}-${m}-${d} ${hh}:${mm} ${tz}`
-})
+}
+
+const createdMs = computed(() => parseTimestamp(frontmatter.value.createdAt))
+const updatedMs = computed(
+  () => parseTimestamp(frontmatter.value.updatedAt) ?? parseTimestamp(page.value.lastUpdated),
+)
+
+const createdIso = computed(() => (createdMs.value ? new Date(createdMs.value).toISOString() : ''))
+const updatedIso = computed(() => (updatedMs.value ? new Date(updatedMs.value).toISOString() : ''))
+
+const createdText = computed(() => formatDatetime(createdMs.value, isEn.value))
+const updatedText = computed(() => formatDatetime(updatedMs.value, isEn.value))
 </script>
 
 <template>
-  <p v-if="page.lastUpdated" class="doc-updated-meta">
-    <Clock class="meta-icon" :size="14" aria-hidden="true" />
-    <span>{{ label }}</span>
-    <time :datetime="isoDatetime">{{ formattedDatetime }}</time>
+  <p v-if="createdText || updatedText" class="doc-updated-meta">
+    <span v-if="createdText" class="meta-item">
+      <CalendarPlus class="meta-icon" :size="14" aria-hidden="true" />
+      <span>{{ createdLabel }}</span>
+      <time :datetime="createdIso">{{ createdText }}</time>
+    </span>
+    <span v-if="createdText && updatedText" class="meta-sep" aria-hidden="true">·</span>
+    <span v-if="updatedText" class="meta-item">
+      <Clock class="meta-icon" :size="14" aria-hidden="true" />
+      <span>{{ updatedLabel }}</span>
+      <time :datetime="updatedIso">{{ updatedText }}</time>
+    </span>
   </p>
 </template>

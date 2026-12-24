@@ -8,15 +8,15 @@ const tab = ref<'connect' | 'verify' | 'pair'>('verify')
 </script>
 
 <template>
-  <figure class="diagram-card" :aria-label="isEn ? 'Chirp V6 Three QR Code Flows & PQ-SAS' : 'Chirp V6 三种二维码与后量子短码核验流程'">
+  <figure class="diagram-card" :aria-label="isEn ? 'Chirp V6 Two QR Code Flows & In-Room PQ-SAS' : 'Chirp V6 两种二维码与房内后量子短码核验流程'">
     <div class="diagram-header">
-      <div class="diagram-title">{{ isEn ? 'Three V6 QR Flows & 4-Packet ML-KEM-1024 PQ-SAS' : 'V6 三种二维码用途与四包后量子短码（PQ-SAS）流程' }}</div>
+      <div class="diagram-title">{{ isEn ? 'Two V6 QR Flows (Connect & Pair) & In-Room 4-Packet ML-KEM-1024 PQ-SAS' : 'V6 两种二维码用途（连接与配对）与房内四包后量子短码（PQ-SAS）流程' }}</div>
       <div class="diagram-tabs" role="tablist">
         <button type="button" role="tab" :aria-selected="tab === 'connect'" :class="['diagram-tab', { active: tab === 'connect' }]" @click="tab = 'connect'">
           {{ isEn ? '1. Site (chirp://connect)' : '1. 站点连接码' }}
         </button>
         <button type="button" role="tab" :aria-selected="tab === 'verify'" :class="['diagram-tab', { active: tab === 'verify' }]" @click="tab = 'verify'">
-          {{ isEn ? '2. Friend (chirp://verify)' : '2. 好友核验码' }}
+          {{ isEn ? '2. In-Room Friend PQ-SAS' : '2. 房内好友短码核验' }}
         </button>
         <button type="button" role="tab" :aria-selected="tab === 'pair'" :class="['diagram-tab', { active: tab === 'pair' }]" @click="tab = 'pair'">
           {{ isEn ? '3. Own Device (chirp://pair)' : '3. 本人配对码' }}
@@ -51,24 +51,24 @@ const tab = ref<'connect' | 'verify' | 'pair'>('verify')
       <div v-else-if="tab === 'verify'" class="verify-grid">
         <div class="verify-step">
           <span class="verify-badge">1</span>
-          <h4>{{ isEn ? 'Invite or Scan Code' : '目录邀请或扫核验码' }}</h4>
-          <p>{{ isEn ? 'Select peer in Friends/Waiting or scan chirp://verify (pins account, device & 48B cert hash). 10-min limit.' : '从好友/候场发起，或扫描 chirp://verify 锁定账号、设备与证书指纹。交换自发起起限时 10 分钟。' }}</p>
+          <h4>{{ isEn ? 'Start Inside Same Room' : '同房正式成员发起' }}</h4>
+          <p>{{ isEn ? 'Open the peer’s card or Security Status inside the room. /sas/join binds a 6-field room_context; out-of-room verify QR was removed. 10-min limit.' : '在房内点击成员卡片或「查看安全状态」发起。/sas/join 绑定 6 字段房间上下文（已移除房外核验码），限时 10 分钟。' }}</p>
         </div>
         <div class="verify-step">
           <span class="verify-badge">2</span>
           <h4>{{ isEn ? '4-Packet ML-KEM Commit' : '四包 ML-KEM-1024 承诺交换' }}</h4>
-          <p>{{ isEn ? 'Three ML-KEM-1024 encapsulations with pre-reveal commitments stop the last sender from grinding codes.' : '三路 ML-KEM-1024 封装配合先承诺后揭示顺序，防止后发方反复挑选封装操控短码。' }}</p>
+          <p>{{ isEn ? 'Three ML-KEM-1024 encapsulations with pre-reveal commitments stop the last sender from grinding codes; leaving the room cancels it.' : '三路 ML-KEM-1024 封装配合先承诺后揭示顺序，防止后发方操控短码；任一方离房或失效立即中止。' }}</p>
         </div>
         <div class="verify-step">
           <span class="verify-badge">3</span>
           <h4>{{ isEn ? 'Compare 3 × 4 Digits' : '逐组比对三组四位数字' }}</h4>
-          <p v-if="isEn">Derives 39 bits → three groups in <code>0000</code>–<code>8191</code>. Read leading zeros aloud out-of-band; cancel on any mismatch.</p>
-          <p v-else>从 39 位导出三组 <code>0000</code>～<code>8191</code> 数字。经独立渠道逐组核对并读出前导零，任一组不符即取消。</p>
+          <p v-if="isEn">Derives 39 bits → three groups in <code>0000</code>–<code>8191</code>. Read leading zeros aloud out-of-band; mismatch fails SAS while keeping existing call intact.</p>
+          <p v-else>从 39 位导出三组 <code>0000</code>～<code>8191</code> 数字。经可信渠道逐组比对并读出前导零，任一组不符仅中止本次核验，不踢出通话。</p>
         </div>
         <div class="verify-step">
           <span class="verify-badge">4</span>
-          <h4>{{ isEn ? 'MAC Tags & Encrypted Sync' : '交换标签并写加密好友表' }}</h4>
-          <p>{{ isEn ? 'Both confirm, verify directional HMAC tags, add a private note (≤64B), and save via /sync/put.' : '双方确认并验方向确认标签，写私人设备备注（≤64 字节 UTF-8），加密写入同步好友表。' }}</p>
+          <h4>{{ isEn ? 'Verify & Sync Account Note' : '标记已核验并同步账号备注' }}</h4>
+          <p>{{ isEn ? 'Both verify directional HMAC tags, upgrade state seen → verified, optionally edit the shared 1–80 code-point account note, and push encrypted /sync/put.' : '双方验证方向确认标签后，将设备从 seen 升级为 verified，可编辑 1～80 字符的账号级私人备注并加密同步。' }}</p>
         </div>
       </div>
 

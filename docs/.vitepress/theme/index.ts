@@ -17,12 +17,18 @@ import E2eeAuditChainDiagram from './components/E2eeAuditChainDiagram.vue'
 import DeviceTrustTreeDiagram from './components/DeviceTrustTreeDiagram.vue'
 import GroupStateMachineDiagram from './components/GroupStateMachineDiagram.vue'
 import AdminSessionCascadeDiagram from './components/AdminSessionCascadeDiagram.vue'
+import HomeArchitectureShowcase from './components/HomeArchitectureShowcase.vue'
+import DeveloperNote from './components/DeveloperNote.vue'
+import RoomSecurityAndRotationDiagram from './components/RoomSecurityAndRotationDiagram.vue'
 import DocUpdatedMeta from './components/DocUpdatedMeta.vue'
 
 export default {
   extends: DefaultTheme,
   enhanceApp({ app }) {
     app.component('DocUpdatedMeta', DocUpdatedMeta)
+    app.component('HomeArchitectureShowcase', HomeArchitectureShowcase)
+    app.component('DeveloperNote', DeveloperNote)
+    app.component('RoomSecurityAndRotationDiagram', RoomSecurityAndRotationDiagram)
     app.component('NetworkTopologyDiagram', NetworkTopologyDiagram)
     app.component('PqTunnelDiagram', PqTunnelDiagram)
     app.component('AuthAndJoinSequence', AuthAndJoinSequence)

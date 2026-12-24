@@ -1,63 +1,68 @@
 ---
-description: "Chirp V6 room attachment specification: dual-path delivery, roster-bound CBOR descriptor and AAD formulas, 256 KiB AES-256-GCM records vs 1 MiB outer HTTPS chunks, quotas, voice-first pacing, and 15-minute TTL."
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
+description: "Chirp V6 room attachment transfer specification: dual-path delivery, roster-bound CBOR descriptors & AAD formulas, 256 KiB encrypted records vs. 1 MiB outer chunks, quotas, voice-first throttling, and 15-minute lifecycle."
 ---
 
-# Attachment Transport Spec
+# Room Attachment Specification
 
-Chirp V6 delivers room files and photos strictly to the **admitted device roster pinned at send time** across two separated paths: the file key, filename, MIME, full ciphertext digest, and optional encrypted thumbnail travel inside **type `1` E2EE room chat**, while raw ciphertext transfers in `1 MiB` blocks over **ticketed outer HTTPS**. Neither path alone can reconstruct the file.
+Chirp V6 sends room files and images strictly to **the formal member roster present at reservation time** across **two separated paths**: decryption keys, filename, MIME, full ciphertext digest, and optional thumbnail travel inside **encrypted room chat (type `1`)**, while ciphertext payloads move in `1 MiB` chunks over **outer HTTPS with single-use HMAC tickets**. Having only the chat card or only the ciphertext chunks never recovers the original file.
+
+Under `chirp-room-security-v1`, **all admitted formal members—including devices not yet manually verified via PQ-SAS—are included in the reservation roster**. If a room currently shows “Security Level Restricted,” review the member list or run in-room PQ-SAS before sharing sensitive files.
 
 <AttachmentLifecycleDiagram />
 
-## Descriptor, Thumbnail & Record AAD Formulas
+## Keyed Descriptors, Thumbnails & Record AAD Formulas
 
-Each file generates a fresh 32-byte random `key` and 32-hex lowercase UUID `file_id`. With deterministic CBOR `C(x)`, array concatenation `++`, and 0-based record index `i`:
+Each file generates a fresh random 32-byte `key` and a 32-char lowercase hex UUID `file_id`. Letting `C(x)` denote deterministic CBOR and `++` array concatenation, for zero-based record index `i`:
 
 ```text
-roster     = SHA-384(C([[entry_id, account_id, device_id], ...]))  // includes sender, ascending entry_id bytes
+roster     = SHA-384(C([[entry_id, account_id, device_id], ...]))  // includes sender, sorted by entry_id ascending
 prefix     = [6, sid(32B), session(32B), room_id, sender(64-hex), roster(48B), file_id(32-hex)]
 descriptor = C(prefix ++ [name, mime, plaintext_size, ciphertext_sha384(48B), key(32B), thumbnail])
 aad(i)     = C(prefix ++ [plaintext_size, i])
 nonce(i)   = 0x00000000 || uint64_be(i)
 ```
 
-- **Optional Encrypted Thumbnail**: Derives a separate 32B subkey via `HKDF-SHA384(salt=UTF8(file_id), ikm=key, info="chirp-v6-attachment-thumbnail", len=32)`, encrypts with AES-256-GCM + random 12B nonce using `"thumbnail"` instead of `i` in AAD (`nonce || ct || tag ≤ 6 KiB`; entire chat packet ≤ `16 KiB`). `null` when absent.
-- **Survives Routine 60s Rotation**: Record AAD omits the round ID so active transfers finish across routine rekeying without re-encryption, while newcomers joining later are excluded from both `roster` and server delivery scope.
-- **Unpadded Lengths & File Metadata**: Ciphertext is unpadded (`records = ceil(L / 262160)`, `plaintext = L - 16 × records`), and original EXIF metadata inside photos is preserved unless stripped before sending.
+- **Optional Encrypted Thumbnail**: Derives an independent 32B subkey via `HKDF-SHA384(salt=UTF8(file_id), ikm=key, info="chirp-v6-attachment-thumbnail", len=32)` and encrypts with AES-256-GCM using a random 12B nonce and AAD replacing `i` with `"thumbnail"` (`nonce || ct || tag` ≤ `6 KiB`, riding in the ≤ `16 KiB` type-`1` chat packet; `null` if omitted).
+- **Survives Seamless Rotation**: Record AAD binds site, session, room, sender entry, original roster digest, `file_id`, plaintext size, and index—**not round ID**. In-flight large transfers survive 60s rotations without re-encrypting, while latecomers never receive the original key or download permission.
+- **Unpadded Lengths & EXIF**: Lengths are unpadded (`records = ceil(L / 262160)`, `plaintext = L - 16 × records`), and original photos keep any embedded EXIF metadata unless stripped before sending.
 
-## Two-Layer Framing: 256 KiB Records vs 1 MiB Chunks
+## Dual Chunking: 256 KiB Records vs. 1 MiB Outer Chunks
 
-| Layer | Unit Size | Integrity Verification |
+| Layer | Unit Size | Integrity & Verification |
 | --- | --- | --- |
-| **E2EE Record** | Up to **`256 KiB` (262,144 B) plaintext** (empty file still yields 1 record of 16B tag) | AES-256-GCM + 16B tag (max 262,160 B ciphertext/record) |
-| **Outer HTTPS Chunk** | Concatenated records split at **`1 MiB` (1,048,576 B) ciphertext** | Per-chunk SHA-384 + full-ciphertext SHA-384 |
-| **Client Range Fetch** | Apple fetches **`128 KiB`** (`64 KiB` when voice-constrained) per request | Verifies HTTP `206`, range, chunk SHA-384 once full, then every record GCM tag |
-| **Server Streaming Check** | Go re-verifies admission, delivery scope & online state every **`64 KiB`** | Cuts off revoked or departed clients mid-transfer |
+| **Encrypted Records** | Up to **`256 KiB` (262,144 B) plaintext** (0B empty file still yields one 16B tag record) | AES-256-GCM + 16B tag (max 262,160 B ciphertext per record) |
+| **Outer HTTPS Chunks** | Concatenated records split into **`1 MiB` (1,048,576 B) chunks** | Per-chunk SHA-384 plus full-ciphertext SHA-384 |
+| **Client Range Reads** | Apple requests **`128 KiB`** normally, dropping to **`64 KiB`** when voice is stressed | Verifies HTTP `206` range; checks chunk SHA-384 once complete, then every record GCM tag |
+| **Server Mid-Stream Recheck** | Go re-checks admission, recipient eligibility, and online state every **`64 KiB`** | Aborts promptly if a device leaves, deletes its account, or is revoked |
 
-### Worked Size Examples
+### Example Size Conversions
 
-| Plaintext Size | 256 KiB Records | GCM Tag Overhead | Total Ciphertext | 1 MiB Network Chunks |
+| Plaintext Size | 256 KiB Records | GCM Tags | Total Ciphertext | 1 MiB Outer Chunks |
 | --- | ---: | ---: | ---: | ---: |
 | `0 B` (empty) | `1` | `16 B` | `16 B` | `1` chunk (16 B) |
 | `1 MiB` (1,048,576 B) | `4` | `64 B` | `1,048,640 B` | **`2` chunks** (1 MiB + 64 B) |
-| `100 MiB` (max) | `400` | `6,400 B` | `104,864,000 B` | **`101` chunks** |
+| `100 MiB` (cap) | `400` | `6,400 B` | `104,864,000 B` | **`101` chunks** |
 
-## Quotas & Voice-Priority Bandwidth Pacing
+## Quotas & Voice-First Bandwidth Controls
 
-| Limit | V6 Enforcement |
+| Dimension | Locked V6 Limit |
 | --- | --- |
-| **Single File** | `0–100 MiB`; filename `1–255` UTF-8 bytes (no `.`, `..`, path separators, newlines); MIME `≤ 100` bytes |
-| **Image Preview** | JPEG/PNG/HEIC/HEIF/WebP/GIF `≤ 20 MiB` & `≤ 60 MP` (larger images send as binary up to 100 MiB; preview decodes frame 1 only) |
-| **Local Room Cache** | `≤ 512 MiB` & `≤ 1000` items per visit (reserved by full ciphertext size); misses drop key cleanly without breaking chat sequence |
-| **Client Concurrency** | `1` active upload (`16` queued max); `2` concurrent downloads (`1` auto-download max) |
-| **Server Capacity** | Active ciphertext `≤ 512 MiB`/room, `≤ 4 GiB`/site; metadata `≤ 256`/room, `≤ 4096`/site; `16` concurrent chunk transfers & `4096` tickets per Go process |
-| **Voice-First Pacing (Apple)** | `8 MiB/s` per direction normally; drops to **`512 KiB/s`** if any unmuted subscribed track shows poor quality or `≥ 40 ms` jitter; pauses when track quality is `lost` or call isn't `active` |
+| **Single File** | `0–100 MiB`; filename `1–255` UTF-8 bytes (no `.`, `..`, slashes, or newlines); MIME ≤ `100` UTF-8 bytes |
+| **Image Preview** | JPEG / PNG / HEIC / HEIF / WebP / GIF, ≤ `20 MiB` and ≤ `60 MP` (larger images up to 100 MiB transfer as regular files; animated previews decode frame 0 only) |
+| **Client Local Cache** | Per-visit cap of **`512 MiB` / `1,000` items** by ciphertext size; exceeding cap drops the file key without breaking chat sequence or voice |
+| **Client Concurrency** | Max `1` active upload (`16` queued); max `2` concurrent downloads (`1` auto-download slot) |
+| **Send UX** | macOS begins encrypting and uploading immediately after confirming in the native file picker; iOS/iPadOS presents a confirmation sheet first |
+| **Server Quotas** | Active ciphertext ≤ **`512 MiB`/room**, ≤ **`4 GiB`/site**; metadata ≤ `256`/room, ≤ `4,096`/site; max `16` concurrent chunk transfers and `4,096` in-memory tickets |
+| **Voice-First Throttling (Apple)** | Normally `8 MiB/s` up & down; throttles to **`512 KiB/s`** when any unmuted subscribed track shows poor quality or jitter `≥ 40 ms`; pauses automatically on `lost` quality or non-`active` calls |
 
-## Single-Use Tickets, Resume, 15-Minute TTL & Cleanup
+## Single-Use Tickets, 15-Minute TTL & Cleanup
 
-- Every `PUT`/`GET` on `/v6/transfers/{transfer_id}/chunks/{index}` consumes a **single-use HMAC Bearer ticket** obtained from `/files/ticket`; retries check progress and request a new ticket.
-- Server TTL is a **fixed 15 minutes from initial `/files/reserve`** (never extended by pause, resume, or upload completion).
-- Server states transition `reserved` → `uploading` / `paused` (`~30s` idle) → `completed` (irrevocable even if sender leaves) → `delivered` / `cancelled` / `expired`. Peers missing `/room/events` beyond the `~6s` disconnect grace are marked `skipped`; `/files/received` is self-reported after local verification and is not proof of human reading.
-- Go sweeps ciphertexts once terminal + idle and prunes terminal rows after `~5m` (restarts terminate all active transfers). Clients store encrypted chunks in backup-excluded caches and wipe keys/cache on room leave — save files before leaving.
+- **Single-Use HMAC Tickets**: Every `PUT` or `GET` to `/v6/transfers/{transfer_id}/chunks/{index}` requires a fresh ticket from `/files/ticket`; retries check `/files/state` and request a new ticket.
+- **Fixed 15-Minute TTL**: Starts at initial `/files/reserve` and never extends on pause, resume, or completion.
+- **Lifecycle**: `reserved` → `uploading` / `paused` (~30s idle) → `completed` (irrevocable once uploaded, even if sender leaves) → `delivered` (zero `pending` recipients) or `cancelled` / `expired`. Offline recipients past the ~6s stream grace are marked `skipped`.
+- **Independent Cleanup**: Go removes tickets and chunks once terminal with zero in-flight I/O (retaining terminal metadata ~5m), cleans up uploads/recipient rows on self-service account deletion, and terminates in-flight transfers on restart. Apple stores cache in backup-excluded `ChirpRoomAttachments` and wipes keys/cache on room exit—always export files you want to keep before leaving.
 
 ---
 

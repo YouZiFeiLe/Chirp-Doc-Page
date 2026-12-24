@@ -99,8 +99,8 @@ const tab = ref<'room' | 'layers'>('room')
         <text x="626" y="106" text-anchor="middle" class="diag-node-sub">{{ isEn ? '• PQ-SAS: symmetric confirm tags' : '• PQ-SAS：双向对称确认标签' }}</text>
         <text x="626" y="124" text-anchor="middle" class="diag-node-sub">{{ isEn ? '• Chat: per-recipient 32B HMAC' : '• 聊天/文件描述：逐人 32B HMAC' }}</text>
         <text x="626" y="142" text-anchor="middle" class="diag-node-sub">{{ isEn ? '• Voice: shared-direction GCM' : '• 语音帧：同轮共享方向 AES-GCM' }}</text>
-        <text x="626" y="166" text-anchor="middle" class="diag-node-sub">{{ isEn ? '• Audio status: pairwise 37B box' : '• 音频状态：两两方向 37B 密文盒' }}</text>
-        <text x="626" y="184" text-anchor="middle" class="diag-node-sub">{{ isEn ? '• Admin 428 intent: no user sig' : '• 管理 428 二次确认：无长期签名' }}</text>
+        <text x="626" y="166" text-anchor="middle" class="diag-node-sub">{{ isEn ? '• Audio/trust/rotate: 37B/26B/42B/35B' : '• 音频与核验报告：37B/26B/42B/35B 盒' }}</text>
+        <text x="626" y="184" text-anchor="middle" class="diag-node-sub">{{ isEn ? '• Admin 428 / delete: no long-term sig' : '• 管理 428 与删号挑战：无长期签名' }}</text>
 
         <rect x="20" y="222" width="720" height="38" rx="6" class="diag-note-box" />
         <text x="380" y="245" text-anchor="middle" class="diag-node-sub">
@@ -111,10 +111,10 @@ const tab = ref<'room' | 'layers'>('room')
 
     <figcaption class="diagram-caption">
       <template v-if="isEn">
-        Backed by automated boundary tests (<code>three_members_share_content_but_require_separate_activation_and_chat_tags</code>) and the 10-peer offline simulation (<code>TestRoomDeniabilitySimulation</code>).
+        Backed by automated boundary tests (<code>three_members_share_content_but_require_separate_activation_and_chat_tags</code>) and the 10-peer offline simulation (<code>TestRoomDeniabilitySimulation</code>, covering 45 pqKK pairs, MLS group, chat, 2-record attachment, and 26B/42B verification reports).
       </template>
       <template v-else>
-        上述分离设计由 Rust 三人边界测试与 Go/Rust 十人离线可否认性模拟实验（<code>TestRoomDeniabilitySimulation</code>）直接校验。
+        上述分离设计由 Rust 三人边界测试与 Go/Rust 十人离线可否认性模拟实验（<code>TestRoomDeniabilitySimulation</code>，覆盖 45 对 pqKK、MLS 建组、聊天、两段附件以及 26B/42B 加密核验报告）直接校验。
       </template>
     </figcaption>
   </figure>

@@ -2,6 +2,7 @@ import type { DefaultTheme } from 'vitepress'
 
 export const zhSidebar: DefaultTheme.SidebarItem[] = [
   { text: '文档首页', link: '/' },
+  { text: '隐私与官方商店分发', link: '/privacy' },
   { text: '合规与法律声明', link: '/compliance' },
   {
     text: '成员指南',
@@ -9,7 +10,7 @@ export const zhSidebar: DefaultTheme.SidebarItem[] = [
     items: [
       { text: '第一次通话', link: '/guide/first-call' },
       { text: '客户端安装与平台', link: '/guide/clients' },
-      { text: '设备配对与身份恢复', link: '/guide/devices' },
+      { text: '设备配对、恢复与注销', link: '/guide/devices' },
       { text: '聊天、文件与换钥明细', link: '/guide/chat' },
       { text: '音频调校与个人资料', link: '/guide/audio-and-profile' },
     ],
@@ -24,6 +25,7 @@ export const zhSidebar: DefaultTheme.SidebarItem[] = [
       { text: '内置 Nginx · DNS-01', link: '/hosting/dns-01' },
       { text: '验收与首位管理员', link: '/hosting/verification' },
       { text: '应用内空间管理', link: '/hosting/admin-console' },
+      { text: '独立体验与送审站点', link: '/hosting/app-review' },
       { text: '升级、换证与灾备恢复', link: '/hosting/maintenance' },
       { text: '命令、配置与数据目录', link: '/hosting/operations' },
       { text: '故障排查', link: '/hosting/troubleshooting' },
@@ -70,7 +72,8 @@ export const zhSidebar: DefaultTheme.SidebarItem[] = [
     collapsed: false,
     items: [
       { text: '版本发布概览', link: '/changelog/' },
-      { text: 'V6 · 全面后量子加密与可否认性重构', link: '/changelog/2026-12-13-v6' },
+      { text: '2026-12-24 · 房间安全 v1 与无感换轮', link: '/changelog/2026-12-24-v6-room-security' },
+      { text: '2026-12-13 · V6 全面后量子重构', link: '/changelog/2026-12-13-v6' },
       { text: '[V5 归档] 2026.12.6.B1-alpha', link: '/changelog/2026-12-06-b1-alpha' },
       { text: '[V5 归档] 2026.12.2.N5-alpha', link: '/changelog/2026-12-02-n5-alpha' },
       { text: '[V5 归档] 2026.11.29-2', link: '/changelog/2026-11-29-2' },
@@ -81,6 +84,7 @@ export const zhSidebar: DefaultTheme.SidebarItem[] = [
 
 export const enSidebar: DefaultTheme.SidebarItem[] = [
   { text: 'Overview', link: '/en/' },
+  { text: 'Privacy & Store Distribution', link: '/en/privacy' },
   { text: 'Compliance & Legal Notice', link: '/en/compliance' },
   {
     text: 'Member Guide',
@@ -88,7 +92,7 @@ export const enSidebar: DefaultTheme.SidebarItem[] = [
     items: [
       { text: 'First Call', link: '/en/guide/first-call' },
       { text: 'Clients & Platforms', link: '/en/guide/clients' },
-      { text: 'Devices, Pairing & Recovery', link: '/en/guide/devices' },
+      { text: 'Devices, Recovery & Deletion', link: '/en/guide/devices' },
       { text: 'Chat, Files & Rotation', link: '/en/guide/chat' },
       { text: 'Audio & Profile', link: '/en/guide/audio-and-profile' },
     ],
@@ -103,6 +107,7 @@ export const enSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Bundled Nginx · DNS-01', link: '/en/hosting/dns-01' },
       { text: 'Verification & First Admin', link: '/en/hosting/verification' },
       { text: 'In-App Space Management', link: '/en/hosting/admin-console' },
+      { text: 'Independent Demo / Review Site', link: '/en/hosting/app-review' },
       { text: 'Upgrades, Rotation & Recovery', link: '/en/hosting/maintenance' },
       { text: 'CLI, Config & Data Layout', link: '/en/hosting/operations' },
       { text: 'Troubleshooting', link: '/en/hosting/troubleshooting' },
@@ -149,7 +154,8 @@ export const enSidebar: DefaultTheme.SidebarItem[] = [
     collapsed: false,
     items: [
       { text: 'Release Overview', link: '/en/changelog/' },
-      { text: 'V6 · Full Post-Quantum & Deniability Overhaul', link: '/en/changelog/2026-12-13-v6' },
+      { text: '2026-12-24 · Room Security v1 & Seamless Rotation', link: '/en/changelog/2026-12-24-v6-room-security' },
+      { text: '2026-12-13 · V6 Full Post-Quantum Overhaul', link: '/en/changelog/2026-12-13-v6' },
       { text: '[V5 Archive] 2026.12.6.B1-alpha', link: '/en/changelog/2026-12-06-b1-alpha' },
       { text: '[V5 Archive] 2026.12.2.N5-alpha', link: '/en/changelog/2026-12-02-n5-alpha' },
       { text: '[V5 Archive] 2026.11.29-2', link: '/en/changelog/2026-11-29-2' },

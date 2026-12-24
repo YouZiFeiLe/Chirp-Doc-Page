@@ -1,81 +1,77 @@
 ---
-description: Send E2EE room chat messages and attachments up to 100 MiB, manage resumable transfers and local saves, and read the 60-second Key Rotation Details view.
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
+description: Send E2EE text, images, and files up to 100 MiB in Chirp V6 rooms, manage resumable transfers and caches, and read the seamless 60-second key rotation panel.
 ---
 
-# Chat, Files & Rotation Details
+# Chat, Files & Key Rotation
 
-Room text messages and files in Chirp V6 are **ephemeral and scoped strictly to the currently admitted roster**: there are no private 1-on-1 DMs inside a room, waiting or late-joining members never see earlier messages, and leaving a room wipes local chat history, drafts, and attachment cache.
+Room text and attachments in Chirp V6 are **ephemeral and scoped strictly to current formal room members**: there are no private DMs inside a room, late joiners never see prior messages, and leaving immediately wipes your local chat history, drafts, and attachment cache.
 
-## 1. Sending Text Messages
+::: tip Check Room Security Level & Recipient Scope
+Under `chirp-room-security-v1`, **all admitted formal members—including unverified devices in a Restricted room—receive messages and files**. When the banner shows amber “Security Level Restricted,” check the recipient scope above the input bar or run in-room PQ-SAS before sharing sensitive material.
+:::
 
-Open the room **Chat** panel. Before sending, tap the **recipient bar above the composer** to inspect every admitted device and its full fingerprint.
+## 1. Room Text Chat
+
+Open the **Chat** pane and tap the recipient-count indicator above the input field anytime to inspect each recipient device’s note and short fingerprint.
 
 <div class="phone-gallery">
   <figure>
-    <a href="/images/ios-chat.png"><img src="/images/ios-chat.png" loading="lazy" alt="iOS room chat view showing Send to 2 devices above the composer, E2EE ready indicator, and amber waiting banner" /></a>
-    <figcaption>iOS Room Chat: live recipient count locked directly above the message box</figcaption>
+    <a href="/images/ios-chat.png"><img src="/images/ios-chat.png" loading="lazy" alt="iOS room chat showing locked recipient device count above the input bar and E2EE status banner" /></a>
+    <figcaption>iOS Room Chat: locked recipient count and E2EE banner above the composer</figcaption>
   </figure>
 </div>
 
-### Rules & Composer Behavior
+- **4,096 UTF-8 byte cap**: Rejects whitespace-only text and control chars other than LF and TAB. Oversized pastes stay in the draft box for editing.
+- **1,000-message RAM cap**: Kept in memory for the current visit (preserved across rotations, wiped on leave).
+- **Desktop input & scroll lock**: `Enter` sends, `Shift+Enter` inserts a newline (IME composition honored); scrolling up locks reading position until you tap “Jump to Latest”.
+- **Why failed sends never auto-retry**: Text and file descriptors share a one-way symmetric chain (`chirp-v6-chat-step`). Sealing burns that key permanently; if the network drops (“Unable to confirm delivery”), peers may already have received it. Confirm verbally first, and use **Restore to Draft** only when you intentionally want to send again.
 
-- **4096 UTF-8 Byte Limit**: Messages must contain non-whitespace UTF-8 text; only LF and TAB control characters are allowed. Pasting text over the limit preserves your previous draft so you can trim it safely.
-- **1000-Message In-Memory Buffer**: Each room visit keeps up to 1000 recent messages (including file cards) in RAM. Routine 60s key rotations do not clear displayed chat; leaving the room clears everything.
-- **Reading Position & Draft Safety**: Scrolling up preserves your reading position until you tap **Jump to Latest**. During brief key-rotation transitions, drafts stay in the composer and are never auto-sent without your explicit action.
-- **Why Failed Messages Are Never Auto-Resent**:
-  - Text messages and file descriptors share a single per-sender forward symmetric chain (`chirp-v6-chat-step`). Sealing a message advances the chain; if a network drop leaves the result uncertain (“Could not confirm sending”), **some peers may already have received it**.
-  - Clients never rewind chain keys or auto-retry. Confirm the current recipient list and whether peers saw it; if you choose to resend and the composer is empty, tap **Restore to Draft** on the failed message.
+## 2. Images & Files (Up to 100 MiB)
 
-## 2. Sending Photos & Attachments (Up to 100 MiB)
+When your call is active with at least one other formal member, tap **+** (paperclip on Mac) to pick photos or files:
 
-Once the call is active and at least one other admitted peer is present, tap `+` (or the paperclip button on Mac/Windows) to pick a photo or file:
+- **macOS Direct Send vs. iOS Confirmation Sheet**: On **macOS**, confirming in the system file picker starts encrypting and uploading immediately. On **iOS / iPadOS**, a confirmation sheet lists every recipient device and short fingerprint first.
 
 <figure class="compact-figure">
-  <a href="/images/mac-file-review.png" aria-label="Open full-size macOS attachment confirmation screenshot"><img src="/images/mac-file-review.png" loading="lazy" alt="Chirp V6 macOS attachment confirmation dialog listing filename, individual recipient devices with short fingerprints, and Send to 2 Devices button" /></a>
-  <figcaption>Attachment confirmation sheet: reviews exact recipient devices and short fingerprints; if the admitted roster changes before sending, Chirp halts and asks you to re-confirm.</figcaption>
+  <a href="/images/mac-file-review.png" aria-label="Open full file confirmation screenshot"><img src="/images/mac-file-review.png" loading="lazy" alt="Chirp V6 attachment confirmation sheet listing filename, recipient devices with short fingerprints, and send button" /></a>
+  <figcaption>Attachment review sheet example: lists every locked recipient device; any roster change before send blocks submission for re-review.</figcaption>
 </figure>
 
-### Limits & Previews
-
-| Item | Limit / Behavior |
+| Limit | Specification |
 | --- | --- |
-| **File Size** | `0` to **100 MiB** (empty files still produce one 16-byte authenticated record) |
-| **Image Previews & Thumbnails** | JPEG, PNG, HEIC, HEIF, WebP, GIF up to **20 MiB** and ≤ 60 MP generate an encrypted thumbnail (≤ **6 KiB**) delivered inside the type-1 chat descriptor; larger images transfer as regular files up to 100 MiB |
-| **Local Cache Quota** | Combined sent & received ciphertext reserved up to **512 MiB** or **1000 items** per room visit |
-| **15-Minute Server TTL** | Single **15-minute** deadline counted from initial `/files/reserve` (covers upload, pauses, and downloads; completing upload does not extend it) |
-| **Roster Lock** | Delivered only to devices admitted at reservation time; newcomers who join mid-upload or members who leave and rejoin (new `entry_id`) cannot fetch earlier files |
+| **Single file** | `0`–**100 MiB** (empty files still produce one 16B-tag record) |
+| **Image preview & thumbnail** | JPEG, PNG, HEIC, HEIF, WebP, GIF; ≤ **20 MiB** & ≤ 60 MP generate an encrypted thumbnail (≤ **6 KiB**) delivered inside type-`1` chat; larger images up to 100 MiB send as regular files |
+| **Local cache budget** | Up to **512 MiB** / **1,000 items** per visit by ciphertext size |
+| **Fixed 15-minute server TTL** | Starts at initial `/files/reserve` (covers upload, pauses, and all downloads; never extends) |
+| **Locked recipient roster** | Only formal devices present at reservation; late joiners and rejoining peers (new `entry_id`) cannot download |
 
-::: tip Why can recipients see a thumbnail before the file finishes uploading?
-The encrypted thumbnail (derived via HKDF-SHA384 from the file key) rides inside the chat descriptor first, while full encrypted chunks upload over outer HTTPS. Cancelling an upload later cannot retract an already-delivered filename, thumbnail, or file key. Also check photos for EXIF location/author metadata before sharing.
-:::
+### Downloads, Voice-First Throttling & Saving
 
-### Downloading, Resuming, Saving & Cache Clearing
+1. **Auto-download & voice priority**: Completed uploads auto-download on eligible receivers (up to 2 concurrent downloads on Apple, 1 auto slot). Poor track quality or jitter ≥ 40 ms throttles attachment I/O from `8 MiB/s` down to `512 KiB/s`, pausing completely if voice drops.
+2. **Pause & resume**: Resume anytime within the 15-minute TTL; every chunk verifies SHA-384 and every 256 KiB record verifies AES-256-GCM.
+3. **Delivery counts**: Shows **Confirmed / Waiting / Skipped** (`/files/received` is device self-reported and never proves human viewing).
+4. **Save before leaving**: Tap **Save to Folder** to export plaintext files you wish to keep (never overwrites existing files). Leaving the room wipes keys and cache automatically; you can also clear cache manually under **Account & Settings → Attachment Cache**.
 
-1. **Voice-First Throttling**: Eligible receivers typically auto-download once upload completes (up to 2 concurrent downloads on Apple, 1 auto slot). If any unmuted audio track reports poor quality or jitter ≥ 40 ms, attachment throughput throttles from `8 MiB/s` down to `512 KiB/s` (and pauses on lost audio) to protect live voice.
-2. **Pause & Resume**: Pause, resume, or retry within the 15-minute window. Manually paused downloads never auto-resume. Resumed transfers verify every chunk’s SHA-384 and every 256 KiB record’s AES-256-GCM tag.
-3. **Delivery Counts (`Confirmed / Pending / Skipped`)**: Receivers send `/files/received` after verifying and caching locally; leaving, >6s disconnect, cancellation, or expiration count as `skipped`. These counts are client reports—**not cryptographic proof that someone viewed the file**.
-4. **Save to Folder Before Leaving**:
-   - Select **Save to Folder** to export verified plaintext to permanent storage (never overwrites an existing file of the same name—choose another folder on collision).
-   - “Server copy expired; local copy still available” means your in-room cache is intact and can still be previewed or exported until you leave.
-   - Leaving wipes in-room keys and cache; you can also clear cache manually under **Account & Settings → Attachment Cache** without affecting your call, text messages, or previously exported files.
+## 3. Reading the Key Rotation Details Panel
 
-## 3. Reading Key Rotation Details
-
-During a call, open **Room Details** (top-right info icon on iOS; **Encryption & Key Rotation** toolbar button on Mac) to inspect live V6 rotation progress:
+Open **Room Details** (toolbar **Encryption & Key Rotation** on Mac) to inspect live post-quantum rotation status:
 
 <figure class="compact-figure">
-  <a href="/images/mac-rotation.png" aria-label="Open full-size Key Rotation Details screenshot"><img src="/images/mac-rotation.png" loading="lazy" alt="Chirp V6 Key Rotation Details panel showing Round 2, 60-second schedule, Ready 3/3, Confirmed 2/3, and Chirp V6 MLS scope notice" /></a>
-  <figcaption>Key Rotation Details sheet: live local round number, server-collected ready/confirm progress bars, timeline timestamps, and E2EE scope notice.</figcaption>
+  <a href="/images/mac-rotation.png" aria-label="Open full key rotation details screenshot"><img src="/images/mac-rotation.png" loading="lazy" alt="Chirp V6 Encryption & Key Rotation panel showing local round number, 60-second schedule, ready/accept progress, and security boundary note" /></a>
+  <figcaption>Encryption & Key Rotation panel showing local round counter, progress, and candid protocol boundaries.</figcaption>
 </figure>
 
-| Field | What It Means |
-| --- | --- |
-| **Current Local Key (Round N)** | Counts consecutive rounds for the current roster, resetting to **Round 1** whenever membership changes (separate from the internal OpenMLS epoch). |
-| **Next Rotation (~60s Schedule)** | Same-roster rekey starts preparing at ~48s and targets ~60s; member joins or recovery can happen earlier, while slow confirmations can extend it. |
-| **Ready / Confirmed Reports** | Counts how many target devices reported `ready` and final `accept` to the server. Receiving full counts slightly precedes each device’s local `switch`. |
-| **Waiting to Switch / Rotating** | Target time reached; waiting for the ordered `switch` event and a fresh 3-second media permit before updating the counter. |
-| **Restoring Voice** | Shown if waiting for a new permit after switch reaches ~1 second; preserves your mute/deafen choices once granted. |
+Under **`chirp-voice-tree-v2`**, **routine 60-second same-roster rotations happen seamlessly**: the next OpenMLS `0x0022` group stages around 48s, exchanges random challenges and 35-byte encrypted boxes at 60s, and delivers the initial media permit atomically inside `switch`—keeping audio capture, playback, green security banners, and mic icons steady.
 
-::: info Why does the sheet note that speaking indicators alone cannot prove speaker identity?
-Voice frames use a per-sender binary key tree shared among all members of the round (without per-recipient tags), whereas text messages carry per-recipient symmetric HMAC-SHA384 tags. Read [V6 Post-Quantum E2EE](/en/reference/e2ee-v6) and [Cryptographic Deniability](/en/reference/deniability) for the complete analysis.
+| Field | Exact Meaning |
+| --- | --- |
+| **Current Key (Round N)** | Round counter for the current formal roster (resets to Round 1 whenever membership changes) |
+| **Next Rotation (~60s)** | Pre-stages around 48s and switches seamlessly around 60s; roster changes or recovery trigger immediately |
+| **Ready / Key Confirmation** | Server tally of `ready` reports and final `accept` confirmations out of target devices |
+| **Waiting / Restoring Voice** | Normal same-roster handovers complete imperceptibly; restoring indicators appear only during network stalls or recovery rounds (`grant = null`) |
+
+::: info Why Does the Panel State “Speaking Indicators Alone Do Not Prove Who Spoke”?
+Voice frames use a per-round sender-direction symmetric key tree without per-peer signatures or per-peer MACs, whereas room chat uses per-recipient HMAC-SHA384. See [V6 Post-Quantum E2EE](/en/reference/e2ee-v6) and [Cryptographic Deniability](/en/reference/deniability).
 :::

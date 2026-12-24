@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: "Chirp V6 isolated integration scripts and pre-release manual QA checklist: auth/login integration, Docker 10-member calls, 3-device QA flow, coverage limits, and pre-commit checks."
 ---
 
@@ -22,11 +24,17 @@ With Apple dependencies, iOS 27+ simulators, Docker, and OpenSSL (`req -addext`)
    ```
    Confirm both `macOS.log` and `iOS.log` under `.build/room-checks/` report `PASS Stage 5`, `Test roomThroughDocker() passed`, and `** TEST EXECUTE SUCCEEDED **`.
 
-3. **Go ↔ Apple Smooth-Join Wire Fixture Replay**:
+3. **Three-Platform Room Interop** (runs Apple Swift, Windows Go engine, and Android Kotlin/JNI together in one room for staging, encrypted trust reports, and seamless rotation):
+   ```sh
+   python3 scripts/test-apple-peers.py
+   ```
+
+4. **Go ↔ Apple Smooth-Join Fixtures & Demo Site Check**:
    ```sh
    sh scripts/go.sh test -count=1 -v -run 'TestReportWireSample|TestAdditionWireSample|TestSwitchWireSample' ./internal/group
+   sh scripts/go.sh test -race -count=1 -v -run 'TestDemoReview' ./internal/testv6
    swift test --package-path Client/apple \
-     --filter 'waitingMatchesGoSnapshotsAndReportBytes|additionMatchesGoTargetAndPairBytes|switchAndPermitsMatchGoBytes|additionWaitsForOrderedDecisionThenImmediatelyRenewsOnce'
+     --filter 'waitingMatchesGoSnapshotsAndReportBytes|additionMatchesGoTargetAndPairBytes|switchAndPermitsMatchGoBytes'
    ```
 
 ## 2. Three-Device End-to-End Manual QA Checklist
@@ -35,17 +43,17 @@ Prepare a fresh test site and three devices on three distinct accounts (Admin Al
 
 ### Phase 1: Site Setup, Bootstrap, Profiles & Device Handoff
 - [ ] Initialize site, verify `chirp.db`, `data/keys/1/`, `livekit.keys`, offline `.chirproot`, and `chirp invite` root fingerprint.
-- [ ] Bootstrap first admin: intentionally select a mismatched `.chirpkey` first to verify read-back rejection, then verify the real file, approve via `chirp admin bootstrap` (96-hex fingerprint), and activate on the original device.
-- [ ] Confirm bootstrap cannot run a second time; test **closing new registrations** (new registrations blocked, pending + recovery allowed) and **passworded rooms** (wrong password rejected, right password still requires device verification).
-- [ ] Relaunch and cancel biometric unlock to verify auth does not bypass; test landscape/portrait/oversized avatar upload & removal without altering private notes or fingerprints.
-- [ ] Pair a backup admin device and test Space Management; practice `.chirpkey` recovery on a member account and confirm old devices remain until manually revoked and friends must re-verify the new device.
+- [ ] Bootstrap first admin: save `.chirpkey` and the auto-generated 20-char recovery password `.txt` separately, intentionally select a mismatched file first to verify read-back rejection, then select the real file and wait out the 5-second countdown before submitting; approve via `chirp admin bootstrap` (96-hex fingerprint) and activate on the original device.
+- [ ] Confirm bootstrap cannot run twice; test closing registrations, passworded rooms, and **macOS self-service account deletion** on a disposable member (confirm nickname release, old `.chirpkey` invalidation, and `409 LAST_ADMIN` protection on the final admin).
+- [ ] Relaunch and cancel biometric unlock to verify auth does not bypass; test landscape/portrait/oversized avatar upload & removal without altering account private notes or fingerprints.
+- [ ] Pair a backup admin device and test Space Management; practice `.chirpkey` recovery on a member account and confirm old devices remain until manually revoked.
 
-### Phase 2: Three-Device Room, Waiting, Voice & Files
-- [ ] Alice and Bob join first and send `"before join"`; Carol requests join while only one side has trust. Exercise invite, decline, cancel, and simultaneous-invite flows while Alice and Bob keep talking uninterrupted.
-- [ ] Complete mutual 3×4-digit PQ-SAS verification, confirm cutover to 3-member round in Rotation Details, send `"after join"`, and verify Carol receives `"after join"` but not `"before join"`.
-- [ ] **Voice & Controls**: Join muted → deny then grant mic permission → speak across two 60s automatic rotations (>2 minutes); verify per-peer volume (`65%`, per-peer mute, full deafen/undeafen preserves `65%` across rotations and resets on leave), Mac close-mutes, and iOS lock/audio-route recovery.
-- [ ] **Chat & Files**: Send an exact `4096 B` non-blank message, then verify `4097 B` preserves draft; send an empty file, an image, and a `> 1 MiB` file, checking pause/resume, voice-first throttling, byte-identical export, and sender `Confirmed / Pending / Skipped` counters.
-- [ ] **Kick, Takeover & Permanent Revocation**: Kick Carol, send `"after leave"`, verify old entry receives nothing; on a disposable test device verify session takeover and permanent self-revocation (cannot sign in again while keeping a valid admin device intact).
+### Phase 2: Three-Device Direct Auto-Join, In-Room SAS, Seamless Rotation & Files
+- [ ] Alice and Bob join directly without pre-call friend adds (mic ON by default), confirm amber “Security Level Restricted” and send `"before join"`; complete in-room 3×4-digit PQ-SAS with account note and verify the green “Security Level Ready” upgrade and recovery chime.
+- [ ] Carol joins the verified room directly: verify Alice and Bob hear the bilingual downgrade warning (replacing regular join chime, uplink held ≤ `300 ms`), the banner drops to Restricted, and Carol never sees `"before join"`. Complete in-room PQ-SAS to restore green; test local **Remove Trust** and confirm it hides the note and drops the banner **without interrupting the call**.
+- [ ] **Voice & Seamless Rotation**: Speak across two 60s automatic rotations (>2 minutes) verifying zero audio dropout and steady green/mic badges; test per-peer volume (`65%`, >100% keeping cues at 100%, `0%` mute) and protective mute (screen lock, external headset swap, Mac close-mutes, Android earpiece↔speaker preserving mic).
+- [ ] **Chat & Files**: Send an exact `4096 B` non-blank message, then verify `4097 B` preserves draft; send an empty file, an image, and a `> 1 MiB` file (Mac direct send vs. iOS confirmation sheet), checking pause/resume, voice-first throttling, byte-identical export, and `Confirmed / Waiting / Skipped` counters.
+- [ ] **Kick, Takeover & Permanent Revocation**: Kick Carol, send `"after leave"`, verify old entry receives nothing; on a disposable test device verify session takeover and permanent self-revocation (revoked/banned devices appear in the read-only Blacklist and cannot sign in again).
 
 ## 3. Respecting What Each Suite Actually Covers
 
@@ -68,4 +76,4 @@ git diff --check
 
 ---
 
-**Source references**: [`scripts/test-apple-api.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) · [`scripts/test-v5-docker.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py) · [`internal/testv6/room_simulation_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_simulation_test.go) · [`Client/apple/Scripts/Stage5Integration.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Scripts/Stage5Integration.swift)
+**Source references**: [`scripts/test-apple-api.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) · [`scripts/test-apple-peers.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-peers.py) · [`scripts/test-v5-docker.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py) · [`internal/testv6/room_simulation_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_simulation_test.go) · [`Client/apple/Scripts/Stage5Integration.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Scripts/Stage5Integration.swift)

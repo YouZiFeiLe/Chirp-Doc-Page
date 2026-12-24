@@ -39,11 +39,11 @@
 
 Official bilingual documentation portal for **[Chirp V6](https://github.com/YouZiFeiLe/Chirp)** covering the **Salt (`v1.0.1`) design system, full-stack post-quantum E2EE (ML-KEM-1024 / ML-DSA-87 / OpenMLS `0x0022` / 65,536-slot binary-tree per-frame voice ratchet), message-source cryptographic deniability, single-host Docker Compose self-hosting & offline certificate rotation, Apple / Android / Windows native architectures**, and code-verified protocol/ABI specs:
 
-- **🌐 Complete Bilingual Parity + Browser Auto-Detection**: **40 Simplified Chinese + 40 English** mirrored articles (**80** pages total), automatically routing non-Chinese browsers to `/en/` on first visit while persisting manual language choices.
-- **🎨 Salt (`v1.0.1`) Visual Theme & Real V6 Screenshots**: Styled with the official Chirp Salt light/dark ocean-blue palette (`#095EB5` / `#91CAFF`), new sea-salt seagull emblem, shared `2172 × 724` day/night Tide panoramas, and 15 curated macOS/iOS V6 interface screenshots.
-- **📊 17 Bilingual Interactive Diagrams & Widgets**: Reactive Vue + SVG diagrams (two-path topology, inner PQ TLS 1.3 tunnel, three-layer deniability, site/account PKI trees, 4-packet PQ-SAS, 60s rekey × per-frame voice ratchet, waiting-room state machine, 428 Space Management cascade, dual-layer attachments, Format v2 backups, 12-table `.chirplog`, 6-layer security audit chain) plus an interactive deployment picker and live 83-code V6 error filter.
-- **🕒 Automatic Timestamps & Pinned Source Snapshot**: Renders per-page `Last updated` timestamps beneath every `<h1>`, and pins GitHub source links to the verified V6 commit (`438c015`) in [upstream.json](upstream.json) at build time.
-- **🔗 Strict Build-Time Link & Asset Checks**: Every `npm run build` executes [check-links.mjs](scripts/check-links.mjs) across all generated HTML pages, heading anchors, and static assets.
+- **🌐 Complete Bilingual Parity + Browser Auto-Detection**: **43 Simplified Chinese + 43 English** mirrored articles (**86** pages total), automatically routing non-Chinese browsers to `/en/` on first visit while persisting manual language choices.
+- **🎨 Salt / Coast Visual Theme & Integrated Architecture SVG**: Styled with the official Chirp Salt light/dark ocean-blue palette (`#095EB5` / `#91CAFF`), integrating the 3-tab interactive architecture SVG (Voice / Key tree / PQ tunnel), 6 core architecture pillars, and Developer’s Note directly on the homepages alongside 15 curated macOS/iOS V6 screenshots.
+- **📊 24 Bilingual Interactive Diagrams & Widgets**: Reactive Vue + SVG diagrams (including the new Room Security & Seamless Rotation diagram, two-path topology, inner PQ TLS 1.3 tunnel, three-layer deniability, site/account PKI trees, in-room PQ-SAS, 60s rotation × per-frame voice ratchet, room state machine, 428 Space Management & account deletion cascade, dual-layer attachments, Format v2 backups, 12-table `.chirplog`, and 6-layer security audit chain), plus an interactive deployment picker and live **103-code** V6 error filter.
+- **🕒 Persisted Dual Timestamps & Pinned Source Snapshot**: Every `.md` file explicitly stores `createdAt` (first added) and `updatedAt` (last updated) in YAML frontmatter—completely immune to shallow CI git clones and checkout `mtime` drift. Both timestamps render beneath every `<h1>` and in JSON-LD (`datePublished` / `dateModified`), while GitHub links pin to commit `bc5aacf` via [upstream.json](upstream.json).
+- **🔗 Strict Build-Time Link & Timestamp Checks**: Every `npm run build` executes [check-links.mjs](scripts/check-links.mjs) to verify every generated HTML page, heading anchor, static asset, and every doc’s `createdAt` / `updatedAt` frontmatter (simply bump `updatedAt` whenever you revise a page).
 
 ---
 
@@ -51,7 +51,7 @@ Official bilingual documentation portal for **[Chirp V6](https://github.com/YouZ
 
 ```mermaid
 flowchart LR
-    Src["✍️ Markdown (docs/ + docs/en/, 80 pages)<br/>+ 17 Vue Interactive Diagrams & Widgets"] --> VP["⚡ VitePress 1.6.4 + Vue 3.5<br/>Pins upstream.json V6 Source Snapshot"]
+    Src["✍️ Markdown (docs/ + docs/en/, 86 pages)<br/>+ 24 Vue Interactive Diagrams & Widgets"] --> VP["⚡ VitePress 1.6.4 + Vue 3.5<br/>Pins upstream.json V6 Source Snapshot"]
     VP --> Check["🔎 scripts/check-links.mjs<br/>Verifies HTML, Anchors & Assets"]
     Check --> Dist["📦 docs/.vitepress/dist<br/>Pre-rendered Site · Local Search · 404"]
     Dist --> CF["☁️ Cloudflare Pages<br/>chirp.youzifeile.com"]
@@ -84,17 +84,16 @@ npm run preview
 
 | Section | Chinese Source | English Source |
 | :--- | :--- | :--- |
-| Overview & Directory | [`docs/index.md`](docs/index.md) | [`docs/en/index.md`](docs/en/index.md) |
-| Compliance & Legal Notice | [`docs/compliance.md`](docs/compliance.md) · [`COMPLIANCE.md`](COMPLIANCE.md) | [`docs/en/compliance.md`](docs/en/compliance.md) · [`COMPLIANCE.md`](COMPLIANCE.md) |
+| Overview, Privacy & Compliance (3 pages) | [`docs/index.md`](docs/index.md) · [`privacy.md`](docs/privacy.md) · [`compliance.md`](docs/compliance.md) | [`docs/en/index.md`](docs/en/index.md) · [`privacy.md`](docs/en/privacy.md) · [`compliance.md`](docs/en/compliance.md) |
 | Member Guide (5 pages) | [`docs/guide/`](docs/guide/) | [`docs/en/guide/`](docs/en/guide/) |
-| Self-Hosting & Ops (9 pages) | [`docs/hosting/`](docs/hosting/) | [`docs/en/hosting/`](docs/en/hosting/) |
+| Self-Hosting, Ops & Review Site (10 pages) | [`docs/hosting/`](docs/hosting/) | [`docs/en/hosting/`](docs/en/hosting/) |
 | Client Architecture & Salt Design (4 pages) | [`docs/clients/`](docs/clients/) | [`docs/en/clients/`](docs/en/clients/) |
 | Architecture, PQ E2EE, Deniability & Specs (11 pages) | [`docs/reference/`](docs/reference/) | [`docs/en/reference/`](docs/en/reference/) |
 | Server/Client Builds & QA (3 pages) | [`docs/development/`](docs/development/) | [`docs/en/development/`](docs/en/development/) |
-| Changelog & V5 Archives (6 pages) | [`docs/changelog/`](docs/changelog/) | [`docs/en/changelog/`](docs/en/changelog/) |
+| Changelog & V5 Archives (7 pages) | [`docs/changelog/`](docs/changelog/) | [`docs/en/changelog/`](docs/en/changelog/) |
 | VitePress Config & Sidebars | [`docs/.vitepress/config.ts`](docs/.vitepress/config.ts) · [`navigation.ts`](docs/.vitepress/navigation.ts) | Shared |
-| Env Snippets & 83 V6 Error Codes | [`docs/.vitepress/snippets/`](docs/.vitepress/snippets/) · [`apple-errors.inc.md`](docs/.vitepress/data/apple-errors.inc.md) | Shared |
-| Salt Theme & 17 Vue Components | [`docs/.vitepress/theme/`](docs/.vitepress/theme/) | Reactive via `lang` |
+| Env Snippets & 103 V6 Error Codes | [`docs/.vitepress/snippets/`](docs/.vitepress/snippets/) · [`apple-errors.inc.md`](docs/.vitepress/data/apple-errors.inc.md) | Shared |
+| Salt Theme & 24 Vue Components | [`docs/.vitepress/theme/`](docs/.vitepress/theme/) | Reactive via `lang` |
 | Validation & Error Sync Scripts | [`scripts/check-links.mjs`](scripts/check-links.mjs) · [`scripts/sync-errors.mjs`](scripts/sync-errors.mjs) | — |
 
 After bumping [upstream.json](upstream.json), refresh error codes and verify the build:

@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Self-host Chirp V6 on a single Linux x86_64 server — two-path network topology, three HTTPS integration options, automated vs offline-media initialization.
 ---
 
@@ -8,12 +10,12 @@ Chirp V6 runs on a single **Linux x86_64** host combining the Go core server `ap
 
 Going from a clean host to your first encrypted call takes three steps: **initialize and start the site → register and verify a backup on a client → approve the first administrator on the host**. Once active, member approvals, rooms, bans, and maintenance windows move entirely inside the native client's **Space Management** panel — no public web admin console is exposed.
 
-::: danger No In-Place Upgrade from V5 or Schema 100
-Chirp V6 introduces a breaking post-quantum identity architecture and single-database SQLite **`schema 101`** (removing V5 Passkeys, separate `authorization.db`, and early schema `100` test DBs).
+::: danger No In-Place Upgrade from V5 or Schema 100/101
+Latest Chirp V6 uses single-database SQLite **`schema 102`** and mandatory application profile pinning **`chirp-room-security-v1`** (incompatible with V5 Passkeys, separate `authorization.db`, and earlier schema `100`/`101` databases).
 
 - **Never overwrite an old database, hand-edit `PRAGMA user_version`, or reuse old authorization keys.**
-- To preserve an older site, isolate and back it up first, then deploy V6 in a fresh directory, Compose project, volume set, and site origin that does not collide with existing client trust records.
-- Members must install V6 clients, register with the new connection code, export a new `.chirpkey`, and re-verify peer devices.
+- To preserve an older site, isolate and back it up first, then deploy in a fresh directory, Compose project, volume set, and origin that does not collide with existing client trust records.
+- Members must upgrade to matching clients, register with the new connection code, save their new `.chirpkey` and 20-char recovery password, and verify peers in-room as desired.
 :::
 
 ## Two-Path Network & Component Topology
@@ -85,7 +87,7 @@ If you never want a plaintext root password to touch the server disk and prefer 
 docker build --platform linux/amd64 -f deploy/Dockerfile --target app -t chirp-server:0.14.0 .
 docker pull --platform linux/amd64 livekit/livekit-server:v1.13.11
 docker run --rm --network none chirp-server:0.14.0 version
-# Expect "protocol":6 and "schema":101
+# Expect "protocol":6, "profile":"chirp-room-security-v1", and "schema":102
 
 # 2. Prepare deployment directory outside the source tree
 (
@@ -139,6 +141,7 @@ Follow the guide matching your HTTPS setup:
 - [Existing Nginx & Certificates](/en/hosting/existing-nginx)
 - [Bundled Nginx · HTTP-01](/en/hosting/http-01)
 - [Bundled Nginx · DNS-01](/en/hosting/dns-01)
+- For an isolated sandbox or App Review site, see [Independent Demo & App Review Site](/en/hosting/app-review)
 
 Then complete [Verification & First Admin](/en/hosting/verification).
 

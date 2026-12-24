@@ -11,15 +11,15 @@ const flows = computed(() =>
     ? [
         {
           name: 'PQ TLS 1.3 Tunnel',
-          stops: ['Client rustls', 'Nginx WSS /v6/tunnel', 'Go crypto/tls (ML-KEM-1024)', 'Inner HTTP/2 + SQLite 101'],
+          stops: ['Client rustls', 'Nginx WSS /v6/tunnel', 'Go crypto/tls (ML-KEM-1024)', 'Inner HTTP/2 + SQLite 102'],
           detail:
-            'After verifying /.well-known/chirp/v6 against the pinned root fingerprint, client and Go complete an inner ML-KEM-1024 + ML-DSA-87 TLS 1.3 handshake over WebSocket and multiplex deterministic CBOR requests on HTTP/2.',
+            'After verifying /.well-known/chirp/v6 against the pinned root fingerprint, client and Go complete an inner ML-KEM-1024 + ML-DSA-87 TLS 1.3 handshake over WebSocket, pin chirp-room-security-v1 via POST /session/profile, and multiplex deterministic CBOR requests on HTTP/2.',
         },
         {
           name: 'Real-Time Voice',
           stops: ['Opus + Voice Tree Leaf Key', '7882/UDP Direct', 'LiveKit SFU', 'Receiver Frame Auth & Decode'],
           detail:
-            'Voice signaling runs inside the PQ tunnel (/room/signal → internal livekit:7880), while actual Opus audio travels directly over 7882/UDP. Each frame consumes one leaf key from a 16-level HKDF-SHA384 tree (+30B overhead).',
+            'Voice signaling runs inside the PQ tunnel (/room/signal → internal livekit:7880), while actual Opus audio travels directly over 7882/UDP. Under chirp-voice-tree-v2, each frame consumes one leaf key from a 16-level HKDF-SHA384 tree (+30B overhead) and routine 60s rekeys hand over seamlessly.',
         },
         {
           name: 'Ephemeral Chat',
@@ -37,15 +37,15 @@ const flows = computed(() =>
     : [
         {
           name: '后量子 TLS 1.3 隧道',
-          stops: ['客户端 rustls', 'Nginx WSS /v6/tunnel', 'Go crypto/tls (ML-KEM-1024)', '内层 HTTP/2 + SQLite 101'],
+          stops: ['客户端 rustls', 'Nginx WSS /v6/tunnel', 'Go crypto/tls (ML-KEM-1024)', '内层 HTTP/2 + SQLite 102'],
           detail:
-            '客户端先核对 /.well-known/chirp/v6 与已锚定的站点根指纹，随后在 WebSocket 内完成 ML-KEM-1024 + ML-DSA-87 的 TLS 1.3 握手，并在内层 HTTP/2 上并发收发确定性 CBOR 请求与事件流。',
+            '客户端先核对 /.well-known/chirp/v6 与已锚定的站点根指纹，随后在 WebSocket 内完成 ML-KEM-1024 + ML-DSA-87 的 TLS 1.3 握手，首包经 POST /session/profile 锁定 chirp-room-security-v1 应用协议，再并发收发确定性 CBOR 请求与事件流。',
         },
         {
           name: '实时语音',
           stops: ['Opus + 语音密钥树叶密钥', '7882/UDP 直连', 'LiveKit SFU', '接收端逐帧验签与解码'],
           detail:
-            '媒体信令经内层隧道 /room/signal 由 Go 转接内网 livekit:7880，实际语音直接走公网 7882/UDP。每帧消耗 16 层 HKDF-SHA384 二叉树中的一把独立叶密钥（每包固定增加 30 字节）。',
+            '媒体信令经内层隧道 /room/signal 由 Go 转接内网 livekit:7880，实际语音直接走公网 7882/UDP。在 chirp-voice-tree-v2 下，每帧消耗 16 层 HKDF-SHA384 二叉树中的一把独立叶密钥（+30B），且同名单 60 秒换轮支持无感连续交接。',
         },
         {
           name: '临时文字聊天',
@@ -57,7 +57,7 @@ const flows = computed(() =>
           name: '加密附件与图片',
           stops: ['随机 32B 密钥 + 256 KiB 记录', '密钥随聊天描述送达', '外层 HTTPS 1 MiB 凭票分块', '接收端全量校验并另存'],
           detail:
-            '文件密钥与可选加密缩略图（≤6 KiB）随类型 1 聊天包发给当时已核验的正式名单；原件密文凭单次票据走外层 HTTPS 断点续传，自首次预留起限时 15 分钟。',
+            '文件密钥与可选加密缩略图（≤6 KiB）随类型 1 聊天包发给预留时的正式成员名单；原件密文凭单次票据走外层 HTTPS 断点续传，自首次预留起限时 15 分钟。',
         },
       ],
 )

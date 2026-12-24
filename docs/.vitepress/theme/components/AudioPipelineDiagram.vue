@@ -22,7 +22,7 @@ const isEn = computed(() => lang.value.startsWith('en'))
 
         <rect x="14" y="24" width="118" height="96" rx="8" class="diag-node" />
         <text x="73" y="48" text-anchor="middle" class="diag-node-title">{{ isEn ? '1. Mic & Capture Ts' : '1. 采集与时间戳' }}</text>
-        <text x="73" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Join muted by default' : '入房默认静音' }}</text>
+        <text x="73" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Mic ON on join (+300ms hold)' : '入房默认开麦（降级暂挡）' }}</text>
         <text x="73" y="83" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Tracks earliest PCM' : '标记最早采集轮次' }}</text>
         <text x="73" y="99" text-anchor="middle" class="diag-node-sub">Apple / Android</text>
         <text x="73" y="113" text-anchor="middle" class="diag-node-sub">Windows WASAPI</text>
@@ -60,7 +60,7 @@ const isEn = computed(() => lang.value.startsWith('en'))
         <text x="681" y="48" text-anchor="middle" class="diag-time-success">{{ isEn ? '5. Auth & Playback' : '5. 验帧与播放' }}</text>
         <text x="681" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Check track binding' : '核对音轨绑定与轮次' }}</text>
         <text x="681" y="83" text-anchor="middle" class="diag-node-sub">{{ isEn ? '32-slot / 500ms OOO' : '32 槽 / 500ms 乱序窗' }}</text>
-        <text x="681" y="99" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'chirp_voice_valid' : '交付前复核回执与许可' }}</text>
+        <text x="681" y="99" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'valid_source round check' : '逐帧核验源轮与许可' }}</text>
         <text x="681" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Per-peer vol 0–200%' : '成员音量 0%～200%' }}</text>
 
         <rect x="14" y="138" width="732" height="50" rx="6" class="diag-note-box" />

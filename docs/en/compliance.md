@@ -1,9 +1,14 @@
+---
+createdAt: '2026-11-27T08:07:40+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
+---
+
 # Compliance & Legal Notice (COMPLIANCE)
 
 **Project: Chirp** · **Document Type: Compliance and Legal Notice** · **Version: 1.0** · **Last Updated: 2026-11-26**
 
 ::: info Companion Documents
-This page corresponds to [`COMPLIANCE.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/COMPLIANCE.md) in the repository root ([简体中文版](/compliance)) and should be read together with [`LICENSE`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/LICENSE), [`README.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/README.md), and [`README.en.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/README.en.md) in this repository. By using, copying, distributing, modifying, or deploying this project, you acknowledge that you have read and understood this document in its entirety. This document does not constitute legal advice.
+This page corresponds to [`COMPLIANCE.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/COMPLIANCE.md) in the repository root ([简体中文版](/compliance)) and should be read together with [Privacy & Official Store Distribution](/en/privacy), [`LICENSE`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/LICENSE), and [`README.en.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/README.en.md). By using, copying, distributing, modifying, or deploying this project, you acknowledge that you have read and understood this document in its entirety. This document does not constitute legal advice.
 :::
 
 ## 1. Project Positioning and Boundary

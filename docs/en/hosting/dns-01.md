@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-13T19:13:46+08:00'
 description: Deploy Chirp V6 with bundled SWAG using DNS-01 automated Let's Encrypt certificates without exposing port 80/TCP publicly.
 ---
 

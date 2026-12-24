@@ -1,48 +1,49 @@
 ---
-description: "Chirp V6 Android native client architecture: Android 15+ Jetpack Compose Material 3, libchirp_mls.so (Rust + JNI + WebRTC frame bridge), LiveKit 2.31.0 patch, and Core-Telecom."
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
+description: "Chirp V6 Android native client architecture: Android 15+ Jetpack Compose Coast UI, ARM64-only Release APK, libchirp_mls.so (Rust + JNI + WebRTC frame bridge), LocalStorage isolation, scan-first login, and Core-Telecom."
 ---
 
 # Android Client
 
-Chirp Android V6 is a native **Android 15+ (API 35–37)** Jetpack Compose / Material 3 application (`cn.youzifeile.chirp.android`, targeting `arm64-v8a` and `x86_64`) talking directly to the V6 Go server (`schema 101`) with **zero legacy V5 code paths, identity imports, or protocol downgrade logic**.
+Chirp Android V6 (`2026.12.22`, `versionCode 51`) is a pure Jetpack Compose client targeting **Android 15+ (API 35–37)** (`cn.youzifeile.chirp.android`), built exclusively for the `schema 102` / `chirp-room-security-v1` / `chirp-voice-tree-v2` backend with **zero legacy V5 fallback or identity migration**.
 
-::: info Current Verification Status
-Android V6 has been installed and verified on **API 35 and API 37 emulators** in standard portrait layouts, with Go gateway, Rust/JNI, and local LiveKit integration verified using temporary identities and synthetic audio. **Physical-device microphone capture, acoustic quality, and real Bluetooth/wired headset handoffs remain ongoing hardware verification items** (see instrumented suites under [`Client/android/app/src/androidTest`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/android/app/src/androidTest)).
+::: info Release Architecture & Hardware Testing Scope
+- **Release APKs bundle `arm64-v8a` only** to keep downloads lean; Debug builds additionally include `x86_64` for emulator testing.
+- The protocol stack, bounded directory, encrypted trust reports, and seamless same-roster rotation (including R08/R09 checks) are verified via Kotlin/JNI and emulator suites. Because emulator `AudioRecord` cannot substitute for physical hardware, real-device microphone capture, acoustic echo cancellation, and Bluetooth/wired headset hot-swapping continue to be verified on physical phones.
 :::
 
-## Module & Native Library Architecture
+## Core Modules & Native Libraries
 
-CMake `4.1.2` and NDK `30.0.16248370` link the shared Rust core, JNI glue, and WebRTC encoded-frame callbacks into one **`libchirp_mls.so`**, alongside **`libchirp_audio.so`** for pinned RNNoise:
+CMake `4.1.2` + NDK `30.0.16248370` link the shared Rust post-quantum core (including ABI Ops `70–76` and `chirp_voice_valid_source`), JNI bridge, and WebRTC frame callbacks into **`libchirp_mls.so`**, with fixed-model RNNoise in **`libchirp_audio.so`**:
 
-| Area | Key Sources | Implementation Details |
-| --- | --- | --- |
-| **Tunnel & Serialization** | `Protocol.kt`, `Cbor.kt`, `ChirpHttp.kt` | Strict deterministic CBOR, `WSS → rustls PQ TLS 1.3 → HTTP/2` tunnel, 2s NTP clock gate |
-| **Identity Vault & Auth** | `IdentityVault.kt`, `IdentitySetup.kt`, `ActiveAccount.kt`, `Authorization.kt` | Isolated V6 local store, anti-rollback floors, OS biometric/lockscreen unlock, `.chirpkey` read-back verification |
-| **Friends, Pairing & Admin** | `DevicePairing.kt`, `Friends.kt`, `Administration.kt` | `chirp://connect` / `verify` / `pair` URIs, 3×4-digit PQ-SAS, encrypted friend table sync, in-app 428 Space Management |
-| **Native Crypto & Frame Bridge** | `app/src/main/cpp/CMakeLists.txt`, `mls_jni.c`, `voice_receiver.cpp` | Links `Client/apple/MLS/native` directly into JNI calls and WebRTC per-frame crypto hooks |
-| **Media & Telecom** | `SmoothJoin.kt`, `SecureGroup.kt`, `CallService.kt`, `RoomMedia.kt` | 10-slot waiting room, ordered event stream, AndroidX **Core-Telecom** call session/routing, patched LiveKit `2.31.0` |
-| **Chat & Attachments** | `RoomChat.kt`, `RoomAttachments.kt`, `AttachmentDocuments.kt`, `AttachmentTransport.kt` | Roster-scoped MAC chat, 1 MiB resumable chunks, Storage Access Framework export, auto-wipe on room leave |
+| Area | Responsibilities & Highlights |
+| --- | --- |
+| **Tunnel & Profile Pinning** | Strict deterministic CBOR, `WSS → rustls PQ TLS 1.3 → POST /session/profile → HTTP/2`, 2-second NTP clock gate |
+| **Isolated Storage & Single-Unlock Auto-Login** | Identities live in an isolated `LocalStorage` namespace backed by Android Keystore; cold-start auto-login completes cleanly with a single biometric/lock-screen unlock |
+| **Trust Store v1, In-Room SAS & Admin** | Two QR flows only (`chirp://connect` & `chirp://pair`) with scan-first login (including inverted QR codes), in-room PQ-SAS, 48B `root_hash` Trust Store v1, local Remove Trust, read-only Blacklist, and in-app 428 Space Management |
+| **Native Crypto & Frame Bridge** | `app/src/main/cpp/CMakeLists.txt`, `mls_jni.c`, `voice_receiver.cpp`: links `Client/apple/MLS/native` into JNI and WebRTC encoded-frame transforms |
+| **Media, Seamless Rotation & Core-Telecom** | Eligibility auto-admission, 26B/42B/35B encrypted trust reports, bilingual downgrade cues + `300 ms` uplink hold, seamless 60s rotation, AndroidX **Core-Telecom**, and patched LiveKit `2.31.0` |
+| **Chat & Attachments** | Per-recipient MAC room chat, 1 MiB resumable chunks, SAF export, and automatic cache wipe on leave |
 
 ## Patched LiveKit `2.31.0` & Audio Routing
 
-[`Client/android/livekit/build.gradle.kts`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/livekit/build.gradle.kts) verifies the upstream archive digest and applies [`Client/android/patches/livekit-2.31.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.31.0.patch):
+[`Client/android/livekit/build.gradle.kts`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/livekit/build.gradle.kts) verifies upstream checksums before applying [`Client/android/patches/livekit-2.31.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.31.0.patch):
 
-- Routes room signaling exclusively through the admitted tunnel `/room/signal`, blocking direct connections and autonomous reconnects.
-- Binds encoded audio frames into `voice_receiver.cpp` inside `libchirp_mls.so` (WebRTC upgrades require re-checking native C++ vtable layouts across both `arm64-v8a` and `x86_64`).
-- Drives speaking indicators from **authenticated receive timestamps + locally decoded audio level**, never untrusted remote metadata.
-- **Quick Output Toggle (`RoomAudioOutputButton.kt`)**: When both earpiece and speaker are available, tap switches between them and long-press opens the full picker; when Bluetooth/wired audio is connected, tap opens the picker directly without altering listen or mute states.
+- Routes room signaling strictly through `/room/signal` inside the PQ tunnel and blocks direct public reconnection.
+- Hooks WebRTC encoded frames directly into `voice_receiver.cpp` inside `libchirp_mls.so`.
+- **Default Mic ON & Earpiece↔Speaker Continuity**: Joining requests mic ON (cancelable while connecting); switching between **earpiece ↔ speaker** or built-in microphones **preserves mic state**, while external headset changes, lock screen, or cellular calls apply protective auto-mute.
 
-## Salt Material 3, Dynamic Color & Adaptive Layouts
+## Coast Theme, Floating Nav & Recents Privacy Mask
 
-- **Palette & Brand Protection**: Light base `#F6FAFA` / `#165F7A`, dark base `#0F1B22` / `#94D2ED`, supporting Android **Wallpaper Dynamic Color** and system contrast levels. Brand marks, launcher icons (`mipmap-anydpi-v33`), splash screen, and privacy cover render via untinted `Image` assets (guarded by `BrandMarkTest.kt`) so dynamic theming never tints the seagull emblem.
-- **Shared Tide Panoramas**: The Gradle `prepareTide` task packages the exact day and night `2172 × 724` originals directly from `Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset` without duplicating binaries or needing Xcode, decoded on demand by `TideArtwork.kt`.
-- **Phone, Tablet & Foldable (`AdaptivePane.kt`)**: Uses bottom navigation on compact phones and a navigation rail on wide/short screens; supports side-by-side directory/details and call/chat panes respecting vertical foldable hinges so controls are never obscured, gracefully falling back to single-pane under large font scales or horizontal folds.
-- **Accessibility**: Monospace 3×4-digit PQ-SAS (`0042-0900-0007` preserves leading zeros for digit-by-digit TalkBack), decoupled waiting-room countdown announcements, keyboard-aware form scrolling, persistent return-to-call bar, and just-in-time permission prompts.
+- **Floating Bottom Nav & Amber Return Bar**: Compact floating bottom nav on phones, adaptive rail & hinge-aware split panes on tablets/foldables, plus a persistent return-to-call bar that turns amber whenever the active room is Restricted.
+- **Recent-Tasks Privacy Overlay**: Applies a brand privacy overlay in Android’s recents switcher so chat text and SAS digits never leak into system thumbnails.
+- **Dynamic Color & Shared Artwork**: Supports Material You Dynamic Color while preserving native seagull brand colors; Gradle `prepareTide` packages `ChirpTidePanorama.imageset` directly from `Client/apple/Shared/Brand.xcassets`.
 
-## Toolchain Requirements
+## Build Toolchain
 
-Requires Gradle Wrapper, `JDK 27` (Java `17` bytecode target), `compileSdk 37.2` / `targetSdk 37` / `minSdk 35`, `NDK 30.0.16248370`, `CMake 4.1.2`, Python 3, Git, `patch`, and Rust (`aarch64-linux-android` & `x86_64-linux-android`). See [Native Client Builds](/en/development/clients).
+Uses Gradle Wrapper, `JDK 27` (Java 17 bytecode), `compileSdk 37.2` / `targetSdk 37` / `minSdk 35`, `NDK 30.0.16248370`, `CMake 4.1.2`, Python 3, Git, `patch`, and Rust `1.100.1` (`aarch64-linux-android` & `x86_64-linux-android`). See [Building Clients](/en/development/clients) for `scripts/check-android.py` and build commands.
 
 ---
 
-**Source references**: [`Client/android`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/android) · [`Client/android/app/build.gradle.kts`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/build.gradle.kts) · [`Client/android/patches/livekit-2.31.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.31.0.patch) · [`Client/android/app/src/main/cpp/CMakeLists.txt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/CMakeLists.txt)
+**Source references**: [`Client/android`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/android) · [`Client/android/app/build.gradle.kts`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/build.gradle.kts) · [`Client/android/patches/livekit-2.31.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.31.0.patch) · [`scripts/check-android.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/check-android.py)

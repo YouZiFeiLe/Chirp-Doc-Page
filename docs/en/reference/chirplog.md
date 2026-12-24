@@ -1,40 +1,42 @@
 ---
-description: Chirp V6 client .chirplog 12-table diagnostics, 24-hour UTC hourly shards, storageOverflow folding, safe read-only sqlite3 queries, and server daily JSONL logs with logging driver none.
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
+description: Chirp V6 client diagnostic logs (.chirplog) 12-table schema, 24-hour UTC sharding & overflow folding, read-only sqlite3 queries, and server daily JSONL logs with Docker logging driver none.
 ---
 
-# Diagnostics & `.chirplog`
+# Diagnostic Logs & `.chirplog`
 
-Chirp V6 separates **opt-in client `.chirplog` diagnostics** from **server daily JSONL logs**. Neither records message bodies, keys, audio, or passwords, yet timing, operation sequences, and network metadata remain privacy-sensitive — **never post unsanitized logs in public forums**.
+Chirp V6 separates **off-by-default 12-table `.chirplog` client diagnostic databases** from **daily server JSONL logs**. Neither records chat text, keys, audio, or passwords—yet timestamps, call cadence, and network metrics are still privacy-sensitive. **Never post unsanitized logs in public issue trackers.**
 
 <ChirpLogDiagram />
 
-## Client `.chirplog` Lifecycle
+## Client `.chirplog`: Enabling, Exporting & Lifecycle
 
-- **Off by default, device-wide**: Toggling, exporting, or clearing affects all accounts in that app installation. Enable in login Settings before entering a connection code to capture connection issues (past events are not backfilled); once signed in, use **Account → Log Management**.
-- **UTC hourly shards & 24h retention**: Stored inside a backup-excluded folder (Apple: `Application Support/Chirp/ClientLogs`) split by UTC hour, pruned on startup, every minute, and on export with `PRAGMA secure_delete`.
-- **Unencrypted SQLite export**: Exports `<Platform>_YYYY-MM-DD_HHMMSSZ.chirplog` covering the last 24 hours; **never uploaded automatically**. Note that **Clear All Local Accounts** intentionally **preserves logs** — use **Clear Logs** explicitly and delete external copies when done.
-- **Overflow protection (`storageOverflow`)**: If the pending write queue reaches **`2048` rows**, inserting another folds the oldest **`512` rows** into one `application.storageOverflow` event (`details.count`) so calls never stall.
+- **Off by default, device-wide**: Turning logging on, exporting, or clearing applies across all local accounts on that device. Before signing in, open **Settings** on the sign-in screen (enable it *before* entering a connection link to capture connection failures); after sign-in, manage it under **Account & Settings → Log Management**.
+- **UTC hourly shards & 24-hour rolling window**: Sharded SQLite files live in backup-excluded app storage (Apple: `Application Support/Chirp/ClientLogs`; Windows: under `%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\RoomSecurityV1`; Android: app-private storage) with `PRAGMA secure_delete`, pruning entries older than 24 hours on launch, every minute, and on export.
+- **Unencrypted SQLite export**: Exporting snapshots the past 24 hours into `<platform>_YYYY-MM-DD_HHMMSSZ.chirplog` and **never uploads automatically**. Clearing local accounts does *not* clear diagnostic logs—clear logs and delete exported copies explicitly once finished.
+- **Queue cap & `storageOverflow`**: When the async writer queue hits **`2,048` rows**, the oldest **`512` rows** fold into an `application.storageOverflow` summary (`details.count`). `application.recordingEnabled` also records non-sensitive environment metadata such as `protocol=6` and `profile=chirp-room-security-v1`.
 
-### 12 Allowlisted Category Tables
+### 12 Allowlisted Tables & Unified Columns
 
-Every table shares the same 9 columns (`time_ms`, `segment`, `seq`, `event`, `outcome`, `error_code`, `http_status`, `duration_us`, `details`):
+All 12 tables share 9 columns (`time_ms`, `segment`, `seq`, `event`, `outcome`, `error_code`, `http_status`, `duration_us`, `details`):
 
 `application` · `navigation` · `account` · `identity` · `network` · `room` · `call` · `audio` · `crypto` · `chat` · `attachment` · `settings`
 
-| Issue to Investigate | Key Tables & Events | Notes |
+| Symptom | Tables & Events to Check | Notes |
 | --- | --- | --- |
-| Connect / Sign-In failure | `network.connect`, `account.login` | Separates transport success from `REGISTRATION_PENDING`, etc. |
-| Message failed | `chat.compose`, `chat.sendMessage` | Operations remain logged even after room leave clears chat |
-| Attachment stall / export | `attachment.{upload,download,exportAttachment}`, `network.{upload,download}Chunk` | Single chunk failure may retry and succeed |
-| Microphone failure | `audio.captureInitialized`, `audio.captureFailed` | `details` captures sample rate, channels & RNNoise preset |
-| Audio glitch during rekey | `crypto.voiceDecrypt`, `crypto.voiceDropsWhileStaged` | `voiceDecrypt` tracks `total_ns`/`max_ns`; `voiceDropsWhileStaged` counts native RX failures while a next round is staged (includes early next-round or duplicate packets — **not raw network packet loss**) |
-| Missing timeline gap | `application.storageOverflow` | Inspect `details.count` for folded rows |
+| Connection / login failure | `network.connect`, `account.login` | Distinguish tunnel/profile failure (`PROFILE_MISMATCH`) from `REGISTRATION_PENDING` |
+| Chat send failure | `chat.compose`, `chat.sendMessage` | Events remain after leaving the room clears chat text; sent ≠ read |
+| Attachment stall / export | `attachment.upload/download/exportAttachment`, `network.uploadChunk/downloadChunk` | Single-chunk retries are normal and do not mean total failure |
+| Microphone issues | `audio.captureInitialized`, `audio.captureFailed` | Check sample rate, channels, and active preset in `details` |
+| Audio hiccups during rotation | `crypto.voiceDecrypt`, `crypto.voiceDropsWhileStaged` | `voiceDecrypt` tracks `total_ns`/`max_ns`; `voiceDropsWhileStaged` counts rejected frames during staging (including early arrivals—**not raw network loss**) |
+| Gaps in timeline | `application.storageOverflow` | Check omitted count in `details.count` |
 
-## Safe Read-Only `sqlite3` Queries
+## Safe Read-Only Inspection with `sqlite3`
 
-Always inspect exported `.chirplog` files with `-readonly`, `PRAGMA query_only=ON`, and `PRAGMA trusted_schema=OFF`:
+Always inspect exported `.chirplog` files with **`-readonly`** plus `PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;`:
 
-**1. Verify magic & version** (must print `1128813136` = ASCII `CHRP`, then `1`):
+**1. Verify magic ID and schema version** (must print `1128813136` = ASCII `CHRP` and `1`):
 
 ```sh
 sqlite3 -readonly "./sample.chirplog" <<'SQL'
@@ -45,7 +47,7 @@ PRAGMA user_version;
 SQL
 ```
 
-**2. Query the latest 50 failures, errors, or overflows across all 12 tables**:
+**2. Query the latest 50 failures, error codes, or overflows across all 12 tables**:
 
 ```sh
 sqlite3 -readonly -header -column "./sample.chirplog" <<'SQL'
@@ -74,13 +76,13 @@ ORDER BY time_ms DESC, segment, seq DESC LIMIT 50;
 SQL
 ```
 
-## Server & Infrastructure Logs
+## Server & Proxy Logging Policy
 
-| Component | Storage & Privacy Policy |
+| Component | Location & Privacy Policy |
 | --- | --- |
-| **Go Server (`app`)** | Compose sets **`logging: { driver: none }`** (`docker logs app` is empty); Go writes daily JSONL to `log/chirp-YYYY-MM-DD.log` (`Asia/Hong_Kong`, retaining **today + 6 prior days**) |
-| **LiveKit (`livekit`)** | Docker log driver is **`none`**; default `level: error` (still can include SDP/ICE errors — never leave `info` enabled in production) |
-| **Reverse Proxy (Nginx / SWAG)** | Official templates disable access logging (`access_log off`); verify upstream proxies/WAFs never log transfer URLs, Bearer tickets, connection codes, or request bodies |
+| **Go Server (`app`)** | Compose sets **`logging: { driver: none }`** (`docker logs app` is empty); writes daily JSONL to `log/chirp-YYYY-MM-DD.log` (`Asia/Hong_Kong` TZ, default `info`), retaining **today + 6 prior days (7 days total)** |
+| **LiveKit (`livekit`)** | Also uses Docker `driver: none`; configured at `level: error`. Avoid leaving `info` enabled in production as SDP/ICE credentials may appear |
+| **Reverse Proxy (Nginx / SWAG)** | Official templates keep `access_log off`; ensure external WAFs/CDNs do not log transfer URLs, Bearer tickets, connection links, or bodies |
 
 ---
 

@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Chirp V6 客户端诊断日志（.chirplog）12 表结构、24 小时 UTC 分片与溢出折叠、只读 sqlite3 排查查询，以及服务端每日 JSONL 日志与 logging driver none 规范。
 ---
 
@@ -11,9 +13,9 @@ Chirp V6 的诊断体系严格区分**客户端默认关闭的 12 表 `.chirplog
 ## 客户端 `.chirplog`：开启、导出与生命周期
 
 - **默认关闭、全账号生效**：开启、导出和清除均覆盖该设备上本应用的全部本地账号。未登录前可在登录页右上角「设置」中开启（排查连接故障必须在输入连接码前开启，过去事件无法补录）；登录后在「我的 / 账号与设置 → 日志管理」操作。
-- **UTC 小时分片与 24 小时滚动**：应用在本地排除备份目录（Apple：`Application Support/Chirp/ClientLogs`）按 **UTC 小时** 切分 SQLite 分库，启动、每分钟与导出时自动回收超过 24 小时的旧记录，启用 `PRAGMA secure_delete`。
+- **UTC 小时分片与 24 小时滚动**：应用在本地排除备份目录（Apple：`Application Support/Chirp/ClientLogs`；Windows：`%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\RoomSecurityV1` 对应日志目录；Android：应用私有目录）按 **UTC 小时** 切分 SQLite 分库，启动、每分钟与导出时自动回收超过 24 小时的旧记录，启用 `PRAGMA secure_delete`。
 - **导出为未加密 SQLite**：点击「导出日志」会抓取当前时刻回溯 24 小时的记录生成未加密的 `<平台>_YYYY-MM-DD_HHMMSSZ.chirplog`（UTC 时间），**应用绝不自动上传**。注意「清空本机所有账号数据」**不会**清除客户端日志；排查完毕后需单独点「清除日志」并手动删除导出副本。
-- **队列防爆与 `storageOverflow`**：当异步批量写入队列攒满 **`2048` 行** 时，再写入新行会把最早的 **`512` 行** 折叠为一条 `application.storageOverflow` 记录（在 `details.count` 中累计省略行数），确保高负载下不阻塞通话。
+- **队列防爆与 `storageOverflow`**：当异步批量写入队列攒满 **`2048` 行** 时，再写入新行会把最早的 **`512` 行** 折叠为一条 `application.storageOverflow` 记录（在 `details.count` 中累计省略行数），确保高负载下不阻塞通话；其中 `application.recordingEnabled` 事件会记录本次环境的 `protocol=6` 与 `profile=chirp-room-security-v1` 等非敏感协议元信息。
 
 ### 12 张固定白名单类别表与统一列
 

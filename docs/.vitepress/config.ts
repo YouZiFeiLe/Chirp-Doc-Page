@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig, type DefaultTheme, type HeadConfig } from 'vitepress'
 import { enSidebar, zhSidebar } from './navigation'
@@ -7,8 +7,28 @@ import upstream from '../../upstream.json'
 const siteUrl = 'https://chirp.youzifeile.com'
 const socialImage = `${siteUrl}/social-preview.png`
 const sourceUrl = 'https://github.com/' + upstream.repository + '/'
+const pageLastMod = new Map<string, string>()
 
 const autoLanguageScript = `;(function(){try{if(navigator.webdriver||/bot|crawl|spider|slurp|mediapartners|adsbot|bingpreview|lighthouse|pagespeed|headless/i.test(navigator.userAgent))return;var p=location.pathname;if(p==='/en'||p.indexOf('/en/')===0)return;var s=localStorage.getItem('chirp-doc-lang');if(s==='zh-Hans')return;var l=(navigator.languages&&navigator.languages[0])||navigator.language||'';if(s==='en'||!/^zh\\b/i.test(l)){var t='/en'+(p==='/'?'/':p);location.replace(t+location.search+location.hash);}}catch(e){}})();`
+
+function parseDocTimestamp(value: unknown): number | undefined {
+  if (value instanceof Date) {
+    const ms = value.getTime()
+    return Number.isFinite(ms) ? ms : undefined
+  }
+  if (typeof value !== 'string') return undefined
+  const raw = value.trim()
+  if (!raw) return undefined
+  let normalized = raw.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}(?::\d{2})?)/, '$1T$2')
+  normalized = normalized.replace(/\s+([+-]\d{2}:?\d{2}|Z)$/i, '$1')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(normalized)) {
+    normalized += 'T00:00:00+08:00'
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(normalized)) {
+    normalized += '+08:00'
+  }
+  const ms = Date.parse(normalized)
+  return Number.isFinite(ms) ? ms : undefined
+}
 
 function toCleanPath(relativePath: string): string {
   const cleaned = relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
@@ -132,9 +152,17 @@ function findBreadcrumbs(
 export default defineConfig({
   title: 'Chirp Docs',
   cleanUrls: true,
-  lastUpdated: true,
+  lastUpdated: false,
   sitemap: {
     hostname: siteUrl,
+    transformItems(items) {
+      return items.map((item) => {
+        const normalized = '/' + item.url.replace(/^\/+/, '')
+        const clean = normalized.length > 1 ? normalized.replace(/\/$/, '') : '/'
+        const lastmod = pageLastMod.get(normalized) ?? pageLastMod.get(clean) ?? pageLastMod.get(clean + '/')
+        return lastmod ? { ...item, lastmod } : item
+      })
+    },
   },
   head: [
     ['link', { rel: 'icon', type: 'image/png', href: '/chirp.png' }],
@@ -143,12 +171,10 @@ export default defineConfig({
   ],
   transformPageData(pageData) {
     const filePath = join(process.cwd(), 'docs', pageData.relativePath)
-    if (!pageData.lastUpdated) {
-      try {
-        pageData.lastUpdated = Math.round(statSync(filePath).mtimeMs)
-      } catch {
-        pageData.lastUpdated = Date.now()
-      }
+    const updatedMs = parseDocTimestamp(pageData.frontmatter.updatedAt)
+    pageData.lastUpdated = updatedMs
+    if (updatedMs !== undefined) {
+      pageLastMod.set(toCleanPath(pageData.relativePath), new Date(updatedMs).toISOString())
     }
     const isHome = pageData.relativePath === 'index.md' || pageData.relativePath === 'en/index.md'
     if (!pageData.frontmatter.description && !isHome && pageData.relativePath !== '404.md') {
@@ -238,9 +264,11 @@ export default defineConfig({
         isEn ? 'Overview' : '文档首页',
         isEn ? '/en/' : '/',
       )
-      const modifiedIso = pageData.lastUpdated
-        ? new Date(pageData.lastUpdated).toISOString()
-        : undefined
+      const createdMs = parseDocTimestamp(pageData.frontmatter.createdAt)
+      const modifiedMs =
+        parseDocTimestamp(pageData.frontmatter.updatedAt) ?? pageData.lastUpdated
+      const publishedIso = createdMs ? new Date(createdMs).toISOString() : undefined
+      const modifiedIso = modifiedMs ? new Date(modifiedMs).toISOString() : undefined
       const graph: Record<string, unknown>[] = [
         {
           '@type': 'TechArticle',
@@ -249,6 +277,7 @@ export default defineConfig({
           url: canonicalUrl,
           inLanguage,
           image: socialImage,
+          ...(publishedIso ? { datePublished: publishedIso } : {}),
           ...(modifiedIso ? { dateModified: modifiedIso } : {}),
           isPartOf: { '@id': `${homeUrl}#website`, '@type': 'WebSite', name: siteName, url: homeUrl },
         },

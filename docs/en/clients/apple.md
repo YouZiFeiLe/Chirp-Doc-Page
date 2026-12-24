@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: "Chirp V6 Apple (iOS / iPadOS / macOS 27+) native architecture: 5 LiveKit Swift 2.21.0 patches, ChirpVoiceReceiver C++ ABI bridge, first-frame encryption, 40ms lookback, RNNoise, and non-sync Keychain."
 ---
 
@@ -15,11 +17,11 @@ The Apple client is Chirp V6's reference implementation. One Xcode workspace bui
 
 | Layer | Key Files | Responsibilities |
 | --- | --- | --- |
-| **Transport & Clock** | `ServerConnection.swift`, `APIClient.swift`, `NetworkClock.swift` | Connection URI parsing, 2s NTP clock gate, zero-redirect discovery, `WSS → Rust PQ TLS 1.3 → HTTP/2` tunnel, and outer 1 MiB attachment chunks |
-| **Identity & Trust Floors** | `DeviceIdentityStore.swift`, `IdentitySetup.swift`, `ClientLogin.swift`, `SocialIdentity.swift` | Non-sync Keychain, anti-rollback floors (site root, generation, auth revision, friend sync digest), `.chirpkey` read-back check, pairing protocol |
-| **Room State Machine** | `ApplicationSession.swift`, `SmoothRoomJoin.swift`, `GroupSession.swift`, `RoomPresenceSounds.swift` | 10-slot waiting room, verification alert chimes (2 bursts of 3 beeps every ~5s), 60s rekey orchestration, ≤1s old-round grace |
-| **Media & Native Frame Bridge** | `LiveKitCallMedia.swift`, `VoiceSession.swift`, `VoiceAdapter.swift`, `ChirpVoiceReceiver.mm` | Single-PeerConnection signaling proxy, mandatory first-frame encryption, 40 ms capture lookback, RNNoise `0.2`, device enumeration |
-| **Space Management & Logs** | `NativeAdministration.swift`, `NativeAdminView.swift`, `DiagnosticsLog.swift` | In-app 428 two-step confirmation, 30-day online cert warning, and 12-table 24-hour `.chirplog` diagnostics |
+| **Transport & Clock** | `ServerConnection.swift`, `APIClient.swift`, `NetworkClock.swift` | Connection URI parsing, 2s NTP clock gate, zero-redirect discovery, `WSS → Rust PQ TLS 1.3 → /session/profile → HTTP/2` tunnel, and outer 1 MiB attachment chunks |
+| **Identity & Trust Store v1** | `DeviceIdentityStore.swift`, `IdentitySetup.swift`, `StatusDirectory.swift`, `TrustBook.swift`, `SocialIdentity.swift` | Non-sync Keychain, bounded CBOR-seq directory, Trust Store v1 (48B `root_hash` + account notes + unverified cleanup), auto-generated 20-char password & `.chirpkey` read-back, Mac self-service account deletion |
+| **Room Security & Rotation** | `ApplicationSession.swift`, `SmoothRoomJoin.swift`, `GroupSession.swift`, `RoomSecurity.swift`, `RoomReports.swift`, `RoomRotation.swift`, `RoomPresenceSounds.swift` | 10-slot eligibility auto-admission, 26B/42B/35B encrypted trust reports, bilingual downgrade warning + 300 ms uplink hold, seamless 60s same-roster rotation (ABI `74–76`) |
+| **Media & Native Frame Bridge** | `LiveKitCallMedia.swift`, `VoiceSession.swift`, `VoiceAdapter.swift`, `ChirpVoiceReceiver.mm` | Single-PeerConnection signaling proxy, mandatory first-frame encryption, `chirp_voice_valid_source` checking, 40 ms lookback, RNNoise `0.2`, default mic ON & protective mute |
+| **Admin, Notices & Logs** | `NativeAdministration.swift`, `LicenseNotices.swift`, `LicenseView.swift`, `ChirpLogStore.swift` | In-app 428 two-step confirmation (plus local biometric unlock on high-risk actions), 30-day cert alert, offline filterable Third-Party Notices & Privacy links, 12-table 24h `.chirplog` |
 
 ## Five LiveKit Swift `2.21.0` Patches
 
@@ -58,9 +60,11 @@ flowchart TD
 - **iOS Background Privacy & Silent Recovery**:
   - Covers the UI with a Salt privacy veil in the app switcher so screenshots never leak chats or SAS digits.
   - If the transport drops or authorization expires while the process remains alive, iOS ends the old session/call cleanly; returning to the foreground attempts silent recovery within **8 seconds** using the unlocked identity and in-memory continuity token (with one `400 ms` retry on transport error), falling back to a single biometric prompt with `only_if_idle`. Recovery **never auto-rejoins rooms, unmutes, or replays requests**.
-- **macOS Behavior**:
-  - Transport drops or expired authorization return directly to manual sign-in.
-  - Single-instance desktop window with close-mutes protection, native sidebar keyboard navigation, and verified codeless resource-bundle signing (`check-project.py`).
+- **macOS Desktop & Official Store Packaging**:
+  - **Menu Bar Seagull Panel**: Displays active room, mic status, and unread messages with quick mute, reopen, or leave actions; closing the main window mutes the mic while keeping the call connected.
+  - **Unified iOS & Mac UI**: Shares login, application-progress, and account layouts alongside `ChirpAccountGulls`, `ChirpPreferences`, and `ChirpSoundAndSafety` coastal artwork, plus *About Chirp*, GitHub, [Privacy Policy](/en/privacy), and filterable offline Third-Party Notices (`LicenseView.swift`).
+  - **Self-Service Account Deletion**: Built into macOS *Account & Settings → Delete Account* with 60s ML-KEM challenge and `LAST_ADMIN` guard.
+  - **Mac App Store Build & Codeless Resource Bundle Signing**: Packaged via `./scripts/package-apple.sh macos-store` (`scripts/package-macos-store.py`) and `Client/apple/Scripts/prepare-macos-resource-bundles.py`.
 
 <div class="phone-gallery">
   <figure class="compact-figure">

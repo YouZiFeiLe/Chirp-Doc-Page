@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Chirp V6 routine upgrades, offline 1-year post-quantum online certificate rotation, consistent backups, interrupted operation forensics, read-only SQLite checks, and three-history migration verification.
 ---
 
@@ -15,7 +17,7 @@ This guide covers the four high-impact lifecycle operations for a Chirp V6 deplo
 
 ### Before Upgrading
 
-1. **Check compatibility**: Confirm server and client versions align (V6 requires SQLite `schema 101`; media permits carry rotation metadata that must match client expectations).
+1. **Check compatibility**: Confirm server and client versions align (latest requires SQLite `schema 102`, `profile: chirp-room-security-v1`, and `chirp-voice-tree-v2`; no in-place upgrade from `schema 101`).
 2. **Start Maintenance Window**: Enable maintenance in Space Management so active calls, pairings, and file transfers drain cleanly.
 3. **Take an off-box consistent backup**: Record current image digests, key generation, and follow [Consistent Backups & Read-Only Checks](#backup-and-check).
 4. **Compare running vs planned images** (CI-managed hosts write `.image.env`, which plain `docker compose up` does **not** load automatically — pass both `--env-file` flags):
@@ -218,7 +220,7 @@ PY
 )
 ```
 
-Confirm `schema` is `101`, `origin`/`sid`/`root` match your connection code, and `online.key` exists **only** inside the active `generation` directory.
+Confirm `schema` is `102`, `origin`/`sid`/`root` match your connection code, and `online.key` exists **only** inside the active `generation` directory.
 
 ## 4. Interrupted Initialization & Rotation Forensics {#interrupted-ops}
 
@@ -247,4 +249,4 @@ Before migrating or restoring a backup, isolate the old host and verify **three 
 
 ---
 
-**Source references**: [`internal/authorization/keys.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) · [`internal/store/instance.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go) · [`internal/sqliteutil/initialize.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/sqliteutil/initialize.go) · [`internal/identity/recovery.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/recovery.go) · [`deploy/apply-release.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/apply-release.sh)
+**Source references**: [`internal/authorization/keys.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) · [`internal/store/instance.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go) · [`internal/sqliteutil/initialize.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/sqliteutil/initialize.go) · [`internal/identity/recovery.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/recovery.go) · [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh)

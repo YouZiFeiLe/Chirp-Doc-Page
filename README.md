@@ -39,11 +39,11 @@
 
 本项目是 **[Chirp V6](https://github.com/YouZiFeiLe/Chirp)** 的独立双语知识库文档站，全面覆盖 **海盐 Salt v1.0.1 视觉系统、全链路后量子端到端加密（ML-KEM-1024 / ML-DSA-87 / OpenMLS `0x0022` / 65,536 槽二叉树每帧语音棘轮）、消息来源可否认性、Docker Compose 一键自托管与离线换证、Apple / Android / Windows 三端原生架构**以及源码核对的协议与 ABI 参考：
 
-- **🌐 完整中英双语 + 浏览器自适应**：收录 **40 篇简体中文 + 40 篇英文** 对等文档（共 **80 篇**正文），首次访问自动按浏览器语言引导至 `/en/` 或中文站，并记忆导航栏手动切换偏好。
-- **🎨 海盐（Salt v1.0.1）配色与实机截图**：整站视觉对齐 Chirp V6 海盐浅/深海蓝配色（`#095EB5` / `#91CAFF`），采用新版海盐海鸥应用图标、三端共享 `2172 × 724` 日夜潮汐全景原画与 15 张精选 macOS / iOS V6 实机界面截图。
-- **📊 17 个双语交互图解与检索组件**：内置随语言自动切换的 Vue + SVG 架构图（双路径拓扑、后量子 TLS 1.3 隧道、三层可否认性分离、站点/账号 PKI 信任树、四包承诺 PQ-SAS、60 秒换钥 × 每帧语音棘轮、房间状态机、428 空间管理级联、双层附件、Format v2 备份、12 表 `.chirplog`、六层安全审查链路等），并附交互式部署路线选择器与 83 项 V6 错误码即时筛选器。
-- **🕒 自动更新时间与源码快照锚定**：主标题下方自动呈现更新时间，所有指向 `YouZiFeiLe/Chirp` 的源码链接在构建时自动锚定至 [upstream.json](upstream.json) 指定的精确 V6 提交（`438c015`）。
-- **🔗 严格构建期断链校验**：每次 `npm run build` 自动调用 [check-links.mjs](scripts/check-links.mjs) 全量核验每一张 HTML 页面、标题锚点与静态资源，缺一即阻断构建。
+- **🌐 完整中英双语 + 浏览器自适应**：收录 **43 篇简体中文 + 43 篇英文** 对等文档（共 **86 篇**正文），首次访问自动按浏览器语言引导至 `/en/` 或中文站，并记忆导航栏手动切换偏好。
+- **🎨 海盐 / 海岸（Salt / Coast）视觉与首页架构图集成**：整站视觉对齐 Chirp V6 海盐浅/深海蓝配色（`#095EB5` / `#91CAFF`），首页直接集成来自产品首页的 3 标签交互式架构原理图（语音加密 / 密钥树 / 后量子隧道）、6 大架构支柱与开发者留言，并配有 15 张精选 macOS / iOS V6 界面截图。
+- **📊 24 个双语交互图解与工具组件**：内置随语言自动切换的 Vue + SVG 原理图（含新增的房间安全等级与同名单无感换轮图解，以及双路径拓扑、后量子 TLS 1.3 隧道、三层可否认性、站点/账号 PKI 信任树、房内 PQ-SAS、60 秒换轮 × 每帧语音棘轮、房间状态机、428 空间管理与自助删号级联、双层附件、Format v2 备份、12 表 `.chirplog`、六层安全审查链路等），附部署路线选择器与 **103 项** V6 错误码即时筛选器。
+- **🕒 落盘双时间戳与源码快照锚定**：每篇 `.md` 文档头部均在 YAML frontmatter 中持久化记录 `createdAt`（首次添加时间）与 `updatedAt`（最后修改时间），脱离浅克隆 git 历史与构建机文件时间干扰；页面标题下方与 JSON-LD 自动渲染双时间，所有指向 `YouZiFeiLe/Chirp` 的源码链接在构建时自动锚定至 [upstream.json](upstream.json) 指定的精确 V6 提交（`bc5aacf`）。
+- **🔗 严格构建期断链与时间戳校验**：每次 `npm run build` 自动调用 [check-links.mjs](scripts/check-links.mjs) 全量核验每一张 HTML 页面、标题锚点、静态资源以及全部 86 篇 `.md` 的 `createdAt` / `updatedAt`（修改任意文档时顺手更新该文件的 `updatedAt` 即可）。
 
 ---
 
@@ -51,7 +51,7 @@
 
 ```mermaid
 flowchart LR
-    Src["✍️ Markdown (docs/ + docs/en/, 80 篇)<br/>+ 17 个 Vue 交互图解与工具组件"] --> VP["⚡ VitePress 1.6.4 + Vue 3.5<br/>锚定 upstream.json V6 源码快照"]
+    Src["✍️ Markdown (docs/ + docs/en/, 86 篇)<br/>+ 24 个 Vue 交互图解与工具组件"] --> VP["⚡ VitePress 1.6.4 + Vue 3.5<br/>锚定 upstream.json V6 源码快照"]
     VP --> Check["🔎 scripts/check-links.mjs<br/>全量核验 HTML · 锚点 · 静态资源"]
     Check --> Dist["📦 docs/.vitepress/dist<br/>预渲染静态站 · 本地搜索 · 404"]
     Dist --> CF["☁️ Cloudflare Pages<br/>chirp.youzifeile.com"]
@@ -84,17 +84,16 @@ npm run preview
 
 | 内容域 | 中文路径 | 英文路径 |
 | :--- | :--- | :--- |
-| 首页与目录 | [`docs/index.md`](docs/index.md) | [`docs/en/index.md`](docs/en/index.md) |
-| 合规与法律声明 | [`docs/compliance.md`](docs/compliance.md) · [`COMPLIANCE.md`](COMPLIANCE.md) | [`docs/en/compliance.md`](docs/en/compliance.md) · [`COMPLIANCE.md`](COMPLIANCE.md) |
+| 首页、隐私与合规（3 篇） | [`docs/index.md`](docs/index.md) · [`privacy.md`](docs/privacy.md) · [`compliance.md`](docs/compliance.md) | [`docs/en/index.md`](docs/en/index.md) · [`privacy.md`](docs/en/privacy.md) · [`compliance.md`](docs/en/compliance.md) |
 | 成员使用指南（5 篇） | [`docs/guide/`](docs/guide/) | [`docs/en/guide/`](docs/en/guide/) |
-| 自托管部署与运维（9 篇） | [`docs/hosting/`](docs/hosting/) | [`docs/en/hosting/`](docs/en/hosting/) |
+| 自托管、运维与送审站（10 篇） | [`docs/hosting/`](docs/hosting/) | [`docs/en/hosting/`](docs/en/hosting/) |
 | 客户端实现与海盐设计（4 篇） | [`docs/clients/`](docs/clients/) | [`docs/en/clients/`](docs/en/clients/) |
 | 架构、后量子 E2EE、可否认性与参考（11 篇） | [`docs/reference/`](docs/reference/) | [`docs/en/reference/`](docs/en/reference/) |
 | 参与开发与跨端验收（3 篇） | [`docs/development/`](docs/development/) | [`docs/en/development/`](docs/en/development/) |
-| 更新日志与历史归档（6 篇） | [`docs/changelog/`](docs/changelog/) | [`docs/en/changelog/`](docs/en/changelog/) |
+| 更新日志与历史归档（7 篇） | [`docs/changelog/`](docs/changelog/) | [`docs/en/changelog/`](docs/en/changelog/) |
 | 站点配置与双语导航 | [`docs/.vitepress/config.ts`](docs/.vitepress/config.ts) · [`navigation.ts`](docs/.vitepress/navigation.ts) | 共用配置 |
-| 共享 `.env` 模板与 83 项 V6 错误码 | [`docs/.vitepress/snippets/`](docs/.vitepress/snippets/) · [`apple-errors.inc.md`](docs/.vitepress/data/apple-errors.inc.md) | 共用数据 |
-| 海盐主题样式与 17 个 Vue 组件 | [`docs/.vitepress/theme/`](docs/.vitepress/theme/) | 响应 `lang` 自动切换 |
+| 共享 `.env` 模板与 103 项 V6 错误码 | [`docs/.vitepress/snippets/`](docs/.vitepress/snippets/) · [`apple-errors.inc.md`](docs/.vitepress/data/apple-errors.inc.md) | 共用数据 |
+| 海盐主题样式与 24 个 Vue 组件 | [`docs/.vitepress/theme/`](docs/.vitepress/theme/) | 响应 `lang` 自动切换 |
 | 校验与上游错误码同步脚本 | [`scripts/check-links.mjs`](scripts/check-links.mjs) · [`scripts/sync-errors.mjs`](scripts/sync-errors.mjs) | — |
 
 更新 [upstream.json](upstream.json) 中的上游提交后，执行以下命令重新拉取 V6 错误码并校验构建：

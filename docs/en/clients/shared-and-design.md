@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Chirp V6 Salt v1.0.1 design system, day/night Tide panorama artwork, automated WCAG contrast checks, and the shared Rust post-quantum core across Apple, Android, and Windows.
 ---
 
@@ -98,9 +100,9 @@ Because `#CFE7EF` against white yields only `~1.29:1` contrast, it is kept for t
 | Speaking ring / halo minimum | `4.10 : 1` | `4.06 : 1` |
 | Full 9×10 matrix floor (text / graphics) | `5.09` / `3.16` | `5.32` / `3.61` |
 
-### Shared Day & Night Tide Panoramas
+### Shared Coastal & Tide Watercolor Artwork
 
-Apple, Android (via Gradle `prepareTide`), and Windows welcome screens all package the exact same `2172 × 724` (`3:1`) day and night panoramas from [`ChirpTidePanorama.imageset`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset). Each layout crops around the seagull focal point so both wings stay framed; artwork never doubles as a security indicator.
+Apple, Android (via Gradle `prepareTide`), and Windows welcome screens all share the `2172 × 724` (`3:1`) day and night panoramas from [`ChirpTidePanorama.imageset`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset). Apple additionally includes three unified coastal watercolor illustrations—`ChirpAccountGulls`, `ChirpPreferences`, and `ChirpSoundAndSafety`—aligning iOS and macOS across account, preferences, and audio-safety screens. Artwork never doubles as a security indicator.
 
 <figure class="compact-figure">
   <img src="/images/tide-day.jpg" alt="Chirp Salt daytime seagull and tide panorama artwork (2172 x 724)" />
@@ -112,21 +114,21 @@ Apple, Android (via Gradle `prepareTide`), and Windows welcome screens all packa
 
 A single Rust `1.100.1` crate in [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) compiles into:
 - **Apple**: `ChirpMLSNative.xcframework` (macOS / iOS / iOS Simulator static archives)
-- **Android**: `libchirp_mls.so` (Rust core + `mls_jni.c` + `voice_receiver.cpp` for `arm64-v8a` & `x86_64`)
+- **Android**: `libchirp_mls.so` (Rust core + `mls_jni.c` + `voice_receiver.cpp`; `arm64-v8a` only in Release, plus `x86_64` in Debug)
 - **Windows**: `chirp_mls_native.dll` (called by `Chirp.Protocol.exe` & desktop runtime)
 
-Through [`ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) (`CHIRP_FRAME_ABI = 2`), it exports `chirp_mls_call` and zero-copy `chirp_voice_*` frame transforms covering:
-- **Inner PQ TLS 1.3 Client**: `rustls 0.23` restricted to `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87`, exporting 48-byte `EXPORTER-Chirp-v6-binding`.
-- **PKI, Identity & Backups**: COSE_Sign1 (`{1: -50}`) delegations, manifests, device cert chains (`≤8`), revocations, Format v2 `.chirpkey` (Argon2id + AES-256-GCM), 4-packet commitment PQ-SAS, and sealed friend tables.
-- **Group & Media Crypto**: OpenMLS draft ciphersuite `0x0022` (zero classical fallback), pairwise `pqKK`, 65,536-slot binary-tree per-frame voice ratchet with 32-slot / 500 ms OOO window, symmetric per-recipient MAC chat, and 256 KiB AES-256-GCM attachment records.
+Through [`ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) (`CHIRP_FRAME_ABI = 2`), it exports `chirp_mls_call` (including Room Security & Seamless Rotation Ops **`70–76`**) and zero-copy `chirp_voice_*` frame transforms (including `chirp_voice_valid_source`) covering:
+- **Inner PQ TLS 1.3 Client**: `rustls 0.23` restricted to `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87`, locking `chirp-room-security-v1` via `/session/profile`, and exporting 48-byte `EXPORTER-Chirp-v6-binding`.
+- **PKI, Trust Store v1 & Backups**: COSE_Sign1 (`{1: -50}`) delegations, manifests, device cert chains (`≤8`), revocations, Format v2 `.chirpkey` (Argon2id + AES-256-GCM), bounded CBOR-seq directory checks, in-room 4-packet PQ-SAS, and Trust Store v1 (48B `root_hash` + 1–80 char account notes).
+- **Group, Trust Reports & Seamless Rotation**: OpenMLS draft ciphersuite `0x0022` (zero classical fallback), pairwise `pqKK`, 26B/42B/35B encrypted trust & rotation boxes, `chirp-voice-tree-v2` seamless 60s rotation, 65,536-slot binary-tree per-frame voice ratchet with 32-slot / 500 ms OOO window, symmetric per-recipient MAC chat, and 256 KiB AES-256-GCM attachment records.
 - **Sleep-Aware Clocks**: Permits and replay windows rely on monotonic wall-aware clocks so waking from OS sleep never misclassifies expired permits as valid.
 
 ## Cross-Platform Behavioral Contracts
 
 - **2-Second NTP Clock Gate**: Concurrent NTP (`UDP 123`) verification blocks login and device authorization whenever system clock skew exceeds 2 seconds.
-- **Join Muted by Default**: Every client joins or switches rooms muted; remote signaling can never unmute a user's microphone.
+- **Default Mic ON & Protective Mute**: Joining or switching rooms requests microphone ON by default (cancelable while connecting), while screen lock, OS mute, external audio swaps, and desktop window close apply protective auto-mute; remote signaling can never unmute a mic, and room security downgrades hold uplink up to `300 ms`.
 - **Single Active Login per Account**: Signing in manually on a second device takes over the session cleanly; signing out keeps local vault identity while wiping local accounts clears stored keys and trust floors.
-- **Unified Error Catalog**: Client and server error codes live in [`Client/apple/Shared/ClientError.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientError.swift) and [`Errors.strings`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Resources/en.lproj/Errors.strings), synced into [Client Error Codes](/en/reference/error-codes).
+- **Unified Error Catalog (103 Codes)**: Client and server error codes live in [`Client/apple/Shared/ClientError.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientError.swift) and [`Errors.strings`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Resources/en.lproj/Errors.strings), synced into [Client Error Codes](/en/reference/error-codes).
 
 ---
 

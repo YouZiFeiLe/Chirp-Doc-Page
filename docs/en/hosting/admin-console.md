@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: "Operate Chirp V6 In-App Space Management: 428 two-step intent confirmation, approvals, passworded rooms, permanent bans, maintenance windows, and 30-day cert alerts."
 ---
 
@@ -6,8 +8,9 @@ description: "Operate Chirp V6 In-App Space Management: 428 two-step intent conf
 
 Chirp V6 **removes the web admin panel completely** (outer `/admin` always returns `404`). All day-to-day governance takes place inside the native client over the inner post-quantum TLS 1.3 tunnel:
 
-- **macOS**: Sidebar → **Space Management**
-- **iOS / iPadOS**: Tab bar → **Admin**
+- **macOS / Windows**: Sidebar → **Space Management**
+- **iOS / iPadOS / Android**: Tab bar → **Admin**
+- On Apple platforms, high-risk administrative write actions (bans, kicks, room deletion) also prompt for local biometric or OS passcode unlock before submitting.
 
 <figure class="compact-figure">
   <img src="/images/mac-admin.png" alt="macOS Space Management showing approvals, rooms, members and devices, and maintenance controls" />
@@ -87,9 +90,10 @@ Distinguish temporary removal from irreversible revocation — **there is no unb
 | Goal | Where | Effect |
 | --- | --- | --- |
 | End one call | Space Management → Rooms → Remove from Room | Ends current visit only; member can rejoin |
-| Untrust a friend's device | Friends → target device → Remove Trust | Updates your own encrypted friend table; leaves shared room if currently together |
-| Ban one device | Space Management → Members & Devices → Ban Device | Permanently disables that device (including an approved but unactivated first device); sibling devices keep working |
-| Ban entire account | Space Management → Members & Devices → Ban Account | Permanently disables every device on the account and blocks `.chirpkey` recovery forever |
+| Untrust a peer’s device locally | Room peer card / trust list → Remove Trust | **Local device only** (no server sync); hides private note and lowers room to Restricted **without dropping the call** |
+| Member self-deletes account | macOS Account & Settings → Delete Account | 60s ML-KEM challenge wipes profile/devices/sync/files and frees nickname (`409 LAST_ADMIN` protects final admin) |
+| Ban one device | Space Management → Members & Devices → Ban Device | Permanently disables that device & lists it in the read-only Blacklist; sibling devices keep working |
+| Ban entire account | Space Management → Members & Devices → Ban Account | Permanently disables every device on the account, lists it in the read-only Blacklist, and blocks `.chirpkey` recovery forever |
 
 ::: caution Two Critical Ban Rules
 1. **Banning devices individually ≠ banning the account**: An activated, unbanned account whose devices were all disabled one by one can still submit a `.chirpkey` recovery request. Always choose **Ban Account** to ban a person permanently. If an account already has zero active device rows, the Apple UI hides the per-device button; the backend still exposes [`/admin/ban-account`](/en/reference/api) directly.

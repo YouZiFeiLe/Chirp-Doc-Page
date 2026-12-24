@@ -49,15 +49,15 @@ const view = ref<'hierarchy' | 'ratchet'>('hierarchy')
         <rect x="236" y="38" width="246" height="54" rx="7" class="diag-node" />
         <text x="359" y="58" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Voice Tree Root root(s)' : '发言者语音树根 root(s)' }}</text>
         <text x="359" y="74" text-anchor="middle" class="diag-node-sub">MLS-Export("chirp-v6-voice-tree-v1")</text>
-        <text x="359" y="87" text-anchor="middle" class="diag-node-sub">{{ isEn ? '16-level HKDF tree → frames 0..65535' : '16 层 HKDF-SHA384 → 覆盖帧 0～65535' }}</text>
+        <text x="359" y="87" text-anchor="middle" class="diag-node-sub">{{ isEn ? '16-level tree · chirp-voice-tree-v2' : '16 层树 · chirp-voice-tree-v2 换轮' }}</text>
 
         <rect x="236" y="102" width="246" height="50" rx="7" class="diag-node" />
         <text x="359" y="122" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Chat Chain chain_0(s)' : '发言者聊天链 chain_0(s)' }}</text>
         <text x="359" y="139" text-anchor="middle" class="diag-node-sub">HKDF("chirp-v6-chat-step") → next || msgKey</text>
 
         <rect x="236" y="162" width="246" height="52" rx="7" class="diag-badge-box" />
-        <text x="359" y="182" text-anchor="middle" class="diag-badge-title">{{ isEn ? 'Pairwise Chat MAC & Audio Status' : '逐人聊天认证 macKey & 音频状态 status' }}</text>
-        <text x="359" y="198" text-anchor="middle" class="diag-node-sub">HKDF(auth/statusSalt, pair(s,r), …)</text>
+        <text x="359" y="182" text-anchor="middle" class="diag-badge-title">{{ isEn ? 'Chat MAC, Audio & Trust Reports' : '逐人聊天 MAC、音频与核验报告密钥' }}</text>
+        <text x="359" y="198" text-anchor="middle" class="diag-node-sub">HKDF(pair(s,r), …) → 32B/37B/26B/42B/35B</text>
 
         <!-- Right column: Wire artifacts -->
         <rect x="520" y="38" width="220" height="54" rx="7" class="diag-success-box" />
@@ -136,8 +136,8 @@ const view = ref<'hierarchy' | 'ratchet'>('hierarchy')
         <circle cx="372" cy="88" r="5" fill="var(--vp-c-brand-1)" />
         <text x="372" y="72" text-anchor="middle" class="diag-time">t = 60s</text>
         <rect x="296" y="104" width="152" height="52" rx="6" class="diag-success-box" />
-        <text x="372" y="124" text-anchor="middle" class="diag-time-success">{{ isEn ? 'accept → switch' : '收齐确认 → switch' }}</text>
-        <text x="372" y="141" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Activate N+1 · new permit' : '激活 N+1 并另领新许可' }}</text>
+        <text x="372" y="124" text-anchor="middle" class="diag-time-success">{{ isEn ? 'Q + 35B → switch' : 'Q + 35B → 无感 switch' }}</text>
+        <text x="372" y="141" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Atomic first permit (Op 76)' : '同包首装许可（ABI 76）' }}</text>
 
         <circle cx="524" cy="88" r="5" fill="var(--doc-warning)" />
         <text x="524" y="72" text-anchor="middle" class="diag-time-amber">+1s Grace</text>
@@ -160,11 +160,11 @@ const view = ref<'hierarchy' | 'ratchet'>('hierarchy')
         <text x="36" y="271" class="diag-node-sub">{{ isEn ? '• Separate from ≤1s cross-round grace (never summed).' : '• 与换轮 ≤1 秒旧接收余量独立生效，不可叠加。' }}</text>
 
         <rect x="388" y="176" width="352" height="106" rx="8" class="diag-note-box" />
-        <text x="404" y="199" class="diag-node-title">{{ isEn ? 'Encrypted Audio Status Boxes (37B / Peer)' : '加密音频状态包 audio_boxes（每对端 37 字节）' }}</text>
+        <text x="404" y="199" class="diag-node-title">{{ isEn ? 'Encrypted Audio (37B) & Trust (42B) Boxes' : '加密音频（37B）与核验（42B）定时报告' }}</text>
         <text x="404" y="218" class="diag-node-sub">{{ isEn ? '• Exchanged every 1s with /room/group/permit.' : '• 随每秒一次的 /room/group/permit 双向加密中继。' }}</text>
-        <text x="404" y="236" class="diag-node-sub">{{ isEn ? '• Carries mic/deafen bits, echo seq & sent_next.' : '• 内含开麦/收听位、echo 回送号与下一帧进度 sent_next。' }}</text>
-        <text x="404" y="254" class="diag-node-sub">{{ isEn ? '• Advances deafened peer’s receive tree to clear old keys.' : '• 即使对端暂停收听，也按 sent_next 向前清理已消耗旧叶。' }}</text>
-        <text x="404" y="271" class="diag-node-sub">{{ isEn ? '• UI switch freshness verified via echo (<5s RTT).' : '• 界面开麦/收听状态另验 echo 回送新鲜度（<5 秒）。' }}</text>
+        <text x="404" y="236" class="diag-node-sub">{{ isEn ? '• 37B audio_boxes: mic/deafen, echo & sent_next.' : '• 37B audio_boxes：开麦/收听、echo 与 sent_next 进度。' }}</text>
+        <text x="404" y="254" class="diag-node-sub">{{ isEn ? '• 42B trust_boxes: row_rev, pairwise mask & echo.' : '• 42B trust_boxes：本机版本、逐对核验位图与新鲜度 echo。' }}</text>
+        <text x="404" y="271" class="diag-node-sub">{{ isEn ? '• Same-roster switch adds 35B rotate_boxes + 4× rapid echo.' : '• 同名单换轮另以 35B 补充包原子首装，并补 3 次快速回声。' }}</text>
       </svg>
     </div>
 

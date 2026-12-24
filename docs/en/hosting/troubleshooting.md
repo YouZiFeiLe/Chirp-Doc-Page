@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: "Symptom-based Chirp V6 troubleshooting: startup failures, directory locks, logging driver none, 503 discovery, 60-second expiry cutoff, waiting-room stalls, silent UDP audio, and chunk failures."
 ---
 
@@ -67,13 +69,14 @@ Run the [Direct vs Public Discovery Check](/en/hosting/verification#compare-disc
 - **`/livez` `200`, `/healthz` or `/.well-known/chirp/v6` `503`**: Check host clock, online cert expiry, or an un-restarted `app` after `rotate-online-key` (online keys do not hot-reload).
 - **Direct upstream OK, public domain returns `301`/`302`, `404`, HTML, or mismatched bytes**: Fix Nginx `server_name`, TLS certs, caching, or redirects. V6 clients **do not follow discovery redirects** and strictly require `200 application/cbor`.
 - **Discovery matches, tunnel fails**: Check `/v6/tunnel` WebSocket `Upgrade` / `Connection`, `proxy_http_version 1.1`, disabled buffering, and `3600s` timeouts. If the client reports root or generation conflict, **isolate immediately and perform the [Three-History Audit](/en/hosting/maintenance#three-histories)**.
-- **Tunnel connects, login/auth refresh fails**: Confirm approval, first-device activation, unbanned status, and no takeover by another device. Also check online cert expiry: within the **final 60 seconds**, full-TTL authorization snapshots can no longer be signed even while `/healthz` still reports `200` — perform [Online Certificate Rotation](/en/hosting/maintenance#rotate-online-key).
+- **Discovery matches, tunnel immediately fails with `409 PROFILE_MISMATCH` or `PROFILE_REQUIRED`**: Client and server are on different protocol generations (`schema 102` requires locking `chirp-room-security-v1` on the first request). Upgrade both sides to matching releases.
+- **Tunnel connects, login, directory, or auth refresh fails**: Confirm approval, first-device activation, unbanned/undeleted status, and no takeover by another device. On `413 DIRECTORY_LIMIT` or `DIRECTORY_INVALID`, verify the directory has not exceeded stream limits (`> 2,048` accounts / `8,192` devices / `8 MiB`) or been truncated by a proxy. Also check online cert expiry: within the **final 60 seconds**, full-TTL snapshots cannot be signed even while `/healthz` reports `200`—perform [Online Certificate Rotation](/en/hosting/maintenance#rotate-online-key).
 
 ## 4. Room or Audio Issues {#room-and-audio}
 
 1. **Nobody can join any room after maintenance/upgrade**: Confirm the admin manually clicked **End Maintenance** (timers and restarts never end maintenance).
-2. **Some members talk, a newcomer stays stuck waiting**: Verify the 10-slot limit (admitted + waiting), recent password changes (clears waiting reservations), and **mutual pairwise PQ-SAS verification** — every pair in the room must be mutually verified before the newcomer can enter a round.
-3. **Status is "E2EE Ready" but no sound**: Confirm speaker manually unmuted (rooms join muted by default) and granted microphone permission, and listener enabled audio output on the right device. Inspect a client [`.chirplog`](/en/reference/chirplog) if only one track is silent.
+2. **Some members talk, a newcomer stays stuck waiting (`checking` / `queued`)**: Verify the 10-slot limit (admitted + waiting), recent password changes (clears waiting reservations), and peer eligibility—`chirp-room-security-v1` no longer blocks entry on manual SAS, but expired authorization (`unavailable`), bans/revocations, or pinned identity conflicts (`blocked`) still block staging.
+3. **Status is “E2EE Ready” but no sound**: Confirm speaker mic is ON (note protective auto-mute triggers on screen lock, input change, or closing desktop main window) and OS mic permission is granted, and listener enabled audio output on the right device. On a downgrade from Fully Verified to Restricted, mic uplink is held up to `300 ms` while the warning plays. Expand **Local Voice Reception** or inspect a client [`.chirplog`](/en/reference/chirplog) if only one track is silent.
 4. **All audio fails while text works**: Verify internal `app → livekit:7880` connectivity, identical `data/keys/livekit.keys` on both containers, correct public IPv4 in `rtc.node_ip`, and bidirectional **`7882/UDP`** through firewall and NAT (no TCP/TURN fallback).
 
 ## 5. Attachment Issues {#attachment-issues}

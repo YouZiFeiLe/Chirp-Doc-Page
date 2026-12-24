@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Chirp V6 服务端 CLI 命令全集、直接运行二进制指南、进程与 Compose 环境变量对照表以及宿主机持久化目录与权限规范。
 ---
 
@@ -14,10 +16,11 @@ Chirp V6 服务端镜像基于 `scratch` 构建（[`deploy/Dockerfile`](https://
 | 命令 | 作用 | 使用前提与说明 |
 | --- | --- | --- |
 | `chirp help` / `-h` / `--help` | 输出顶层帮助 | 不打开数据库 |
-| `chirp version` | 输出服务名、构建版本、协议版本（`6`）、SQLite 版本与目标 schema（`101`）的 JSON | 输出程序内置目标版本，不读取现场库 |
+| `chirp version` | 输出服务名、构建版本、协议版本（`6`）、应用协议（`chirp-room-security-v1`）、SQLite 版本与目标 schema（`102`）的 JSON | 输出程序内置目标版本，不读取现场库 |
 | `chirp healthcheck` | 最多等待 2 秒，向 `http://127.0.0.1:18115/healthz` 发起 `GET`，成功时安静退出 | 需在服务所在网络命名空间执行；修改监听地址不会改变此命令的目标地址 |
-| `chirp init --origin URL --root FILE` | 初始化站点身份、SQLite schema 101、第一代在线密钥、`livekit.keys` 与加密根备份 | **仅限全新站点**；未传 `--root` 时默认写入当前工作目录的 `server-root.chirproot` |
-| `chirp serve` | 加载站点与当前代在线密钥，获取数据目录独占文件锁并启动网关 | 无参数运行 `chirp` 默认执行它；每个数据目录仅允许单个实例运行 |
+| `chirp init --origin URL --root FILE` | 初始化站点身份、SQLite `schema 102`、第一代在线密钥、`livekit.keys` 与加密根备份 | **仅限全新站点**；未传 `--root` 时默认写入当前工作目录的 `server-root.chirproot` |
+| `chirp init-demo --origin URL --out DIR` | 在空数据目录初始化**独立体验/送审站点**，生成 `Robin` / `Wren` / `Finch` 演示包与根签 `demo-recovery` 清单 | **仅限独立空白体验主机**；详见[独立体验与送审站点](/hosting/app-review) |
+| `chirp serve [--demo]` | 加载站点与当前代在线密钥，获取数据目录独占文件锁并启动网关 | 无参数运行 `chirp` 默认执行 `serve`；`--demo` 仅配合 `init-demo` 站点使用，严禁用于生产站点 |
 | `chirp invite` | 输出 `chirp://connect?...` 连接码与终端二维码 | 读取已初始化站点，可在服务运行期间重复调用 |
 | `chirp admin bootstrap --request ID` | 交互核对申请设备的 96 位证书 SHA-384 指纹，批准首位管理员 | **全站仅成功一次**，仅接受待审的新注册申请 |
 | `chirp rotate-online-key --root FILE` | 解锁离线根备份，签发 `generation + 1` 在线证书与密钥并清空旧登录 | 执行前必须停掉 `app` 并核对历史连续性；未传 `--root` 默认读取当前目录 `server-root.chirproot` |
@@ -40,7 +43,7 @@ Chirp V6 服务端镜像基于 `scratch` 构建（[`deploy/Dockerfile`](https://
 | `CHIRP_LISTEN_ADDR` | `127.0.0.1:18115` | 容器内为 `0.0.0.0:18115` |
 | `CHIRP_PUBLIC_ORIGIN` | 空（`init` 需传 `--origin`） | 根目录 Compose 默认 `https://${CHIRP_DOMAIN:-}`；显式 `--origin` 优先。初始化后服务与轮换始终以库内记录为准 |
 | `CHIRP_LOG_LEVEL` | `info` | 可选 `debug`、`info`、`warn`、`error`；无效值将阻止启动 |
-| `CHIRP_ROOM_WAIT_IDLE` | `5m` | 候场等待设备核验或成员回应的无进展超时（Go 时长格式，最短 `2s`） |
+| `CHIRP_ROOM_WAIT_IDLE` | `5m` | 候场等待成员回报通信资格（`eligible`）的无进展超时（Go 时长格式，最短 `2s`） |
 | `CHIRP_ROOM_WAIT_BUILD` | `3m` | 满足准入条件后排队等待建组的无进展超时（Go 时长格式，最短 `2s`） |
 
 ::: tip 环境变量生效方式

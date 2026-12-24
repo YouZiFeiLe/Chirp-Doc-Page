@@ -1,49 +1,51 @@
 ---
-description: Supported operating systems, V6 integration status, installation notes, and permission behavior across Apple, Android, and Windows clients.
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
+description: Supported Chirp V6 native client platforms, exact source versions, official Apple App Store distribution plan, platform highlights, and installation notes.
 ---
 
-# Clients & Supported Platforms
+# Client Installation & Platforms
 
-Chirp V6 is a breaking post-quantum release. **No V5 client—and no browser Passkey login—can connect to a V6 server.** Always install or build a V6 client matching your server.
+Chirp V6 (`protocol: 6`, `chirp-room-security-v1`, `chirp-voice-tree-v2`) uses end-to-end post-quantum cryptography. **Legacy V5 clients and earlier `schema 101` V6 clients cannot connect to a `schema 102` server** (the mandatory `POST /session/profile` first request returns `PROFILE_MISMATCH`). Always keep client and server on matching generations.
 
-::: warning No Browser Call Client
-Opening your V6 site URL (`https://your-domain`) in a web browser displays only a static [bilingual onboarding & FAQ guide](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/home/index.html). Registration, sign-in, Space Management, verification, and voice calls all run inside native clients; the web page never asks for your connection link, password, or `.chirpkey` file.
+::: warning No Browser Calling Client
+Visiting a deployed V6 domain (`https://your-domain`) serves only the static [Coast architecture showcase and Developer’s Note](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/home/index.html). Registration, sign-in, room calls, verification, and administration happen strictly inside native clients.
 :::
 
-## Platform Requirements & Status
+## Supported Platforms & System Requirements
 
-All platforms share the same Rust post-quantum cryptographic core ([`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native)), ensuring identical protocol wire bytes, `.chirpkey` v2 backups, and `.chirplog` diagnostics:
+All four platforms share one Rust post-quantum core ([`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native)), ensuring full interoperability across voice, chat, attachments, `.chirpkey` v2, and `.chirplog`:
 
-| Platform | Minimum OS & Architecture | UI & Audio Stack | Current V6 Source Version | Current Verification Status |
+| Platform | Minimum OS & Arch | UI & Audio Stack | Current Source Version | Highlights |
 | --- | --- | --- | --- | --- |
-| **macOS** | **macOS 27.0+** · Apple Silicon (`arm64`) | Swift 6 / SwiftUI · Apple System Audio + RNNoise `0.2` · LiveKit Swift `2.21.0` | `2026.12.12` (Build `7`) | **V6 Reference Client** (complete flows, host tests & isolated integration verified) |
-| **iOS / iPadOS** | **iOS 27.0+** · `arm64` (iPhone / iPad) | Swift 6 / SwiftUI · Apple System Audio + RNNoise `0.2` · LiveKit Swift `2.21.0` | `2026.12.12` (Build `7`) | **V6 Reference Client** (includes foreground recovery, biometric re-auth & thumbnail extension) |
-| **Android** | **Android 15+ (API 35+)** · `arm64-v8a` / `x86_64` | Kotlin / Jetpack Compose Material 3 · Core-Telecom · LiveKit `2.31.0` + RNNoise | `2026.12.12` (Build `1` / `versionCode 26`) | **V6 Integrated (Dev)** (verified on API 35/37 emulators with local Go gateway & SFU; real-device acoustic & cross-OS QA tracked in [QA Checklist](/en/development/testing)) |
-| **Windows** | **Windows 10 1809 (17763)+** (incl. LTSC 2019) & Windows 11 · `x64` | `.NET 11` WinUI 3 + Go protocol child process · WASAPI / Sonora AEC3 + AGC2 + RNNoise | `2026.12.13.1` | **V6 Integrated (Dev)** (standalone EXE built & tested on Windows 11; LTSC hardware & Apple cross-device QA in progress) |
+| **macOS** | **macOS 27.0+** · Apple Silicon (`arm64`) | Swift 6 / SwiftUI · Apple VoiceProcessingIO + RNNoise `0.2` · LiveKit Swift `2.21.0` | `2026.12.23` (build `29`) | **V6 reference implementation**; Menu Bar seagull panel, self-service account deletion, Mac App Store packaging, offline third-party notices |
+| **iOS / iPadOS** | **iOS 27.0+** · `arm64` (iPhone / iPad) | Swift 6 / SwiftUI · Apple VoiceProcessingIO + RNNoise `0.2` · LiveKit Swift `2.21.0` | `2026.12.24` (build `2`) | **V6 reference implementation**; unified login/progress/account views with macOS, silent background resume, thumbnail extension |
+| **Android** | **Android 15+ (API 35+)** · Release **`arm64-v8a` only** (`x86_64` Debug only) | Kotlin / Jetpack Compose Coast · Core-Telecom · LiveKit `2.31.0` + RNNoise | `2026.12.22` (`versionCode 51`) | Floating bottom nav & amber return-to-call bar, scan-first login (inverted QR), single-unlock cold auto-login, mic preserved across earpiece↔speaker |
+| **Windows** | **Windows 10 1809 (17763)+** (incl. LTSC 2019) & Windows 11 · `x64` | `.NET 11` WinUI 3 + Go IPC child · WASAPI / default software Sonora AEC3 + AGC2 + RNNoise | `2026.12.21.2` | Isolated `RoomSecurityV1` storage namespace, taskbar hover privacy preview, slimmed self-contained installer with retired-SDK cleanup |
 
-## Obtaining Clients
+## Where to Get Clients
 
-1. **GitHub Releases**: Download V6 prebuilt artifacts from [YouZiFeiLe/Chirp Releases](https://github.com/YouZiFeiLe/Chirp/releases) and verify the release version and checksums.
-2. **Build from Source**: Follow [Native Client Builds](/en/development/clients) if you prefer to compile locally and sign builds with your own Apple Development team, Android release keystore, or Windows Authenticode certificate.
+1. **GitHub Releases**: Download matching Source Preview or stable builds from [YouZiFeiLe/Chirp Releases](https://github.com/YouZiFeiLe/Chirp/releases) and verify checksums.
+2. **Official Apple Store Distribution Plan**: The developer plans to distribute official free Apple builds directly on the **Mac App Store** and **App Store** under the Apple Standard EULA while keeping the public repository `AGPL-3.0-only` (see [Privacy & Official Distribution](/en/privacy)).
+3. **Build From Source**: Follow [Building Clients](/en/development/clients) to self-sign for iPhone/iPad, Android, or Windows.
 
-## Platform Installation & Permission Notes
+## Platform Installation & Runtime Notes
 
-### macOS and iOS / iPadOS
+### macOS & iOS / iPadOS
 
-- **On-Demand Permissions**: Joining a room muted never requests microphone access; Chirp requests microphone permission only when you manually unmute or run a local mic test (declining still lets you listen). Camera permission is needed only for live QR scanning—you can always use **Import from Image** instead.
-- **macOS Single Instance**: Closing the main macOS window **mutes your microphone while keeping the call active**. Reopen via the **Call** menu or click **Leave** to disconnect.
-- **iOS Physical Devices**: When signing from source, both the main app and its embedded `cn.youzifeile.chirp.thumbnails` extension must share the same Apple signing team.
+- **Default Mic ON on Room Join**: Clicking “Join Room” requests microphone ON by default (with “Cancel Mic” while connecting). Denying microphone permission still lets you listen.
+- **macOS Menu Bar & Single Instance**: macOS runs a single instance with a persistent seagull Menu Bar panel (live room, mic, unread count, quick mute/leave). **Closing the main window mutes the mic while keeping the call connected**—reopen from the Menu Bar or leave explicitly.
+- **Account Deletion & About Links**: macOS includes self-service account deletion under *Account & Settings*, plus *About Chirp*, GitHub, Privacy Policy, and filterable offline Third-Party Notices.
+- **iOS Self-Signing**: Both the main app and thumbnail extension (`cn.youzifeile.chirp.thumbnails`) must share the same Apple development team.
 
 ### Android
 
-- **Fresh V6 Storage**: Both Debug and Release builds use application ID `cn.youzifeile.chirp.android` with dedicated V6 local storage—no V5 import or downgrade fallback exists.
-- **Permissions & Signing**: Microphone, camera, call notifications, and local network access (on API 37 for LAN test servers) are requested only when needed. Default source release builds are unsigned unless explicit signing credentials are supplied.
+- **ARM64-Only Release & Isolated Storage**: Package ID is `cn.youzifeile.chirp.android`. **Release APKs bundle `arm64-v8a` only** to keep downloads lean (`x86_64` is included in Debug builds for emulators). Identities live in an isolated `LocalStorage` namespace without migrating legacy V5 data.
+- **Recent-Tasks Privacy Mask**: Recents previews apply a privacy overlay; camera, microphone, call notifications, and API 37 LAN permissions are requested on demand.
 
 ### Windows
 
-- **Standalone Installer**: The Inno Setup 7 installer (`Chirp-Windows-<ver>-x64-Setup.exe`) ships a self-contained Windows App SDK deployment and installs per-user under `%LOCALAPPDATA%\Programs\Chirp` without requiring Administrator elevation.
-- **Uninstall Warning**: Local vault data resides under `%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\V6` (protected by DPAPI and optional Windows Hello). **Running the uninstaller removes the local identity vault and associated Windows Hello keys.** Always ensure you have another signed-in device or a verified `.chirpkey` backup and password before uninstalling.
+- **Slimmed Self-Contained Installer**: Inno Setup 7 (`Chirp-Windows-<ver>-x64-Setup.exe`) installs per-user under `%LOCALAPPDATA%\Programs\Chirp` without admin rights and removes retired SDK files via `retired-sdk.sha256`.
+- **Isolated Storage & Uninstall Warning**: Data lives in `%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\RoomSecurityV1` and `HKCU\Software\cn.youzifeile.Chirp\Windows\RoomSecurityV1` (`identities.room-security-v1`, protected by DPAPI + optional Windows Hello). **Uninstalling wipes the local vault and Windows Hello key**—back up `.chirpkey` + your 20-char password or pair another device first.
 
-## Ready to Connect?
-
-Once you have a `chirp://connect` link from your admin, continue to [Your First Call](/en/guide/first-call).
+Once installed, continue to [Your First Call](/en/guide/first-call).

@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Chirp V6 隔离自动化联调与发布前人工验收清单：身份登录联调、Docker 十人房联调、三台设备全链路验收、大规模测试覆盖边界与发布前检查。
 ---
 
@@ -22,11 +24,17 @@ description: Chirp V6 隔离自动化联调与发布前人工验收清单：身�
    ```
    在 `.build/room-checks/` 中核查 `macOS.log` 与 `iOS.log` 均包含 `PASS Stage 5`、`Test roomThroughDocker() passed` 与 `** TEST EXECUTE SUCCEEDED **`。
 
-3. **Go ↔ Apple 平滑入房事件回放**：
+3. **三平台协议同房互通联调**（同时拉起 Apple Swift、Windows Go 引擎与 Android Kotlin/JNI 参与同一间房的建组、加密核验报告与无感换轮）：
+   ```sh
+   python3 scripts/test-apple-peers.py
+   ```
+
+4. **Go ↔ Apple 平滑入房与独立送审站验证**：
    ```sh
    sh scripts/go.sh test -count=1 -v -run 'TestReportWireSample|TestAdditionWireSample|TestSwitchWireSample' ./internal/group
+   sh scripts/go.sh test -race -count=1 -v -run 'TestDemoReview' ./internal/testv6
    swift test --package-path Client/apple \
-     --filter 'waitingMatchesGoSnapshotsAndReportBytes|additionMatchesGoTargetAndPairBytes|switchAndPermitsMatchGoBytes|additionWaitsForOrderedDecisionThenImmediatelyRenewsOnce'
+     --filter 'waitingMatchesGoSnapshotsAndReportBytes|additionMatchesGoTargetAndPairBytes|switchAndPermitsMatchGoBytes'
    ```
 
 ## 二、从建站到三台设备人工验收清单
@@ -35,17 +43,17 @@ description: Chirp V6 隔离自动化联调与发布前人工验收清单：身�
 
 ### 阶段 1：建站、首位管理员、头像与换机
 - [ ] 完成初始化并核对 `chirp.db`、`data/keys/1/`、`livekit.keys` 与离线 `.chirproot`，验证 `chirp invite` 根指纹。
-- [ ] 注册首位管理员：故意先选错一份 `.chirpkey` 验证回读拦截，再选正确文件提交，主机 `chirp admin bootstrap` 核对 96 位指纹批准后回原设备激活进入空间管理。
-- [ ] 验证首位引导不可重复执行；在空间管理测试**关闭新注册**（新注册被拒，关闭前已提交的申请与恢复申请仍可处理）与**带密码房间**（错误密码被拒，正确密码仍须设备互验）。
-- [ ] 重启应用并取消一次本机生物识别，确认不会绕过解锁；测试横图/竖图/超限头像上传与移除，确认不改变私人备注与核验指纹。
-- [ ] 为管理员配对一台备用设备并实测登录管理页；用普通账号演练 `.chirpkey` 恢复，确认恢复后旧设备未被自动撤销且好友需重验新机。
+- [ ] 注册首位管理员：分别保存自动生成的 `.chirpkey` 与 20 位恢复密码文本，故意先选错一份文件验证回读拦截，再选正确文件并等 5 秒倒计时结束提交，主机 `chirp admin bootstrap` 核对 96 位指纹批准后回原设备激活进入空间管理。
+- [ ] 验证首位引导不可重复执行；测试关闭新注册、密码房以及在可丢弃账号上验证 **macOS 自助删除账号**（确认普通账号删除后昵称释放、原 `.chirpkey` 失效，且最后一位管理员受 `409 LAST_ADMIN` 保护）。
+- [ ] 重启应用并取消一次本机生物识别，确认不会绕过解锁；测试横图/竖图/超限头像上传与移除，确认不改变账号私人备注与核验指纹。
+- [ ] 为管理员配对一台备用设备并实测登录管理页；用普通账号演练 `.chirpkey` 恢复，确认恢复后旧设备未被自动撤销。
 
-### 阶段 2：三台设备入房、候场、语音与附件
-- [ ] 小林与阿青先进房发「加入前」；小周申请加入，在仅单侧信任的情况下分别测试发起、拒绝、取消与同时发起核验，确认候场期间原两人通话与聊天不断流。
-- [ ] 补齐双向三组四位数字 PQ-SAS 核验后，观察换钥明细切换至 3 人轮；发「加入后」，确认小周能看到「加入后」但看不到「加入前」。
-- [ ] **语音与本地控制**：静音加入 → 先拒麦权再授予 → 跨过两轮（> 2 分钟）60 秒自动换钥检查每方向语音清晰；测试个人音量（调至 65% → 单独静音 → 全房暂停收听 → 恢复后 65% 仍在，换钥不丢失，离房重置）；验证 Mac 关主窗自动静音、iOS 锁屏/耳机切换恢复。
-- [ ] **文字与附件**：发正好 `4096 B` 非空白文字，再多贴 1 字节确认超限保留原草稿；分别发空文件、图片与 `> 1 MiB` 文件，测试暂停/续传、弱网语音优先降速、接收端另存逐字节校验及发送端「已确认 / 等待 / 跳过」汇总。
-- [ ] **移出、顶号与永久撤权**：移出小周后发「离开后」，确认旧入房收不到新内容；用可丢弃的测试设备验证顶号接管与永久撤销（撤销后无法重登，保留至少一台有效管理设备）。
+### 阶段 2：三台设备直接入房、房内核验、无感换轮与附件
+- [ ] 小林与阿青无需房外加好友直接点击「加入房间」（默认开麦），确认顶部显示琥珀色「安全等级受限」并互发「加入前」；在房内完成三组四位数字 PQ-SAS 与账号备注后，确认横幅转绿并播放恢复提示音。
+- [ ] 小周直接加入该绿标房间：确认小林与阿青听见当前语言的安全降级警告（替换普通加入音，上行暂挡 ≤ `300 ms`），横幅降为受限，且小周看不到「加入前」；补完房内 PQ-SAS 后全房恢复绿标；进一步测试对某设备点本地「移除信任」，确认仅本机降级并隐藏备注而**不中断通话**。
+- [ ] **语音与无感换轮**：跨过两轮（> 2 分钟）60 秒自动换轮，确认音频连续不断裂且绿标/开麦图标不闪烁；测试单人音量（调至 65% / > 100% 提示音仍守 100% / 0% 静音）及保护性静音（锁屏、切换外部耳机、Mac 关主窗自动静音、Android 听筒↔扬声器保留开麦）。
+- [ ] **文字与附件**：发正好 `4096 B` 非空白文字，再多贴 1 字节确认超限保留原草稿；分别发空文件、图片与 `> 1 MiB` 文件（验证 Mac 选择即发 vs iOS 确认单），测试暂停/续传、弱网语音优先降速、另存逐字节校验及「已确认 / 等待 / 跳过」汇总。
+- [ ] **移出、顶号与永久撤权**：移出小周后发「离开后」，确认旧入房收不到新内容；用可丢弃测试设备验证顶号接管与永久撤销（撤销/封禁设备出现在只读「黑名单」中且不可再重登）。
 
 ## 三、分清各测试手段的覆盖边界
 
@@ -68,4 +76,4 @@ git diff --check
 
 ---
 
-**参考源码**：[`scripts/test-apple-api.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) · [`scripts/test-v5-docker.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py) · [`internal/testv6/room_simulation_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_simulation_test.go) · [`Client/apple/Scripts/Stage5Integration.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Scripts/Stage5Integration.swift)
+**参考源码**：[`scripts/test-apple-api.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) · [`scripts/test-apple-peers.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-peers.py) · [`scripts/test-v5-docker.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py) · [`internal/testv6/room_simulation_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_simulation_test.go) · [`Client/apple/Scripts/Stage5Integration.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Scripts/Stage5Integration.swift)

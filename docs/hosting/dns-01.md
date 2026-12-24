@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-13T19:13:46+08:00'
 description: 使用 Chirp V6 根目录 compose.yaml 内置的 SWAG（Nginx + Certbot）通过 DNS-01 自动签发证书，无需公网开放 80/TCP。
 ---
 

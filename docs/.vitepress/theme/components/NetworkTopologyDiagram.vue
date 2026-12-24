@@ -37,8 +37,8 @@ const mode = ref<'builtin' | 'existing'>('builtin')
         <text x="103" y="52" text-anchor="middle" class="diag-group-title">{{ isEn ? 'Native Clients & Browser' : '原生客户端与浏览器' }}</text>
 
         <rect x="34" y="68" width="138" height="54" rx="7" class="diag-node" />
-        <text x="103" y="90" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Browser (Guide Only)' : '浏览器（仅加入指南）' }}</text>
-        <text x="103" y="108" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'GET / & /assets/ only' : '仅静态首页 /，无网页登录' }}</text>
+        <text x="103" y="90" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Browser (Overview Only)' : '浏览器（站点介绍页）' }}</text>
+        <text x="103" y="108" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'GET / & /assets/ (Coast)' : '仅静态首页 /，无网页登录' }}</text>
 
         <rect x="34" y="136" width="138" height="88" rx="7" class="diag-node diag-node-accent" />
         <text x="103" y="158" text-anchor="middle" class="diag-node-title">{{ isEn ? 'V6 Native Clients' : 'V6 原生客户端' }}</text>
@@ -76,7 +76,7 @@ const mode = ref<'builtin' | 'existing'>('builtin')
         <rect x="466" y="54" width="260" height="96" rx="7" class="diag-node diag-node-accent" />
         <text x="596" y="76" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Chirp Go Gateway (app :18115/TCP)' : 'Chirp Go 网关（app :18115/TCP）' }}</text>
         <text x="596" y="94" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Inner TLS 1.3 (ML-KEM-1024 + ML-DSA-87)' : '内层 TLS 1.3（ML-KEM-1024 + ML-DSA-87）' }}</text>
-        <text x="596" y="111" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'HTTP/2: Login · Admin · SAS · Group · Signal' : 'HTTP/2：登录 · 管理 · 核验 · 建组 · 媒体信令' }}</text>
+        <text x="596" y="111" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'HTTP/2: Profile · Login · Admin · SAS · Group' : 'HTTP/2：协议核对 · 登录 · 管理 · 核验 · 建组' }}</text>
         <text x="596" y="128" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Outer HTTPS: Ticketed 1 MiB Chunk Relay' : '外层 HTTPS：凭一次性票据分块收发密文' }}</text>
         <text x="596" y="143" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'scratch RO container · UID 65532 · log none' : 'scratch 只读镜像 · UID 65532 · 关闭容器日志' }}</text>
 
@@ -86,7 +86,7 @@ const mode = ref<'builtin' | 'existing'>('builtin')
         <text x="596" y="225" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'No public /rtc · No TURN / TCP / STUN' : '公网不开放 /rtc · 禁 TURN / TCP 回退' }}</text>
 
         <rect x="466" y="256" width="125" height="56" rx="6" class="diag-storage" />
-        <text x="528" y="276" text-anchor="middle" class="diag-storage-title">data/ (Schema 101)</text>
+        <text x="528" y="276" text-anchor="middle" class="diag-storage-title">data/ (Schema 102)</text>
         <text x="528" y="292" text-anchor="middle" class="diag-node-sub">chirp.db · keys/ (RO)</text>
         <text x="528" y="305" text-anchor="middle" class="diag-node-sub">attachments · log/</text>
 

@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: 从源码准备和构建 Chirp V6 Apple（macOS / iOS）、Android 与 Windows 三大原生客户端，含共享 Rust MLS、RNNoise、LiveKit 补丁维护与安装包打包。
 ---
 
@@ -49,7 +51,17 @@ swift test --package-path Client/apple --scratch-path .build/swift-core-tsan --s
 swift test --package-path Client/apple/Audio --scratch-path .build/audio-asan --sanitize address
 ```
 
-打开 `Client/apple/Chirp.xcodeproj` 即可构建运行 macOS / iOS 应用及两端宿主测试。若重新导入 Salt v1.0.1 图标原稿，可运行 `python3 scripts/export-apple-icons.py <图标包.zip>` 后再执行 `check-project.py`。
+打开 `Client/apple/Chirp.xcodeproj` 即可构建运行 macOS / iOS 应用及两端宿主测试。打包分发可使用 [`scripts/package-apple.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/package-apple.sh)：
+
+```sh
+# 同时打包 macOS 与 iOS 发布产物
+sh scripts/package-apple.sh both
+
+# 打包 Mac App Store 审核提交包（调用 scripts/package-macos-store.py 与无代码资源包签名脚本）
+sh scripts/package-apple.sh macos-store
+```
+
+若重新导入 Salt / Coast 图标原稿，可运行 `python3 scripts/export-apple-icons.py <图标包.zip>` 后再执行 `check-project.py`。
 
 ## 二、Android（Android 15+ / API 35–37）
 
@@ -58,15 +70,19 @@ swift test --package-path Client/apple/Audio --scratch-path .build/audio-asan --
 ```sh
 cd Client/android
 
-# Debug 构建（自动拉取校验 LiveKit 2.31.0 补丁、构建 libchirp_mls.so + libchirp_audio.so）
+# Debug 构建（同时打入 arm64-v8a 与 x86_64 以支持模拟器）
 ./gradlew :app:assembleDebug
 
-# 单元测试与 UI 仪器测试（需连接 API 35/37 模拟器或真机）
+# Release 构建（仅打包 arm64-v8a 真机原生库以大幅减小体积）
+./gradlew :app:assembleRelease
+
+# 单元测试、仪器测试与仓库根目录一键检查脚本
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest
+python3 ../../scripts/check-android.py
 ```
 
-- Debug 与 Release 应用 ID 均为 `cn.youzifeile.chirp.android`。默认 Release **未签名**，仅在显式配置签名属性时读取发布签名材料（切勿把生产 keystore 提交进仓库）。
+- Debug 与 Release 应用 ID 均为 `cn.youzifeile.chirp.android`。默认 Release **未签名**且仅含 `arm64-v8a`，仅在显式配置签名属性时读取发布签名材料（切勿把生产 keystore 提交进仓库）。
 - 升级 Android 侧 WebRTC / LiveKit 时，务必同时核对 [`livekit-2.31.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.31.0.patch) 与 `voice_receiver.cpp` 在 `arm64-v8a`、`x86_64` 两种 ABI 下的 C++ 虚表布局。
 
 ## 三、Windows（Windows 10 1809+ / Win11 x64）
@@ -84,7 +100,7 @@ dotnet build Client/windows/Chirp/Chirp.csproj -c Debug -p:Platform=x64
 ```
 
 - `Build-Native.ps1 -Test` 会在 `.build/winui-native` 下构建 `Chirp.RNNoise.dll`、`chirp_mls_native.dll`、`chirp_windows_audio.dll`（Sonora AEC3 + AGC2）、Go 协议进程 `Chirp.Protocol.exe`（使用私有 LiveKit Go 覆盖层，绝不污染根模块）并运行 C# ↔ Go 管道用例。
-- 打包自包含独立安装程序（输出至 `.build/releases/Chirp-Windows-<版本>-x64-Setup.exe`，自动收集 MSVC x64 CRT 并通过 `Check-Payload.py` 校验 PE 导出）：
+- 打包精简自包含安装程序（输出至 `.build/releases/Chirp-Windows-<版本>-x64-Setup.exe`，自动收集 MSVC x64 CRT、写入 `retired-sdk.sha256` 退役 SDK 清理清单并通过 [`Check-Payload.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Check-Payload.py) 校验 PE 导出）：
 
 ```powershell
 pwsh -NoProfile -File Client/windows/scripts/Build-Installer.ps1

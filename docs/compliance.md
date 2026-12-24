@@ -1,9 +1,14 @@
+---
+createdAt: '2026-11-27T08:07:40+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
+---
+
 # 合规与法律声明（COMPLIANCE）
 
 **项目：Chirp** · **文件性质：合规与法律声明** · **版本：1.0** · **最后更新：2026-11-26**
 
 ::: info 配套文件说明
-本页面对应仓库根目录的 [`COMPLIANCE.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/COMPLIANCE.md)（[English Edition](/en/compliance)），应与仓库中的 [`LICENSE`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/LICENSE)、[`README.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/README.md) 和 [`README.en.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/README.en.md) 一并阅读。使用、复制、分发、修改或部署本项目，即表示你已阅读并理解本文件全部内容。本文件不构成法律意见。
+本页面对应仓库根目录的 [`COMPLIANCE.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/COMPLIANCE.md)（[English Edition](/en/compliance)），应与[隐私说明与官方商店分发](/privacy)以及仓库中的 [`LICENSE`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/LICENSE)、[`README.md`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/README.md) 一并阅读。使用、复制、分发、修改或部署本项目，即表示你已阅读并理解本文件全部内容。本文件不构成法律意见。
 :::
 
 ## 1. 项目定位与边界

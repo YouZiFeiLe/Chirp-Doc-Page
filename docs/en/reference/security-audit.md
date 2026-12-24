@@ -1,52 +1,59 @@
 ---
-description: "Source-verified security review of Chirp V6 (commit 438c015): 6-layer post-quantum defense audit, zero vodozemac verification, container hardening, cross-language vectors, and honest residual risks."
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
+description: "Source-level security scan and post-quantum chain review for Chirp V6 (commit bc5aacf): six-layer verification, zero vodozemac audit, room-security-v1 & rotation test vectors, container hardening, and candid residual risks."
 ---
 
-# Security Audit & E2EE Review
+# Security Scan & Cryptographic Chain Review
 
-This review audits the public [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/438c015fc62e54e17883a751611064f12335fc51) V6 release baseline (`438c015`, 2026-12-13) across the **Go server, shared Rust post-quantum core, locked dependency manifests, and container runtime hardening**.
+This page reviews the **Go server, shared Rust post-quantum core, and container runtime boundaries** directly against public repository [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/bc5aacfd4771690644fb52c205fda297b09fe496) at commit `bc5aacf` (2026-12-24, `schema 102` + `chirp-room-security-v1` + `chirp-voice-tree-v2`).
+
+::: warning Candid Disclosure: No Independent Third-Party Audit Yet
+As stated plainly in [A note from the developer](/en/#developer-note), **Chirp has not undergone an independent third-party security audit**—this review is an engineering self-audit against locked source and test vectors, not a substitute for an external audit. To minimize custom-crypto risk, Chirp calls unmodified upstream OpenMLS directly, keeps protocol glue lean, and publishes all source code and cross-language test vectors openly.
+:::
 
 <E2eeAuditChainDiagram />
 
-## Audited Baseline & Locked Dependencies
+## Baseline & Locked Toolchain Versions
 
-| Component | Locked Toolchain / Version | Core Cryptographic & Runtime Crates / Modules |
+| Component | Locked Source / Version | Key Cryptographic & Core Dependencies |
 | --- | --- | --- |
-| **Go Server** (`go.mod`) | Go `1.27.5` | `modernc.org/sqlite v1.64.0`, `fxamacker/cbor/v2 v2.10.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/webrtc/v4 v4.2.29`, `golang.org/x/crypto v0.61.0` |
-| **Shared Rust Core** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.100.1` (`CHIRP_FRAME_ABI = 2`) | `openmls` (`rev = 10d7942e`, `draft-ietf-mls-pq-ciphersuites`), `ml-kem 0.3`, `ml-dsa 0.1`, `aes-gcm 0.11.1`, `argon2 0.6.0`, `sha2 0.11`, `hkdf 0.13`, `hmac 0.13`, `ciborium 0.2`, `coset 0.4`, `rustls 0.23`, `rustls-webpki 0.103`, `zeroize 1.9`, `subtle 2`, `getrandom 0.4.4` |
-| **Container Stack** | `scratch` (`chirp-server:0.14.0`), LiveKit `v1.13.11`, SWAG `5.10.0-ls503` | Non-root UID `65532:65532`, `read_only: true`, `cap_drop: [ALL]`, `logging: { driver: none }` |
+| **Go Server** (`go.mod`) | Go `1.27.5` (SQLite `schema 102`) | `modernc.org/sqlite v1.64.0`, `fxamacker/cbor/v2 v2.10.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/webrtc/v4 v4.2.30`, `golang.org/x/crypto v0.62.0` |
+| **Shared Rust Core** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.100.1` (`CHIRP_FRAME_ABI = 2`, Ops `1–76`) | Unmodified upstream `openmls` (`rev = 3f6a4748`, `draft-ietf-mls-pq-ciphersuites`), `ml-kem 0.3`, `ml-dsa 0.1`, `aes-gcm 0.11.1`, `argon2 0.6.0`, `sha2 0.11`, `hkdf 0.13`, `hmac 0.13`, `ciborium 0.2`, `coset 0.4`, `rustls 0.23`, `rustls-webpki 0.103`, `zeroize 1.9`, `subtle 2`, `getrandom 0.4.4` |
+| **Runtime Containers** | `scratch` (`chirp-server:0.14.0`), LiveKit `v1.13.11`, SWAG `5.10.0-ls503` | Non-root UID `65532:65532`, read-only rootfs, `cap_drop: [ALL]`, `logging: { driver: none }` |
 
-::: info Transparent Dependency Disclosure
-1. **Complete removal of `vodozemac` & V5 classical flows**: Legacy `vodozemac`, X25519/Ed25519 business identities, Passkeys/WebAuthn, and AES-128-GCM media encryption have been completely removed from the codebase.
-2. **Transitive `ed25519-dalek` disclosure**: [`Client/apple/MLS/native/Cargo.lock`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) still contains `ed25519-dalek` transitively pulled in by upstream `openmls_rust_crypto`. Source verification confirms [`room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) locks room groups exclusively to ciphersuite `0x0022` with **zero fallback to classical suites or Ed25519**. Verify anytime with `cargo tree --manifest-path Client/apple/MLS/native/Cargo.toml -i ed25519-dalek`.
+::: info Transparent Dependency Disclosures
+1. **`vodozemac` and V5 Classical Paths Removed**: All V5 `vodozemac`, X25519 / Ed25519 identity, Passkeys / WebAuthn, and AES-128-GCM media code paths are gone from both source and `Cargo.lock`.
+2. **Transitive `ed25519-dalek` Disclosure**: [`Client/apple/MLS/native/Cargo.lock`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) still contains `ed25519-dalek` transitively via `openmls_rust_crypto`. Source inspection confirms [`room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) hard-pins suite `0x0022` (ML-KEM-1024 / AES-256-GCM / SHA-384 / ML-DSA-87) with **no fallback to classical curves or Ed25519**. Verify anytime via `cargo tree --manifest-path Client/apple/MLS/native/Cargo.toml -i ed25519-dalek`.
 :::
 
-## Six-Layer Post-Quantum Defense Review
+## Six-Layer Defense Chain Review
 
-| Layer | Audited Sources | Verdict |
+| Layer | Core Source Paths | Finding |
 | --- | --- | --- |
-| **1. Site Root & Inner PQ Tunnel** | `internal/httpserver/tunnel.go`, `Client/apple/MLS/native/src/tunnel.rs`, `internal/authorization/keys.go` | **Pass.** Inner TLS 1.3 strictly enforces `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87` + `h2`, disables resumption/0-RTT, verifies actual handshake leaf certs, binds logins to 48B `EXPORTER-Chirp-v6-binding`, and refuses discovery redirects. |
-| **2. COSE_Sign1 Chains & Anti-Rollback** | `internal/identity/protocol.go`, `internal/store/devices.go`, `Client/apple/MLS/native/src/identity.rs` | **Pass.** Strict Tag 18 `{1: -50}` headers, chain depth ≤ 8, segregated 3-role device keys with global deduplication, 32B challenged 60s `/status` snapshots (blocked in final 60s of online cert), and three independent client anti-rollback histories. |
-| **3. 4-Packet PQ-SAS & `pqKK`** | `Client/apple/MLS/native/src/security.rs`, `internal/group/round.go` | **Pass.** Commitment-based 39-bit (`3 × 0000–8191`) SAS for friend verification and pairing; pairwise `pqKK` bound to `session`, entries, and cert hashes; pairwise `consent`/`ready` MACs binding `intent` & `confirmation`. |
-| **4. OpenMLS `0x0022` & Per-Frame Voice Tree** | `Client/apple/MLS/native/src/room.rs`, `src/voice/{tree,frame,session,progress,secret}.rs` | **Pass.** Fresh per-round `0x0022` groups, 60s rotation / 120s hard cutoff / 0ms leave cutoff; zeroizing 16-level binary voice tree; native WebRTC bridges enforce `sframeRequireFrameEncryption` and 40ms capture lookback. |
-| **5. Cryptographic Deniability Separation** | `internal/testv6/deniability_test.go`, `internal/testv6/deniability.rs` | **Pass (within stated scope).** Long-term ML-DSA-87 never signs chats, voice, logins, or 428 admin intents; ephemeral per-round OpenMLS leaf keys carry no long-term cert; symmetric per-recipient chat MACs verified by both 3-member and 10-member offline suites. |
-| **6. Dual-Layer Attachments & Runtime Hardening** | `internal/httpapi/attachments.go`, `internal/store/attachments.go`, `deploy/Dockerfile`, `compose.yaml` | **Pass.** Roster-bound 256 KiB AES-256-GCM records decoupled from 1 MiB single-use-ticket outer chunks; shell-less `scratch` container, `65532:65532`, `read_only`, `data/keys:ro`, `cap_drop: [ALL]`, `driver: none`, and exclusive data-dir lock. |
+| **1. Site Root, PQ Tunnel & Profile Pinning** | `internal/httpserver/tunnel.go`, `internal/httpapi/server.go`, `Client/apple/MLS/native/src/tunnel.rs` | **Pass**. Inner TLS 1.3 enforces singleton `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87` + `h2`, no resumption/0-RTT; mandatory first request `POST /session/profile` pins 32B `chirp-room-security-v1`; 48B exporter binds activation, login, and account deletion; redirects blocked and root/min generation persisted. |
+| **2. COSE_Sign1 Identity, Bounded Directory & Anti-Rollback** | `internal/identity/protocol.go`, `internal/httpapi/directory.go`, `internal/store/{devices,account_deletion}.go` | **Pass**. COSE Tag 18 protected header `{1: -50}`, depth ≤ 8, global public-key uniqueness (plus `retired_identifiers` blocking reuse); `/status/targets` enforces strict chunk/byte/EOF bounds; 60s challenged `/status`; three local monotonic anti-rollback stores; `LAST_ADMIN` deletion guard. |
+| **3. TOFU, In-Room PQ-SAS & Encrypted Reports** | `Client/apple/MLS/native/src/{security,reports}.rs`, `Client/apple/Shared/{TrustBook,RoomSecurity,RoomReports}.swift` | **Pass**. First identity pinning happens only after local `BUILD` succeeds; friend PQ-SAS binds 6-field `room_context`; `26B / 42B / 35B` trust boxes are pairwise encrypted and blindly relayed; downgrade warning holds uplink up to `300 ms`; local Remove Trust never modifies synced server state. |
+| **4. OpenMLS `0x0022`, Seamless Rotation & Voice Tree v2** | `Client/apple/MLS/native/src/room.rs`, `src/reports/rotation.rs`, `src/voice/{tree,frame,session,ffi}.rs`, `internal/group/rotation.go` | **Pass**. Fresh per-round OpenMLS group, seamless 60s same-roster handover (recovery rounds always get `grant: null`), 120s hard cutoff, 0 ms removal cutoff; per-frame 16-level tree with in-place `zeroize`; `chirp_voice_valid_source` enforces exact source-round deadlines so new permits never extend old audio. |
+| **5. Cryptographic Deniability Separation** | `internal/testv6/deniability_test.go`, `internal/testv6/deniability.rs` | **Pass (within declared scope)**. Long-term ML-DSA-87 never signs chat, voice, trust boxes, login/deletion replies, or admin confirmations; OpenMLS leaf keys are per-round ephemeral; 3-peer and 10-peer simulations (including 26B/42B trust boxes) pass. |
+| **6. Attachments, Demo Isolation & Container Hardening** | `internal/httpapi/attachments.go`, `internal/authorization/demo.go`, `deploy/Dockerfile`, `compose.yaml` | **Pass**. 256 KiB AES-256-GCM records (roster-bound AAD) separated from 1 MiB single-use ticketed HTTPS chunks; `--demo` auto-recovery limited strictly to the 3 root-signed demo keys; shell-less `scratch`, UID `65532`, RO rootfs, `data/keys:ro`, `cap_drop: [ALL]`, `logging: { driver: none }`, and exclusive data-dir lock verified. |
 
-## Cross-Language Interop Test Vectors
+## Cross-Language Test Vector Coverage
 
-- **Identity & Recovery v2**: [`scripts/identity-vectors/interop_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go) & `RecoveryVectorTests.swift` verify Go ↔ Rust byte parity across COSE_Sign1 objects and `.chirpkey`/`.chirproot`.
-- **Voice Frame & State Vectors**: [`internal/testv6/voice_sample_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/voice_sample_test.go) independently recomputes Rust binary-tree keys and 115B-AAD AES-256-GCM frames in Go.
-- **Room Join & Cutover Fixtures**: [`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata) replayed across Go and Apple tests.
-- **Attachment Vector**: [`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor) cross-checks roster digest, record AAD, thumbnail subkey, and ciphertext digest.
+- **Identity & Recovery Vectors**: [`internal/identity/testdata/{v6,nist}.cbor`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/identity/testdata) and [`scripts/identity-vectors/interop_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go) check byte-for-byte Go/Rust parity on COSE_Sign1 chains, revocations, status snapshots, and Format v2 `.chirpkey` / `.chirproot`.
+- **Room Security & Seamless Rotation Vectors (7 new suites)**: [`internal/testv6/testdata/room-security-v1/`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6/testdata/room-security-v1) — `directory.json`, `relay.json`, `reports.json`, `rotation.json`, `rotation-clock.json`, `three.json`, and `trust-store.json`.
+- **Voice Frame & State Vectors**: [`docs/voice-frame-ratchet-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-ratchet-vectors.json), [`docs/voice-frame-state-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-state-vectors.json), and [`internal/testv6/voice_sample_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/voice_sample_test.go).
+- **Room Staging & Switch Fixtures**: [`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata).
+- **Attachment Crypto Vectors**: [`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor).
 
-## Honest Residual Risks & Known Boundaries
+## Candid Residual Risks & Known Boundaries
 
-1. **Classical outer transports**: Outer public HTTPS (Nginx) and WebRTC DTLS-SRTP/ICE negotiate standard suites; PQC protection is delivered by the **inner PQ TLS 1.3 tunnel** and **end-to-end OpenMLS `0x0022` / per-frame voice crypto**.
-2. **Metadata visibility & malicious server**: E2EE does not hide logins, membership, timing, or unpadded sizes; detecting a maliciously split room requires out-of-band attendance checks.
-3. **Ongoing physical hardware QA on Android & Windows**: Apple has full host + device test coverage; Android (API 35/37 emulators) and Windows (Win11 automated checks) pass protocol/UI suites while physical audio/headset & LTSC 2019 hardware runs remain tracked.
-4. **Native WebRTC ABI coupling**: Apple `ChirpVoiceReceiver.mm` and Android `voice_receiver.cpp` bind pinned WebRTC C++ internals and require ABI verification on every WebRTC bump.
-5. **Offline password guessing on stolen backups**: `.chirpkey` and `.chirproot` rely on Argon2id (`64 MiB / 3 / 4`) + user password entropy — always use strong unique `≥ 16`-byte passwords stored separately from backup files.
+1. **No independent third-party audit**: Relying on unmodified upstream OpenMLS and open vectors reduces risk, yet does not replace formal external review.
+2. **Classical outer network stacks**: Outer HTTPS (Nginx TLS) and WebRTC DTLS-SRTP/ICE use standard classical stacks; post-quantum confidentiality and authentication are delivered by the **inner self-built PQ TLS 1.3 tunnel** and **end-to-end OpenMLS `0x0022` / per-frame encryption**.
+3. **Metadata & malicious server limits**: E2EE does not hide logins, room membership, timing, or unpadded ciphertext lengths; defending against malicious roster splitting still depends on checking the roster and completing in-room PQ-SAS whenever a room shows Restricted.
+4. **Native WebRTC C++ ABI coupling**: Apple `ChirpVoiceReceiver.mm` and Android `voice_receiver.cpp` rely on locked WebRTC internal C++ ABI layouts and require re-verification on every LiveKit/WebRTC bump.
+5. **Offline backup & password separation**: `.chirpkey` (and its auto-generated 20-char recovery password text file) and `.chirproot` use Argon2id (64 MiB / 3 / 4), yet storing the backup file and its password in the same folder defeats offline protection—always store them separately.
 
 ---
 
-**Source references**: [`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [`Client/apple/MLS/native/Cargo.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [`internal/testv6`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6) · [`.github/SECURITY.md`](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md)
+**Source references**: [`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [`Client/apple/MLS/native/Cargo.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [`internal/testv6`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6) · [`PRIVACY.md`](https://github.com/YouZiFeiLe/Chirp/blob/main/PRIVACY.md)

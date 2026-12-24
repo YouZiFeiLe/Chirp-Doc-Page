@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: 从源码构建 Chirp V6 Go 服务端与共享 Rust 核心，启动临时本机测试站，并运行竞态测试、SQLite 校验、跨语言向量与 10 人可否认性模拟。
 ---
 
@@ -12,7 +14,7 @@ description: 从源码构建 Chirp V6 Go 服务端与共享 Rust 核心，启动
 | --- | --- |
 | **Go** | **`1.27.5`**（[`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod)）；[`scripts/go.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/go.sh) 默认缓存于 `.build/go-mod` 与 `.build/go-cache` |
 | **Rust** | **`1.100.1`**（[`rust-toolchain.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml)），附 Cargo 与 `cc`；Go 跨语言互通测试通过 C 桥编译 [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) |
-| **Python 3** | `3.12+` 推荐（准备依赖、运行 `scripts/test-ci.py` 与项目自检脚本） |
+| **Python 3** | `3.12+` 推荐（准备依赖、运行跨端测试脚本与项目自检脚本） |
 | **Docker** | 运行 Linux `amd64` 镜像测试与 [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) 构建（Apple Silicon 需开启 amd64 模拟支持） |
 
 ## 二、编译并在空目录启动本机临时站
@@ -26,7 +28,7 @@ sh scripts/go.sh build -o .build/chirp ./cmd/chirp
 .build/chirp version
 ```
 
-确认输出 JSON 中包含 **`"protocol":6`** 与 **`"schema":101`**。
+确认输出 JSON 中包含 **`"protocol":6`**、**`"profile":"chirp-room-security-v1"`** 与 **`"schema":102`**。
 
 ### 2. 初始化并运行临时网关
 
@@ -76,12 +78,10 @@ sh scripts/go.sh test -short -count=1 ./...
 export CARGO_HOME="$PWD/.build/cargo-home" CARGO_TARGET_DIR="$PWD/.build/mls-native"
 cargo test --locked --manifest-path Client/apple/MLS/native/Cargo.toml
 sh scripts/test-sqlite.sh local
-python3 scripts/test-ci.py
 ```
 
-- `cargo test`：运行 Rust 核心全部身份、恢复、OpenMLS 建组、逐接收人 MAC 聊天与语音树乱序测试。
-- `sh scripts/test-sqlite.sh local`：执行 `go test -race -count=1 -timeout=30m ./...` 与 `go vet ./...`（覆盖 10 人并发房模拟、真实 60 秒换钥与 100 MiB 附件流传输）；另有 `sh scripts/test-sqlite.sh docker` 在 Linux `amd64` 容器中复验。
-- `python3 scripts/test-ci.py`：用临时目录与模拟 Docker/SSH/curl 验证发布与回滚脚本逻辑（不连接真实服务器）。
+- `cargo test`：运行 Rust 核心全部身份、恢复、OpenMLS 建组、26B/42B/35B 加密核验报告、同名单无感换轮、逐接收者 MAC 聊天与语音树乱序测试。
+- `sh scripts/test-sqlite.sh local`：执行 `go test -race -count=1 -timeout=30m ./...` 与 `go vet ./...`（覆盖 10 人并发房模拟、60 秒无感换轮、`TestDemoReview`、自助删号与 100 MiB 附件传输）；另有 `sh scripts/test-sqlite.sh docker` 在 Linux `amd64` 容器中复验。
 
 ## 四、按问题精准选用高价值测试用例
 
@@ -97,22 +97,27 @@ sh scripts/go.sh test -race -count=1 -timeout=30m -v \
   -run '^(TestRoomAdmissionAtCutover|TestAdditionPreservesNativeRound|TestContentAcrossAdmission|TestTenConcurrentReservations|TestTenMemberRoomSimulation|TestThreeMemberDeparture|TestAppleAttachmentVector)$' \
   ./internal/testv6
 
-# 4. 十人单轮离线可否认性模拟（请勿加 -short）
+# 4. 房间安全报告、同名单无感换轮时钟与独立送审站测试
+sh scripts/go.sh test -race -count=1 -v \
+  -run '^(TestRotation|TestDemoReview)' ./internal/testv6
+
+# 5. 十人单轮离线可否认性模拟（含 26B/42B 加密核验报告，请勿加 -short）
 sh scripts/go.sh test -race -count=1 -timeout=30m -v -run '^TestRoomDeniabilitySimulation$' ./internal/testv6
 
-# 5. 复核 OpenMLS 传递性依赖树
+# 6. 复核 OpenMLS 传递性依赖树
 cargo tree --locked --manifest-path Client/apple/MLS/native/Cargo.toml -e normal -i ed25519-dalek
 ```
 
-## 五、跨语言二进制测试向量
+## 五、跨语言二进制与 JSON 测试向量
 
-仓库锁定了四组跨语言向量（严禁为了跑通测试而随意重写预期向量）：
+仓库锁定了五组跨语言测试向量（严禁为跑通测试而随意篡改预期向量）：
 
 | 领域 | 向量文件 | 核验入口 |
 | --- | --- | --- |
-| **身份与恢复 v2** | [`internal/identity/testdata/v6.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/testdata/v6.cbor)（15 项）与 `nist.cbor` | `scripts/identity-vectors/interop_test.go`、Rust `tests.rs`、Swift `IdentityTests.swift` / `RecoveryVectorTests.swift` |
+| **身份与恢复 v2** | [`internal/identity/testdata/v6.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/testdata/v6.cbor) 与 [`nist.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/testdata/nist.cbor) | `scripts/identity-vectors/interop_test.go`、Rust `tests.rs`、Swift `IdentityTests.swift` / `RecoveryVectorTests.swift` |
+| **房间安全 v1 与无感换轮（7 组）** | [`internal/testv6/testdata/room-security-v1/`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6/testdata/room-security-v1)（`directory` / `relay` / `reports` / `rotation` / `rotation-clock` / `three` / `trust-store` `.json`） | Go `internal/testv6/{reports,rotation,rotation_clock,rotation_echo}_test.go`、Rust `reports/` 与各客户端测试 |
 | **附件记录与缩略图** | [`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor) | `TestAppleAttachmentVector` 与 Apple `AttachmentTests.swift` |
-| **逐帧语音与状态** | `voice-frame-ratchet-vectors.json` / `voice-frame-state-vectors.json` | Rust `include_str!` 与 Go `internal/testv6/voice_sample_test.go` |
+| **逐帧语音与状态** | [`docs/voice-frame-ratchet-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-ratchet-vectors.json) / [`docs/voice-frame-state-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-state-vectors.json) | Rust `include_str!` 与 Go `internal/testv6/voice_sample_test.go` |
 | **增员与切换事件流** | [`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata) | Go `TestReportWireSample` / `TestAdditionWireSample` / `TestSwitchWireSample` 与 Apple `GroupSessionTests.swift` |
 
 ---

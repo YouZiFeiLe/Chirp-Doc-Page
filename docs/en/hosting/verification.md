@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Verify Chirp V6 container mounts and discovery manifest, generate the site connection code, bootstrap the first administrator with 96-hex SHA-384 confirmation, and run the two-account room check.
 ---
 
@@ -25,7 +27,7 @@ docker compose exec app chirp healthcheck
 
 Verify that:
 - `app` is `healthy` and `livekit` is running/healthy.
-- `chirp version` returns JSON containing `"protocol":6` and `"schema":101`.
+- `chirp version` returns JSON containing `"protocol":6`, `"profile":"chirp-room-security-v1"`, and `"schema":102`.
 - `chirp healthcheck` exits `0` silently.
 - `/data/keys` and `/etc/livekit.keys` report `.RW` as `false`, and no `.chirproot` backup is mounted into any long-running container.
 - Neither `18115/TCP` nor `7880/TCP` is reachable from the public internet.
@@ -91,8 +93,8 @@ Chirp V6 ships with no default admin account and no web registration portal. The
 ### Register on the Applicant Device
 
 1. Enter or scan the connection code, compare the **Server Root Fingerprint** against `root=`, and connect.
-2. Choose **Register Account**, pick an ordinary nickname (reserved names such as `admin` are rejected even for the first administrator), and set a recovery file password (16–1024 UTF-8 bytes).
-3. Export your personal `.chirpkey` recovery file and click **Select & Verify Saved File** to read it back (personal `.chirpkey` files are unrelated to the server's `.chirproot`).
+2. Choose **Register Account**, pick an ordinary nickname (reserved names like `admin` are rejected even for the first administrator), and save the client’s `.chirpkey` file and auto-generated **20-character random recovery password** `.txt` separately.
+3. Re-select the saved `.chirpkey` to complete byte-for-byte read-back decryption verification and wait out the **5-second confirmation countdown** (personal `.chirpkey` files are unrelated to the server’s `.chirproot`).
 4. Submit the approval request and leave the **Request Submitted** receipt visible.
 
 <figure class="compact-figure">
@@ -145,10 +147,11 @@ Approved. Confirm the verified account backup on the device to activate.
 
 From an **external network**, test end-to-end with **two distinct accounts** and non-sensitive data:
 
-1. **Approval & Mutual Verification**: Register a second account with the same connection code, approve it in-app under **Space Management → Registrations & Approvals** after checking full ID + 96-hex fingerprint, add each other as friends, and complete [PQ-SAS three 4-digit group verification](/en/guide/first-call).
-2. **Voice, Chat & 60-Second Rotation**: Join the default room, wait for **E2EE Ready**, manually unmute both sides, verify bidirectional audio and text, and **stay in the call past 60 seconds** to verify automatic rekeying and per-frame ratcheting.
-3. **Multi-Chunk Attachment**: Send a test file **larger than 1 MiB** so multiple `1 MiB` chunk tickets are exercised; download, export, and verify byte-for-byte integrity.
-4. **Rejoin Forward Isolation**: Leave and rejoin from one device, confirm prior messages are not replayed, and exchange new messages once the roster settles.
+1. **Approval & Direct Auto-Join (TOFU)**: Register a second account with the same connection code and approve it in-app under **Space Management → Registrations & Approvals** after checking full ID + 96-hex fingerprint. Without adding friends out-of-room, join the default room directly (mic ON by default) and confirm amber “Security Level Restricted” (`0/1`) with bidirectional audio and text working.
+2. **In-Room PQ-SAS Upgrade**: Tap the peer card or “View Security Status” inside the room, complete [3×4-digit PQ-SAS verification](/en/guide/first-call) with an account note, and confirm the banner turns green (“Security Level Ready” `1/1`) with the recovery chime.
+3. **Seamless 60-Second Rotation**: Stay in the call **past 60 seconds** to verify `chirp-voice-tree-v2` hands over seamlessly with zero audio dropout or badge flicker.
+4. **Multi-Chunk Attachment**: Send a test file **larger than 1 MiB** so multiple `1 MiB` chunk tickets are exercised; download, export, and verify byte-for-byte integrity.
+5. **Rejoin Forward Isolation**: Leave and rejoin from one device, confirm prior messages are not replayed, and exchange new messages once the roster settles.
 
 Record the image digests, online key generation, and expiry date, then review [In-App Space Management](/en/hosting/admin-console).
 

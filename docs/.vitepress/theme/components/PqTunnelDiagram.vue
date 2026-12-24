@@ -46,13 +46,13 @@ const isEn = computed(() => lang.value.startsWith('en'))
           {{ isEn ? '4. Inner Post-Quantum TLS 1.3 Tunnel (Client rustls ↔ Go crypto/tls · No Resumption / No 0-RTT)' : '4. 内层后量子 TLS 1.3 隧道（客户端 rustls ↔ Go crypto/tls · 禁会话恢复与 0-RTT）' }}
         </text>
         <text x="380" y="132" text-anchor="middle" class="diag-node-sub">
-          TLS_AES_256_GCM_SHA384 (0x1302) · ML-KEM-1024 (0x0202) · ML-DSA-87 (0x0906) · ALPN h2 · 48B EXPORTER-Chirp-v6-binding
+          TLS_AES_256_GCM_SHA384 (0x1302) · ML-KEM-1024 · ML-DSA-87 · h2 · First Req: /session/profile (chirp-room-security-v1)
         </text>
 
         <rect x="36" y="146" width="220" height="60" rx="7" class="diag-node" />
-        <text x="146" y="167" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Identity, SAS & Admin' : '身份、核验与空间管理' }}</text>
-        <text x="146" y="184" text-anchor="middle" class="diag-node-sub">/register · /login · /status · /sync</text>
-        <text x="146" y="198" text-anchor="middle" class="diag-node-sub">/sas/* · /pair · /admin/* (428 Intent)</text>
+        <text x="146" y="167" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Identity, Directory & Admin' : '身份、目录、注销与管理' }}</text>
+        <text x="146" y="184" text-anchor="middle" class="diag-node-sub">/login · /status/targets · /sync</text>
+        <text x="146" y="198" text-anchor="middle" class="diag-node-sub">/account/delete · /sas/* · /admin/*</text>
 
         <rect x="270" y="146" width="220" height="60" rx="7" class="diag-node" />
         <text x="380" y="167" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Rooms, Group & Chat' : '房间、建组、换钥与聊天' }}</text>

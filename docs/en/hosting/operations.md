@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Complete Chirp V6 server CLI reference, direct binary operation, Go vs Compose environment variables, and host directory/permission layout.
 ---
 
@@ -14,10 +16,11 @@ The Chirp V6 container image builds `FROM scratch` ([`deploy/Dockerfile`](https:
 | Command | Purpose | Preconditions & Notes |
 | --- | --- | --- |
 | `chirp help` / `-h` / `--help` | Show top-level usage | Does not open the database |
-| `chirp version` | Print JSON with service name, build version, protocol (`6`), target SQLite version, and schema (`101`) | Reports compiled target versions, not live DB contents |
+| `chirp version` | Print JSON with service name, build version, protocol (`6`), profile (`chirp-room-security-v1`), SQLite version, and schema (`102`) | Reports compiled target versions, not live DB contents |
 | `chirp healthcheck` | `GET http://127.0.0.1:18115/healthz` (2s timeout), exits `0` silently on success | Run inside the server's network namespace; custom listen addresses do not change its target |
-| `chirp init --origin URL --root FILE` | Create site identity, SQLite `schema 101`, generation 1 online keys, `livekit.keys`, and sealed `.chirproot` | **New sites only**; defaults `--root` to `./server-root.chirproot` in CWD |
-| `chirp serve` | Load site & active online key, acquire exclusive data-dir lock, and run gateway | Default when invoked with no args; strictly one instance per data directory |
+| `chirp init --origin URL --root FILE` | Create site identity, SQLite `schema 102`, generation 1 online keys, `livekit.keys`, and sealed `.chirproot` | **New sites only**; defaults `--root` to `./server-root.chirproot` in CWD |
+| `chirp init-demo --origin URL --out DIR` | Initialize an **isolated demo / App Review site** with `Robin`/`Wren`/`Finch` kits & root-signed `demo-recovery` policy | **Isolated blank demo hosts only**; see [Independent Demo & App Review Site](/en/hosting/app-review) |
+| `chirp serve [--demo]` | Load site & active online key, acquire exclusive data-dir lock, and run gateway | Default when invoked with no args; use `--demo` ONLY on `init-demo` sites, never production |
 | `chirp invite` | Print `chirp://connect?...` URI and terminal QR code | Safe to run while `app` is serving |
 | `chirp admin bootstrap --request ID` | Interactively verify 96-hex device certificate SHA-384 and approve the first administrator | **Succeeds only once** per site; pending registration requests only |
 | `chirp rotate-online-key --root FILE` | Unlock offline `.chirproot`, issue generation `G+1`, and clear active logins | Stop `app` and verify history first; defaults `--root` to `./server-root.chirproot` |
@@ -40,7 +43,7 @@ Both `init` and `rotate-online-key` enforce **16–1024 UTF-8 bytes**:
 | `CHIRP_LISTEN_ADDR` | `127.0.0.1:18115` | `0.0.0.0:18115` inside container |
 | `CHIRP_PUBLIC_ORIGIN` | Empty (`init` requires `--origin`) | Root Compose defaults to `https://${CHIRP_DOMAIN:-}`; explicit `--origin` wins. After init, serve/rotation use DB value |
 | `CHIRP_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`; invalid values abort startup |
-| `CHIRP_ROOM_WAIT_IDLE` | `5m` | Waiting-room idle timeout awaiting verification or peer response (Go duration, min `2s`) |
+| `CHIRP_ROOM_WAIT_IDLE` | `5m` | Waiting-room idle timeout awaiting peer eligibility reports (`eligible`) (Go duration, min `2s`) |
 | `CHIRP_ROOM_WAIT_BUILD` | `3m` | Waiting-room timeout awaiting group build after admission criteria met (Go duration, min `2s`) |
 
 Restarting existing containers (`docker compose restart`) does **not** pick up modified `.env` values — recreate containers via [Upgrades](/en/hosting/maintenance).

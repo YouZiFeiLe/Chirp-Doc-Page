@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Integrate Chirp V6 with an existing host or containerized Nginx installation and trusted TLS certificates, including exact V6 allowlisted routes.
 ---
 
@@ -94,7 +96,7 @@ server {
 
 | Outer Route | Required Forwarding Behavior |
 | --- | --- |
-| `GET /`, `HEAD /`, `/assets/*` | Preserve `Accept-Language` and `Vary` (Simplified Chinese when preferred, English otherwise) |
+| `GET /`, `HEAD /`, `/assets/*` | Preserve `Accept-Language` and `Vary` (serves the bilingual Coast architecture & Developer’s Note page; allowlisted assets: `coast.css`, `chirp.png`, `app-icon.png`, `horizon*.webp`, `cape*.webp`) |
 | `GET /livez`, `GET /healthz` | `GET` only (`curl -I` / `HEAD` returns `404`) |
 | `GET /.well-known/chirp/v6` | **Never cache or redirect.** Native clients refuse redirects on discovery and require `200 application/cbor` |
 | `GET /v6/tunnel` | HTTP/1.1 WebSocket `Upgrade` + `Connection`, long idle timeouts (`3600s`), buffering disabled in both directions |

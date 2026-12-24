@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Chirp V6「海盐 Salt v1.0.1」视觉与配色规范、日夜海鸥全景原画、WCAG 对比度复查以及 Apple、Android、Windows 三端共用的 Rust 后量子核心与交互契约。
 ---
 
@@ -98,9 +100,9 @@ Salt v1.0.1 以海鸥与潮汐为意象：大面积低饱和冷色调搭配清�
 | 发言实线 / 光晕叠加最低值 | `4.10 : 1` | `4.06 : 1` |
 | 全量 9×10 矩阵最低值（文字 / 图形） | `5.09` / `3.16` | `5.32` / `3.61` |
 
-### 跨端共享的「海鸥与潮汐」日夜全景原画
+### 跨端共享的海鸥与海岸水彩原画
 
-Apple、Android（通过 Gradle `prepareTide` 任务）和 Windows 连接页共同引用同一套 `2172 × 724`（`3:1`）的日间与夜间全景原画 [`ChirpTidePanorama.imageset`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset)：日间为海盐蓝、暖白羽毛与微弱金色波光，夜间为深海蓝与银灰浪花。各端按容器比例裁切并依据海鸥锚点保留完整双翼，插画本身不表示安全状态。
+Apple、Android（通过 Gradle `prepareTide` 任务）和 Windows 连接页共同引用同一套 `2172 × 724`（`3:1`）的日间与夜间全景原画 [`ChirpTidePanorama.imageset`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset)：日间为海盐蓝、暖白羽毛与微弱金色波光，夜间为深海蓝与银灰浪花。此外，Apple 端还新增了三组统一风格的海岸水彩插画——`ChirpAccountGulls`、`ChirpPreferences` 与 `ChirpSoundAndSafety`——用于账号页、偏好设置与声音安全说明，让 iOS 与 macOS 的视觉语言保持高度一致。各端按容器比例裁切并保留海鸥双翼，插画本身不表示安全状态。
 
 <figure class="compact-figure">
   <img src="/images/tide-day.jpg" alt="Chirp 海盐日间海鸥潮汐全景原画（2172 × 724）" />
@@ -112,23 +114,23 @@ Apple、Android（通过 Gradle `prepareTide` 任务）和 Windows 连接页共�
 
 位于 [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native)（Rust `1.100.1`）的同一套源码分别编译为：
 - **Apple**：`ChirpMLSNative.xcframework`（macOS / iOS / iOS Simulator 静态库）
-- **Android**：`libchirp_mls.so`（合并 Rust 核心 + `mls_jni.c` + `voice_receiver.cpp`，覆盖 `arm64-v8a` & `x86_64`）
+- **Android**：`libchirp_mls.so`（合并 Rust 核心 + `mls_jni.c` + `voice_receiver.cpp`，Release 仅含 `arm64-v8a`，Debug 另附 `x86_64`）
 - **Windows**：`chirp_mls_native.dll`（由 Go 协议进程 `Chirp.Protocol.exe` 与 C# 共享调用）
 
-它通过 [`ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) 对外暴露统一的 `chirp_mls_call` JSON/CBOR 命令总线和零拷贝 `chirp_voice_*` 帧加解密接口（ABI 版本 `CHIRP_FRAME_ABI = 2`）：
+它通过 [`ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) 对外暴露统一的 `chirp_mls_call` CBOR 命令总线（含房间安全与无感换轮操作号 **`70–76`**）和零拷贝 `chirp_voice_*` 帧加解密接口（ABI 版本 `CHIRP_FRAME_ABI = 2`，含源轮核验 `chirp_voice_valid_source`）：
 
-- **内层后量子 TLS 1.3 客户端**：基于 `rustls 0.23`，强制 `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87`，导出 48 字节通道绑定材料 `EXPORTER-Chirp-v6-binding`。
-- **身份、证书与备份**：COSE_Sign1 (`{1: -50}`) 站点委托、清单、设备证书链（≤8）、永久撤销声明、Format v2 `.chirpkey`（Argon2id + AES-256-GCM）、四包承诺 PQ-SAS 与加密好友表。
-- **群组与媒体加密**：OpenMLS 草案套件 `0x0022`（仅允许此套件，无经典算法降级）、`pqKK` 两两认证、65,536 槽二叉树每帧语音棘轮、32 槽 / 500 ms 乱序窗口、对称每接收人 MAC 群聊、以及附件 256 KiB AES-256-GCM 记录加密。
+- **内层后量子 TLS 1.3 客户端**：基于 `rustls 0.23`，强制 `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87`，首包锁定 `chirp-room-security-v1` 应用协议，导出 48 字节通道绑定材料 `EXPORTER-Chirp-v6-binding`。
+- **身份、信任库 v1 与备份**：COSE_Sign1 (`{1: -50}`) 站点委托、清单、设备证书链（≤8）、永久撤销声明、Format v2 `.chirpkey`（Argon2id + AES-256-GCM）、有限 CBOR-seq 授权目录校验、房内四包承诺 PQ-SAS 与加密信任库 v1（48B `root_hash` + 1～80 字符账号级私人备注）。
+- **群组、加密核验报告与无感换轮**：OpenMLS 草案套件 `0x0022`（仅允许此套件，无经典算法降级）、`pqKK` 两两认证、26B/42B/35B 加密核验与换轮报告、`chirp-voice-tree-v2` 同名单无感换轮、65,536 槽二叉树每帧语音棘轮、32 槽 / 500 ms 乱序窗口、对称每接收人 MAC 群聊、以及附件 256 KiB AES-256-GCM 记录加密。
 - **休眠感知时钟**：语音许可与乱序窗口全部基于**单调实时时钟**，系统休眠唤醒后不误判未过期许可。
 
 ## 跨平台统一交互与安全契约
 
 除视觉与密码学外，三端还共同遵守以下安全与体验约束：
 - **网络校时门槛**：登录与设备授权前并发校验网络时间源（NTP `UDP 123`），本机时钟与网络时间偏差超过 **2 秒** 时锁定按钮，防止客户端在错误时钟下误接受或拒绝短期凭证。
-- **入房默认静音**：任何平台加入或切换房间后默认静音，远端信令绝不可替用户解除静音。
+- **入房默认开麦与保护性静音**：各平台点击「加入房间」或切房时默认请求开启麦克风（建组中可随时点「取消开麦」），同时在锁屏、系统静音、切换外部设备或关闭桌面主窗时自动保护性静音，远端信令绝不能替用户解除静音；绿标房降级为「受限」时额外暂挡上行音频至多 `300 ms`。
 - **单账号单活动登录**：在新设备手动登录会接管并结束旧设备会话；退出登录保留本机钥匙串/保险库身份，清空本机账号才删除本地密钥与信任历史。
-- **共享错误码与本地化**：服务端与原生核心错误码统一维护在 [`Client/apple/Shared/ClientError.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientError.swift) 与 [`Errors.strings`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Resources/zh-Hans.lproj/Errors.strings)，并经 [`scripts/sync-errors.mjs`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/scripts/sync-errors.mjs) 同步到本文档站的 [客户端错误码](/reference/error-codes) 速查表。
+- **共享错误码与本地化（103 项）**：服务端与原生核心错误码统一维护在 [`Client/apple/Shared/ClientError.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientError.swift) 与 [`Errors.strings`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Resources/zh-Hans.lproj/Errors.strings)，并经 [`scripts/sync-errors.mjs`](https://github.com/YouZiFeiLe/Chirp-Doc-Page/blob/main/scripts/sync-errors.mjs) 同步到本文档站的[客户端错误码](/reference/error-codes)速查表。
 
 ---
 

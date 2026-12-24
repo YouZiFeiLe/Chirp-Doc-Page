@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: 将 Chirp V6 接入宿主机或容器中已有的 Nginx 与 HTTPS 证书，含完整的 V6 路由白名单、WebSocket 隧道和 1 MiB 附件分块配置。
 ---
 
@@ -94,7 +96,7 @@ server {
 
 | 外层请求 | 必须遵守的代理规则 |
 | --- | --- |
-| `GET /`、`HEAD /`、`/assets/*` | 保留 `Accept-Language` 与 `Vary`（浏览器首选中文返回简体中文落地页，其余或缺失头返回英文） |
+| `GET /`、`HEAD /`、`/assets/*` | 保留 `Accept-Language` 与 `Vary`（浏览器首选中文返回 Coast 简体中文架构与留言页，其余或缺失头返回英文；静态资源白名单为 `coast.css`、`chirp.png`、`app-icon.png`、`horizon*.webp`、`cape*.webp`） |
 | `GET /livez`、`GET /healthz` | 仅接受 `GET`；`curl -I`（`HEAD`）会返回 `404` |
 | `GET /.well-known/chirp/v6` | **禁止缓存、禁止重定向**。客户端不会跟随发现请求的任何 `301`/`302` 重定向，且要求响应头精确为 `application/cbor` |
 | `GET /v6/tunnel` | 必须使用 HTTP/1.1 透传 `Upgrade` / `Connection` 并保持长连接超时（如 `3600s`），关闭双向缓冲 |

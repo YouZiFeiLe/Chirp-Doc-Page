@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: Build Chirp V6 Apple (macOS / iOS), Android, and Windows native clients from source including shared Rust MLS, RNNoise, LiveKit patches, and self-contained installers.
 ---
 
@@ -48,7 +50,17 @@ swift test --package-path Client/apple --scratch-path .build/swift-core-tsan --s
 swift test --package-path Client/apple/Audio --scratch-path .build/audio-asan --sanitize address
 ```
 
-Open `Client/apple/Chirp.xcodeproj` to build apps and run host tests. To re-import Salt `v1.0.1` icons, run `python3 scripts/export-apple-icons.py <icon-pack.zip>` followed by `check-project.py`.
+Open `Client/apple/Chirp.xcodeproj` to build apps and run host tests. For release packaging, use [`scripts/package-apple.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/package-apple.sh):
+
+```sh
+# Package both macOS and iOS release artifacts
+sh scripts/package-apple.sh both
+
+# Package a Mac App Store build (invokes scripts/package-macos-store.py and codeless resource-bundle signing)
+sh scripts/package-apple.sh macos-store
+```
+
+To re-import Salt/Coast icons, run `python3 scripts/export-apple-icons.py <icon-pack.zip>` followed by `check-project.py`.
 
 ## 2. Android (Android 15+ / API 35–37)
 
@@ -56,12 +68,14 @@ Open `Client/apple/Chirp.xcodeproj` to build apps and run host tests. To re-impo
 
 ```sh
 cd Client/android
-./gradlew :app:assembleDebug
+./gradlew :app:assembleDebug       # bundles arm64-v8a + x86_64 for emulators
+./gradlew :app:assembleRelease     # bundles arm64-v8a only
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest
+python3 ../../scripts/check-android.py
 ```
 
-- Both Debug and Release use application ID `cn.youzifeile.chirp.android`. Release builds stay unsigned by default unless explicit release signing properties are configured.
+- Both Debug and Release use application ID `cn.youzifeile.chirp.android`. Release builds are unsigned and `arm64-v8a`-only by default unless explicit release signing properties are configured.
 - Any WebRTC / LiveKit upgrade requires checking [`livekit-2.31.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.31.0.patch) and `voice_receiver.cpp` vtable layouts across both `arm64-v8a` and `x86_64`.
 
 ## 3. Windows (Windows 10 1809+ / Win11 x64)
@@ -79,7 +93,7 @@ dotnet build Client/windows/Chirp/Chirp.csproj -c Debug -p:Platform=x64
 ```
 
 - `Build-Native.ps1 -Test` compiles `Chirp.RNNoise.dll`, `chirp_mls_native.dll`, `chirp_windows_audio.dll` (Sonora AEC3 + AGC2), and `Chirp.Protocol.exe` (with the private LiveKit Go overlay under `.build/winui-native`) and runs C# ↔ Go IPC tests.
-- Build the self-contained installer (`.build/releases/Chirp-Windows-<ver>-x64-Setup.exe`, bundling MSVC x64 CRT and checking PE exports via `Check-Payload.py`):
+- Build the slimmed self-contained installer (`.build/releases/Chirp-Windows-<ver>-x64-Setup.exe`, bundling MSVC x64 CRT, writing `retired-sdk.sha256` cleanup manifest, and checking PE exports via [`Check-Payload.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Check-Payload.py)):
 
 ```powershell
 pwsh -NoProfile -File Client/windows/scripts/Build-Installer.ps1

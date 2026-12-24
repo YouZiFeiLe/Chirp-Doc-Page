@@ -1,10 +1,18 @@
 <!-- 由 npm run sync:errors 从 upstream.json 指定的公开源码快照生成。 -->
 | 错误码 | 简体中文 | English |
 | --- | --- | --- |
+| `PROFILE_MISMATCH` | 客户端与服务器版本不匹配。请检查连接码并更新软件。 | This app and server use different protocols. Check the connection code and update the app. |
+| `PROFILE_REQUIRED` | 服务器尚未确认协议版本，请重新连接。 | The server has not confirmed the protocol. Reconnect to try again. |
+| `DIRECTORY_INVALID` | 设备目录不完整或已改变，请重新登录。 | The device directory is incomplete or has changed. Sign in again. |
+| `DIRECTORY_LIMIT` | 设备目录超出限制，请联系空间管理员。 | The device directory is too large. Contact a space administrator. |
+| `TRUST_STORE_FULL` | 设备记录已满。请在好友页管理未核验设备。 | Device storage is full. Manage unverified devices in Friends. |
+| `TRUST_CHANGED` | 设备记录已改变，请核对后重试。 | Device records changed. Review them and try again. |
+| `TRUST_SYNC_INVALID` | 无法验证设备记录，请检查当前账号和服务器。 | Device records could not be verified. Check your account and server. |
 | `BUSY` | 服务当前繁忙，请稍后重试。 | The service is busy. Try again shortly. |
 | `SAS_PEER_BUSY` | 对方正在进行设备核验，请稍后重新邀请。 | They are verifying a device. Try inviting them again later. |
 | `CLIENT_V6_VERIFICATION` | 安全校验未通过，操作已停止。 | Security verification failed. The operation has stopped. |
 | `DENIED` | 请求被拒绝，请检查当前身份与权限。 | Access denied. Check your identity and permissions. |
+| `CLIENT_SAVED_LOGIN_DENIED` | 未能自动登录。请检查账号是否已在其他设备登录，确认后再手动登录。 | Automatic sign-in failed. Check whether this account is active on another device before signing in manually. |
 | `LOGIN_EXPIRED` | 登录已过期，请重新登录。 | Your session has expired. Please sign in again. |
 | `CONFLICT` | 状态已变化，请刷新后重试。 | The state changed. Refresh and try again. |
 | `NOT_FOUND` | 未找到请求的记录。 | The requested record was not found. |
@@ -16,16 +24,28 @@
 | `MAINTENANCE` | 服务器正在维护。 | The server is under maintenance. |
 | `REGISTRATION_PENDING` | 申请正在等待管理员批准。 | Your application is waiting for administrator approval. |
 | `REGISTRATION_REJECTED` | 申请已被拒绝或删除，请重新申请。 | Your application was rejected or deleted. Submit a new request. |
-| `CLIENT_ACTIVATION_REQUIRED` | 本机仍保留该账号的首次注册身份。请退出本次操作，点“解锁并登录”查询原申请并完成激活。 | The original registration is still on this device. Exit setup and choose “Unlock and Sign In” to check it and finish activation. |
+| `CLIENT_BACKUP_SAVE_FAILED` | 离线备份未保存。请检查文件夹权限和剩余空间，再重新选择保存位置。 | Couldn’t save the offline backup. Check folder permissions and free space, then choose the folders again. |
+| `CLIENT_BACKUP_CONFIRMATION_FAILED` | 无法确认两份备份文件完整且匹配。请重新生成并校验备份。 | Couldn’t verify that both backup files are complete and match. Create and verify a new backup. |
+| `CLIENT_ACTIVATION_REQUIRED` | 本机保留了这个账号的首次注册申请。请返回登录页，点“查看进度”。获批后，点“激活并登录”。 | Your original registration is on this device. Return to sign-in and choose “Check Status”. Once approved, choose “Activate and sign in”. |
 | `CLIENT_APPLICATION_NOT_RECEIVED` | 服务器未查到这份申请。请核对信息，再用原设备提交。 | The server has no record of this application. Review the details and submit it again on the original device. |
 | `IDENTITY_BLACKLISTED` | 此账号或设备已被永久撤销，恢复文件不能解除封禁。 | This account or device is permanently revoked. A recovery file cannot remove a ban. |
 | `CLIENT_AUTHORIZATION_STALE` | 授权状态缺失或已过期，请重新验证。 | Authorization is missing or expired. Verify again. |
 | `DEVICE_IDENTITY_REQUIRED` | 请先完成身份设置。已有账号身份可通过设备配对或恢复文件和密码恢复。 | Complete identity setup. For an existing identity, pair with another device or use your recovery file and password. |
 | `CLIENT_IDENTITY_CHANGED` | 身份信息与已核验的记录不符，请重新核对。 | The identity does not match the verified record. Check it again. |
+| `CLIENT_PICKUP_EXPIRED` | 这份证书已无法领取。请放弃领取，再用原设备核对并撤销未完成配对的设备，之后重新配对。 | This certificate is no longer available. Discard the pickup, then use the original device to check and revoke the unfinished pairing before starting again. |
+| `CLIENT_PICKUP_PENDING` | 请先在登录页完成或清理上次配对，再授权新设备。 | Complete or clear your previous pairing on the sign-in screen before pairing another device. |
 | `CLIENT_IDENTITY_EXPIRED` | 本次核验已过期，请重新开始。 | This verification has expired. Start again. |
+| `CLIENT_VERIFICATION_MISMATCH` | 数字不一致，已停止本次核验。请暂停敏感交流，通过独立可信的渠道联系对方。 | The numbers differ. Verification stopped. Pause sensitive conversations and contact the other person through a separate trusted channel. |
 | `CLIENT_VERIFICATION_ENDED` | 本次核验已结束。如需核验，请重新发起。 | This verification has ended. Start a new one to try again. |
 | `CLIENT_UNEXPECTED` | 操作未完成，请稍后重试 | Something went wrong. Please try again. |
 | `CLIENT_UNKNOWN_SERVER_ERROR` | 服务器返回了未识别的错误，请稍后重试 | The server returned an unrecognized error. Please try again. |
+| `CLIENT_ADMIN_EXPIRED` | 本次管理确认已过期。请刷新后重新发起。 | This confirmation expired. Refresh and start again. |
+| `CLIENT_ADMIN_TARGET_CHANGED` | 管理对象已变化。请刷新后重新核对。 | The item you reviewed changed. Refresh and check it again. |
+| `CLIENT_ADMIN_RESULT_UNCERTAIN` | 无法确认操作结果。请先刷新核对，避免重复操作。 | The result is uncertain. Refresh and check before trying again. |
+| `CLIENT_ADMIN_BAN_DENIED` | 服务器拒绝封禁。请核对管理权限，并确认仍有可用的管理员。 | The server declined the ban. Check your permissions and make sure an administrator will still have access. |
+| `CLIENT_ACCOUNT_DELETION_UNAVAILABLE` | 这个站点暂不支持删除账号，请联系站点管理员。 | This server does not support account deletion yet. Contact its administrator. |
+| `LAST_ADMIN` | 无法删除站点最后一个可用的管理员账号。 | The server must keep at least one active administrator account. |
+| `CLIENT_ACCOUNT_DELETION_UNCERTAIN` | 未收到删除确认。请先核对账号状态，再决定是否重试。 | Deletion was not confirmed. Check your account status before trying again. |
 | `CLIENT_INVALID_RESPONSE` | 服务器没有返回有效响应 | The server returned an invalid response. |
 | `CLIENT_HTTP_FAILURE` | 请求未完成，请稍后重试 | The request could not be completed. Please try again. |
 | `CLIENT_NETWORK_UNAVAILABLE` | 网络不可用，请检查网络连接 | You are offline. Check your internet connection. |

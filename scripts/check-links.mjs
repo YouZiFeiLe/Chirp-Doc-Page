@@ -4,9 +4,59 @@ import { extname, join } from 'node:path'
 import { parse } from 'parse5'
 
 const output = fileURLToPath(new URL('../docs/.vitepress/dist/', import.meta.url))
+const docsDir = fileURLToPath(new URL('../docs/', import.meta.url))
 const origin = 'https://docs.local'
 const pages = new Map()
 const failures = []
+
+function parseDocTimestamp(raw) {
+  if (!raw) return undefined
+  const value = raw.trim().replace(/^['"]|['"]$/g, '').trim()
+  if (!value) return undefined
+  let normalized = value.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}(?::\d{2})?)/, '$1T$2')
+  normalized = normalized.replace(/\s+([+-]\d{2}:?\d{2}|Z)$/i, '$1')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(normalized)) {
+    normalized += 'T00:00:00+08:00'
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(normalized)) {
+    normalized += '+08:00'
+  }
+  const ms = Date.parse(normalized)
+  return Number.isFinite(ms) ? ms : undefined
+}
+
+async function checkDocTimestamps(directory, prefix = '') {
+  let count = 0
+  for (const item of await readdir(directory, { withFileTypes: true })) {
+    const relative = prefix + item.name
+    const file = join(directory, item.name)
+    if (item.isDirectory()) {
+      if (item.name === '.vitepress' || item.name === 'public') continue
+      count += await checkDocTimestamps(file, relative + '/')
+    } else if (item.name.endsWith('.md') && relative !== '404.md') {
+      count++
+      const text = await readFile(file, 'utf8')
+      const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
+      if (!fm) {
+        failures.push(`docs/${relative}（缺少 YAML frontmatter 的 createdAt / updatedAt）`)
+        continue
+      }
+      const createdRaw = fm[1].match(/^\s*createdAt\s*:\s*(.+)$/m)?.[1]
+      const updatedRaw = fm[1].match(/^\s*updatedAt\s*:\s*(.+)$/m)?.[1]
+      const createdMs = parseDocTimestamp(createdRaw)
+      const updatedMs = parseDocTimestamp(updatedRaw)
+      if (createdMs === undefined) {
+        failures.push(`docs/${relative}（缺少或无效的 createdAt）`)
+      }
+      if (updatedMs === undefined) {
+        failures.push(`docs/${relative}（缺少或无效的 updatedAt）`)
+      }
+      if (createdMs !== undefined && updatedMs !== undefined && updatedMs < createdMs) {
+        failures.push(`docs/${relative}（updatedAt 早于 createdAt）`)
+      }
+    }
+  }
+  return count
+}
 
 async function readPages(directory, prefix = '') {
   for (const item of await readdir(directory, { withFileTypes: true })) {
@@ -67,5 +117,6 @@ for (const [path, page] of pages) {
     }
   }
 }
-if (failures.length) throw new Error('站内链接检查失败\n' + failures.join('\n'))
-console.log(`已检查 ${pages.size} 个 HTML 页面的站内链接、锚点及静态资源。`)
+const checkedDocs = await checkDocTimestamps(docsDir)
+if (failures.length) throw new Error('站内链接与文档时间检查失败\n' + failures.join('\n'))
+console.log(`已检查 ${pages.size} 个 HTML 页面的站内链接、锚点及静态资源，并核验 ${checkedDocs} 篇文档的 createdAt / updatedAt。`)

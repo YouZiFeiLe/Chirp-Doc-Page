@@ -85,12 +85,12 @@ const isEn = computed(() => lang.value.startsWith('en'))
         <text x="136" y="306" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Blocks site swap & downgrade' : '拦截同址换站、改根或降代' }}</text>
 
         <rect x="264" y="272" width="232" height="44" rx="6" class="diag-note-box" />
-        <text x="380" y="290" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Account → max Rev + Bans' : '目标账号 → 最高版本与永久拒绝' }}</text>
-        <text x="380" y="306" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Permanent ban overrides allow' : '已知永久撤销/封禁永不回退' }}</text>
+        <text x="380" y="290" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Directory → max Rev + Blacklist' : '授权目录 → 最高版本与黑名单' }}</text>
+        <text x="380" y="306" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Bounded CBOR-seq · bans never revert' : '有界 CBOR-seq · 已知封禁永不回退' }}</text>
 
         <rect x="508" y="272" width="232" height="44" rx="6" class="diag-note-box" />
-        <text x="624" y="290" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Sync → version + SHA-384' : '好友表 → 版本号 + 密文摘要' }}</text>
-        <text x="624" y="306" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Rejects rollback & equivocation' : '拒绝降版及同版本异文替换' }}</text>
+        <text x="624" y="290" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Trust Store v1 → 48B root_hash' : '信任库 v1 → 48B 根摘要 + 密文摘要' }}</text>
+        <text x="624" y="306" text-anchor="middle" class="diag-node-sub">{{ isEn ? '262 KiB cap · rejects rollback/swap' : '262 KiB 上限 · 拒降版及同版替换' }}</text>
       </svg>
     </div>
   </figure>

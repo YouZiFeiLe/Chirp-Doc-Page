@@ -1,4 +1,6 @@
 ---
+createdAt: '2026-11-26T15:39:00+08:00'
+updatedAt: '2026-12-24T21:42:00+08:00'
 description: 在一台 Linux x86_64 主机上自托管 Chirp V6：双路径网络架构、三种 HTTPS 接入方式对比、自动初始化与手工离线建站流程。
 ---
 
@@ -8,12 +10,12 @@ Chirp V6 运行在一台 **Linux x86_64** 主机上，由 Go 编写的核心服�
 
 从空主机到第一通加密语音只需三步：**建站并启动服务 → 客户端提交注册并导出恢复文件 → 主机批准首位管理员**。完成后，成员管理、房间配置与维护窗口全部移交到客户端内的「空间管理」，不再暴露任何公网网页管理后台。
 
-::: danger V5 / 旧库无就地升级路径
-Chirp V6 使用全新的后量子身份体系与 SQLite `schema 101` 单库结构（不再使用 V5 的 Passkeys、独立 `authorization.db` 或早期 schema `100` 测试库）。
+::: danger V5 / 旧版 schema 101 无就地升级路径
+Chirp V6 最新版使用 SQLite `schema 102` 单库结构与强制应用协议锁定 `chirp-room-security-v1`（不再兼容 V5、独立 `authorization.db` 或早期 `schema 100 / 101` 数据库）。
 
 - **严禁覆盖旧库、手动修改 `PRAGMA user_version` 或复用旧授权密钥。**
-- 若需保留旧站，请先隔离备份旧目录，再在全新的目录、Compose 项目名、数据卷与不会与客户端旧站点记录冲突的新地址上部署 V6。
-- 所有成员需安装 V6 客户端、使用新连接码重新注册、导出新的 `.chirpkey` 并重新核验设备。
+- 若需保留旧站，请先隔离备份旧目录，再在全新的目录、Compose 项目名、数据卷与不会与客户端旧站点记录冲突的新地址上部署。
+- 所有成员需升级至配套客户端、使用新连接码重新注册、保存新的 `.chirpkey` 与 20 位恢复密码，并按需在房内完成短码核验。
 :::
 
 ## 双路径网络与组件拓扑
@@ -85,7 +87,7 @@ V6 彻底收紧了公网暴露面：**一切账号、审批、好友、房间、
 docker build --platform linux/amd64 -f deploy/Dockerfile --target app -t chirp-server:0.14.0 .
 docker pull --platform linux/amd64 livekit/livekit-server:v1.13.11
 docker run --rm --network none chirp-server:0.14.0 version
-# 应包含 "protocol":6 与 "schema":101
+# 应包含 "protocol":6、"profile":"chirp-room-security-v1" 与 "schema":102
 
 # 2. 在仓库外准备部署目录（以 /data/chirp 为例）
 (
@@ -139,6 +141,7 @@ docker compose exec app chirp healthcheck
 - [接入已有 Nginx 和证书](/hosting/existing-nginx)
 - [使用内置 Nginx · HTTP-01 自动签发证书](/hosting/http-01)
 - [使用内置 Nginx · DNS-01 自动签发证书](/hosting/dns-01)
+- 若需为商店审核或功能试玩搭建完全隔离的演示站点，请参阅[独立体验与送审站点](/hosting/app-review)
 
 服务跑通后，进入 [上线验收与首位管理员引导](/hosting/verification) 获取连接码并激活你的空间管理权限。
 
