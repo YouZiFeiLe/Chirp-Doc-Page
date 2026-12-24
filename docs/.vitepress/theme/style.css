@@ -371,16 +371,12 @@
   padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .reader-note-item {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-}
-.reader-note-item + .reader-note-item {
-  padding-top: 10px;
-  border-top: 1px solid var(--doc-border);
 }
 .reader-note .note-icon {
   position: absolute;
