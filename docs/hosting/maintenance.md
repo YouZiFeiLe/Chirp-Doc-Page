@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Chirp V6 日常软件升级、一年期后量子在线证书离线轮换、一致备份、中断判定、只读数据库检查与三段历史迁机核验。
 ---
 
@@ -17,7 +17,7 @@ description: Chirp V6 日常软件升级、一年期后量子在线证书离线�
 
 ### 1. 升级前准备
 
-1. **核对版本兼容性**：确认待升级的服务端与客户端协议匹配（最新版要求 SQLite `schema 102`、`profile: chirp-room-security-v1` 与 `chirp-voice-tree-v2`；不支持从 `schema 101` 原地升级）。
+1. **核对版本兼容性与升级顺序**：确认待升级的服务端与客户端协议匹配（要求 SQLite `schema 102`、`profile: chirp-room-security-v1` 与 `chirp-voice-tree-v2`；不支持从 `schema 101` 原地升级）。**若本次升级涉及 `2026.12.26` 及以后的新版客户端，请务必先升级 Go 网关与 LiveKit `v1.14.1` 再分发客户端**——新版客户端会在 `/room/signal` 发送 `Chirp-Media-SDK` 标记（旧网关会返回 `400`），且在 `/account/delete` 要求精确的 CBOR `null` 成功回执（旧网关曾返回 `{}`）。
 2. **开启维护窗口**：在管理员设备上进入「空间管理 → 维护窗口」开启维护，等现有通话、设备配对与文件传输结束。
 3. **保存当前现场**：记录当前运行的镜像摘要、站点代次并做好[一致备份](#backup-and-check)。
 4. **核对实际运行 vs 计划运行的镜像**（若使用 CI 部署，`.image.env` 不会由普通 `docker compose up` 自动读取，须显式传入两份 `--env-file`）：

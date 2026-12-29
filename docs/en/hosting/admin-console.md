@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T23:22:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: "Operate Chirp V6 In-App Space Management: 428 two-step intent confirmation, approvals, passworded rooms, permanent bans, maintenance windows, and 30-day cert alerts."
 ---
 
@@ -77,7 +77,7 @@ Newly created rooms appear immediately without a password. If you want to preven
 
 ## Resetting Member Nicknames
 
-In **Members & Devices**, search by nickname, account ID, device ID, or fingerprint, expand any device of the account, and choose **Reset Nickname** (verify Account ID before confirming):
+In **Members & Devices**, search by nickname, account ID, device ID, or fingerprint (press `⌘F` on macOS to focus search immediately), expand any device of the account, and choose **Reset Nickname** (verify Account ID before confirming):
 
 - Assigns an unused **8-character alphanumeric** random nickname across the whole account (admins cannot pick a custom name).
 - Sessions stay alive, users can rename themselves afterward, and friends' device trust and private notes remain untouched.
@@ -91,7 +91,7 @@ Distinguish temporary removal from irreversible revocation — **there is no unb
 | --- | --- | --- |
 | End one call | Space Management → Rooms → Remove from Room | Ends current visit only; member can rejoin |
 | Untrust a peer’s device locally | Room peer card / trust list → Remove Trust | **Local device only** (no server sync); hides private note and lowers room to Restricted **without dropping the call** |
-| Member self-deletes account | macOS Account & Settings → Delete Account | 60s ML-KEM challenge wipes profile/devices/sync/files and frees nickname (`409 LAST_ADMIN` protects final admin) |
+| Member self-deletes account | Account & Settings → Delete Account (macOS / iOS / iPadOS / Windows / Android) | 60s ML-KEM challenge wipes profile/devices/sync/files and frees nickname; server returns exact CBOR `null` (`0xf6`) receipt (`409 LAST_ADMIN` protects final admin) |
 | Ban one device | Space Management → Members & Devices → Ban Device | Permanently disables that device & lists it in the read-only Blacklist; sibling devices keep working |
 | Ban entire account | Space Management → Members & Devices → Ban Account | Permanently disables every device on the account, lists it in the read-only Blacklist, and blocks `.chirpkey` recovery forever |
 

@@ -1,12 +1,12 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T22:24:00+08:00'
-description: "Source-level security scan and post-quantum chain review for Chirp V6 (commit bc5aacf): six-layer verification, zero vodozemac audit, room-security-v1 & rotation test vectors, container hardening, and candid residual risks."
+updatedAt: '2026-12-29T03:00:00+08:00'
+description: "Source-level security scan and post-quantum chain review for Chirp V6 (commit 4dfd4ab): six-layer verification, DTLS 1.3 X25519MLKEM768 media hop, zero vodozemac audit, test vectors, container hardening, and candid residual risks."
 ---
 
 # Security Scan & Cryptographic Chain Review
 
-This page reviews the **Go server, shared Rust post-quantum core, and container runtime boundaries** directly against public repository [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/bc5aacfd4771690644fb52c205fda297b09fe496) at commit `bc5aacf` (2026-12-24, `schema 102` + `chirp-room-security-v1` + `chirp-voice-tree-v2`).
+This page reviews the **Go server, shared Rust post-quantum core, three-platform media stacks, and container runtime boundaries** directly against public repository [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/4dfd4ab76a6be2fd06e649a63d1c93adda2232f4) at commit `4dfd4ab` (2026-12-29, `2026.12.29.B1-alpha` source snapshot, `schema 102` + `chirp-room-security-v1` + `chirp-voice-tree-v2` + WebRTC DTLS 1.3 `X25519MLKEM768`).
 
 ::: warning Candid Disclosure: No Independent Third-Party Audit Yet
 As stated plainly in [A Note from the Developer](/en/developer-note), **Chirp has not undergone an independent third-party security audit**—this review is an engineering self-audit against locked source and test vectors, not a substitute for an external audit. To minimize custom-crypto risk, Chirp calls unmodified upstream OpenMLS directly, keeps protocol glue lean, and publishes all source code and cross-language test vectors openly.
@@ -18,9 +18,10 @@ As stated plainly in [A Note from the Developer](/en/developer-note), **Chirp ha
 
 | Component | Locked Source / Version | Key Cryptographic & Core Dependencies |
 | --- | --- | --- |
-| **Go Server** (`go.mod`) | Go `1.27.5` (SQLite `schema 102`) | `modernc.org/sqlite v1.64.0`, `fxamacker/cbor/v2 v2.10.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/webrtc/v4 v4.2.30`, `golang.org/x/crypto v0.62.0` |
-| **Shared Rust Core** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.100.1` (`CHIRP_FRAME_ABI = 2`, Ops `1–76`) | Unmodified upstream `openmls` (`rev = 3f6a4748`, `draft-ietf-mls-pq-ciphersuites`), `ml-kem 0.3`, `ml-dsa 0.1`, `aes-gcm 0.11.1`, `argon2 0.6.0`, `sha2 0.11`, `hkdf 0.13`, `hmac 0.13`, `ciborium 0.2`, `coset 0.4`, `rustls 0.23`, `rustls-webpki 0.103`, `zeroize 1.9`, `subtle 2`, `getrandom 0.4.4` |
-| **Runtime Containers** | `scratch` (`chirp-server:0.14.0`), LiveKit `v1.13.11`, SWAG `5.10.0-ls503` | Non-root UID `65532:65532`, read-only rootfs, `cap_drop: [ALL]`, `logging: { driver: none }` |
+| **Go Server** (`go.mod`) | Go `1.27.5` (SQLite `schema 102`) | `modernc.org/sqlite v1.64.0` (SQLite `3.54.1`, matched `modernc.org/libc v1.80.1`), `fxamacker/cbor/v2 v2.10.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/webrtc/v4 v4.2.30`, `pion/ice/v4 v4.4.11`, `golang.org/x/crypto v0.62.0` |
+| **Shared Rust Core** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.101.0` (`CHIRP_FRAME_ABI = 2`, Ops `1–76`) | Unmodified upstream `openmls` (`rev = a5570bdc`, `draft-ietf-mls-pq-ciphersuites`), `ml-kem 0.3`, `ml-dsa 0.1`, `aes-gcm 0.11.1`, `argon2 0.6.0`, `sha2 0.11`, `hkdf 0.13`, `hmac 0.13`, `ciborium 0.2`, `coset 0.4`, `rustls 0.23`, `rustls-webpki 0.103`, `zeroize 1.9`, `subtle 2`, `getrandom 0.4.4` |
+| **Client Media Stacks** | WebRTC `150.7871.10` · FFI `0.20.0` · Pion DTLS `v4.0.4` | Apple (LiveKit Swift `2.21.0` / FFI `0.20.0`), Android (LiveKit `2.32.0` / FFI `0.20.0`), Windows private build (Pion DTLS `v4.0.4` preferring `X25519MLKEM768`) |
+| **Runtime Containers** | `scratch` (`chirp-server:0.14.0`), LiveKit `v1.14.1`, SWAG `5.10.0-ls503` | Non-root UID `65532:65532`, read-only rootfs, `cap_drop: [ALL]`, `logging: { driver: none }` |
 
 ::: info Transparent Dependency Disclosures
 1. **`vodozemac` and V5 Classical Paths Removed**: All V5 `vodozemac`, X25519 / Ed25519 identity, Passkeys / WebAuthn, and AES-128-GCM media code paths are gone from both source and `Cargo.lock`.
@@ -49,7 +50,7 @@ As stated plainly in [A Note from the Developer](/en/developer-note), **Chirp ha
 ## Candid Residual Risks & Known Boundaries
 
 1. **No independent third-party audit**: Relying on unmodified upstream OpenMLS and open vectors reduces risk, yet does not replace formal external review.
-2. **Classical outer network stacks**: Outer HTTPS (Nginx TLS) and WebRTC DTLS-SRTP/ICE use standard classical stacks; post-quantum confidentiality and authentication are delivered by the **inner self-built PQ TLS 1.3 tunnel** and **end-to-end OpenMLS `0x0022` / per-frame encryption**.
+2. **Outer public HTTPS & media fallback boundary**: Outer public HTTPS (Nginx certificates and TLS) still uses standard internet TLS, while the WebRTC DTLS-SRTP media hop on Apple / Android / Windows + LiveKit `1.14.1` now prefers hybrid post-quantum **DTLS 1.3 `X25519MLKEM768` (`0x11ec`)** with classical `X25519` fallback for compatibility. Pure post-quantum confidentiality and authentication for control and content are independently guaranteed by the **inner PQ TLS 1.3 tunnel (`ML-KEM-1024 + ML-DSA-87`)** and **end-to-end OpenMLS `0x0022` / per-frame voice encryption**.
 3. **Metadata & malicious server limits**: E2EE does not hide logins, room membership, timing, or unpadded ciphertext lengths; defending against malicious roster splitting still depends on checking the roster and completing in-room PQ-SAS whenever a room shows Restricted.
 4. **Native WebRTC C++ ABI coupling**: Apple `ChirpVoiceReceiver.mm` and Android `voice_receiver.cpp` rely on locked WebRTC internal C++ ABI layouts and require re-verification on every LiveKit/WebRTC bump.
 5. **Offline backup & password separation**: `.chirpkey` (and its auto-generated 20-char recovery password text file) and `.chirproot` use Argon2id (64 MiB / 3 / 4), yet storing the backup file and its password in the same folder defeats offline protection—always store them separately.

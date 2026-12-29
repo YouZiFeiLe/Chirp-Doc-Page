@@ -208,7 +208,7 @@ const captions = computed(() => {
             <path d="m392 156 7 5-7 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
             <use href="#coast-mini-lock" x="362" y="161" />
             <text x="362" y="139" text-anchor="middle" font-size="10" font-weight="700" class="coast-svg-mono coast-svg-accent">7882/UDP</text>
-            <text x="362" y="188" text-anchor="middle" font-size="10" class="coast-svg-muted">WebRTC</text>
+            <text x="362" y="188" text-anchor="middle" font-size="9.2" class="coast-svg-muted">DTLS 1.3 PQ</text>
 
             <!-- LiveKit SFU -->
             <rect x="402" y="80" width="236" height="162" rx="14" class="coast-svg-card-blind" stroke-width="1.5" stroke-dasharray="6 4" />
@@ -518,7 +518,7 @@ const captions = computed(() => {
             <rect x="710" y="278" width="136" height="20" rx="10" class="coast-svg-amber-bg" stroke-width=".9" />
             <text x="778" y="291.5" text-anchor="middle" font-size="9.2" font-weight="700" class="coast-svg-mono coast-svg-amber">{{ isEn ? 'OUTSIDE · 7882/UDP' : '隧道外 · 7882/UDP' }}</text>
             <text x="710" y="317" font-size="11.2" font-weight="700" class="coast-svg-ink">{{ isEn ? 'Direct audio to LiveKit SFU' : '直连 LiveKit SFU 语音媒体' }}</text>
-            <text x="710" y="335" font-size="10" class="coast-svg-muted">{{ isEn ? 'Bypasses Nginx & Go · frame-E2EE' : '不经 Nginx 与 Go · 逐帧加密' }}</text>
+            <text x="710" y="335" font-size="10" class="coast-svg-muted">{{ isEn ? 'DTLS 1.3 X25519MLKEM768 · frame-E2EE' : 'DTLS 1.3 X25519MLKEM768 · 逐帧加密' }}</text>
           </g>
         </svg>
       </div>

@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: "Complete Chirp V6 API & shared Rust native ABI reference: outer routes, inner PQ TLS 1.3 & chirp-room-security-v1 pinning, all inner endpoints & limits, HTTP error mapping, and CHIRP_FRAME_ABI = 2 (Ops 70–76 & chirp_voice_valid_source)."
 ---
 
@@ -70,17 +70,31 @@ Protected header is fixed deterministic `{1: -50}` (ML-DSA-87), unprotected `{}`
 
 ## 3. Complete Inner Endpoint Catalog
 
+Static route verification currently covers **82** inner tunnel paths (including `/account/delete/challenge` and `/account/delete`):
+
 | Group | Exact Endpoints | Role |
 | --- | --- | --- |
 | **Profile Pinning** | `/session/profile` | Mandatory first request locking `chirp-room-security-v1` |
-| **Onboarding, Auth & Deletion** | `/register`, `/recover`, `/request`, `/activate/challenge`, `/activate`, `/login/challenge`, `/login`, `/logout`, `/account/delete/challenge`, `/account/delete` | Application & 64-hex receipt check, activation, TLS-bound ML-KEM-1024 + HMAC login (`only_if_idle`), and self-service account deletion (`1 / 5s` rate limit, `LAST_ADMIN` guard) |
+| **Onboarding, Auth & Deletion** | `/register`, `/recover`, `/request`, `/activate/challenge`, `/activate`, `/login/challenge`, `/login`, `/logout`, `/account/delete/challenge`, `/account/delete` | Application & 64-hex receipt check, activation, TLS-bound ML-KEM-1024 + HMAC login (`only_if_idle`), and self-service account deletion (`1 / 5s` rate limit, `LAST_ADMIN` guard; `200 /account/delete` returns exact 1-byte **CBOR `null` (`0xf6`)** rather than `{}`) |
 | **Devices, Directory & Sync** | `/me`, `/devices`, `/revoke`, `/status/targets`, `/status`, `/sync/get`, `/sync/put`, `/profiles`, `/profile/name`, `/profile/avatar`, `/profile/avatar/set`, `/profile/avatar/delete` | Own profile, device list, self-revocation, bounded CBOR-seq directory, 32B challenged snapshots, CAS Trust Store v1 sync, nickname & avatar (≤ 5 MB, ≤ 8192px, ≤ 32 MP) |
 | **In-Room SAS & Pairing** | `/sas/open`, `/sas/join`, `/sas/send`, `/sas/next`, `/sas/cancel`, `/sas/decline`, `/pair`, `/pair/pickup` | In-room 4-packet PQ-SAS bound to 6-field `room_context` (10m) and own-device pairing (5m relay & single-use pickup) |
-| **Lobby, Rooms & Signal** | `/state`, `/events`, `/room/preflight`, `/room/reserve`, `/room/heartbeat`, `/room/leave`, `/room/events`, `/room/signal` | Lobby state/stream, room preflight & reservation (requires `voice_profile="chirp-voice-tree-v2"`, 10-slot cap, ~2s heartbeat / ~6s TTL), ordered room stream, bidirectional LiveKit `protocol 16` signaling proxy |
+| **Lobby, Rooms & Signal** | `/state`, `/events`, `/room/preflight`, `/room/reserve`, `/room/heartbeat`, `/room/leave`, `/room/events`, `/room/signal` | Lobby state/stream, room preflight & reservation (requires `voice_profile="chirp-voice-tree-v2"`, 10-slot cap, ~2s heartbeat / ~6s TTL), ordered room stream, bidirectional LiveKit `protocol 16` signaling proxy (optional `Chirp-Media-SDK` header) |
 | **Group, Trust Reports & Rotation** | `/room/group/report`, `/room/group/state`, `/room/group/pair`, `/room/group/abort`, `/room/group/offer`, `/room/group/offers`, `/room/group/consent`, `/room/group/consents`, `/room/group/packages`, `/room/group/publish`, `/room/group/welcome`, `/room/group/ready`, `/room/group/readies`, `/room/group/accept`, `/room/group/permit`, `/room/group/chat` | Eligibility (`eligible` / `unavailable` / `blocked`), `pqKK`, OpenMLS staging, 26B/42B trust boxes, seamless rotation `Q` exchange (`readies`) & 35B `rotate_boxes` (`accept` → `switch.rotate_init`), 1s permit renewal (37B `audio_boxes` + 42B `trust_boxes`), and deniable chat |
 | **Attachment Control** | `/files/reserve`, `/files/catalog`, `/files/state`, `/files/ticket`, `/files/pause`, `/files/complete`, `/files/cancel`, `/files/received`, `/files/events` | Roster-locked reservation (15m TTL), catalog & chunk-digest queries, single-use outer chunk tickets, state updates, and self-reported receipt |
 | **Admin (Read)** | `/admin/settings`, `/admin/requests`, `/admin/members`, `/admin/rooms` | 4 read routes taking `{}` with no second confirmation |
 | **Admin (Write · 428)** | `/admin/registration`, `/admin/approve`, `/admin/reject`, `/admin/reset-name`, `/admin/ban-account`, `/admin/ban-device`, `/admin/room/{kick,create,rename,description,password,clear-password,delete}`, `/admin/maintenance` | 14 write routes returning `428 {challenge, operation, digest}` (60s) on first call; resubmit exact bytes with `Chirp-Intent: <64-hex>` |
+
+### Optional `/room/signal` Header: `Chirp-Media-SDK`
+
+So LiveKit `v1.14.1` can recognize each client media stack and select **DTLS 1.3 + `X25519MLKEM768`**, [`internal/httpapi/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go) accepts a strictly allowlisted single-value optional header `Chirp-Media-SDK` on `/room/signal`:
+
+| `Chirp-Media-SDK` Value | Mapped LiveKit `ClientInfo.SDK` | Notes |
+| --- | --- | --- |
+| `swift` | `ClientInfo.SWIFT` | macOS / iOS / iPadOS (LiveKit Swift + FFI `0.20.0`) |
+| `android` | `ClientInfo.ANDROID` | Android (LiveKit Android `2.32.0` + FFI `0.20.0`) |
+| `windows` | `ClientInfo.GO` | Windows (LiveKit Go SDK + Pion DTLS `v4.0.4`) |
+| Omitted | `ClientInfo.UNKNOWN` | Backwards-compatible default |
+| Empty, duplicate, or any other value | Rejected with `400` | Case-sensitive; never forwarded raw and never affects authorization |
 
 ## 4. HTTP Status & Error Mapping
 
@@ -126,4 +140,4 @@ Protected header is fixed deterministic `{1: -50}` (ML-DSA-87), unprotected `{}`
 
 ---
 
-**Source references**: [`internal/httpapi/server.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [`internal/httpapi/directory.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [`internal/httpapi/transfers.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go) · [`internal/httpserver/home.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/home.go) · [`Client/apple/MLS/native/include/ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) · [`Client/apple/MLS/native/src/voice/ffi.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/ffi.rs)
+**Source references**: [`internal/httpapi/server.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [`internal/httpapi/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go) · [`internal/httpapi/directory.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [`internal/httpapi/transfers.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go) · [`internal/httpserver/home.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/home.go) · [`Client/apple/MLS/native/include/ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) · [`Client/apple/MLS/native/src/voice/ffi.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/ffi.rs)

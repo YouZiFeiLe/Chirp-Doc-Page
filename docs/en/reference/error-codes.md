@@ -1,7 +1,7 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
-description: Search all 103 Chirp V6 client and protocol error codes with bilingual copy, troubleshooting guidance, and explanations of easily misread security & protocol codes.
+updatedAt: '2026-12-29T03:00:00+08:00'
+description: Search all 102 Chirp V6 client and protocol error codes with bilingual copy, troubleshooting guidance, and explanations of easily misread security & protocol codes.
 ---
 
 <script setup>
@@ -15,7 +15,7 @@ const enErrors = `https://github.com/${upstream.repository}/blob/${upstream.revi
 
 When a Chirp V6 client displays an error dialog, enter the English error code (such as `PROFILE_MISMATCH`, `CLIENT_V6_VERIFICATION`, or `LAST_ADMIN`) or any English/Chinese keyword below to filter in real time.
 
-This catalog is synced directly from the upstream V6 source snapshot via `npm run sync:errors` and covers all **103** client and protocol error codes.
+This catalog is synced directly from the upstream V6 source snapshot via `npm run sync:errors` and covers all **102** client and protocol error codes (`CLIENT_ACCOUNT_DELETION_UNAVAILABLE` was removed once all four platforms shipped self-service account deletion, and `CLIENT_AUDIO_TAKEN_OVER` was updated to cover cellular/system calls and microphone preemption).
 
 ## Key Security & Protocol Codes That Are Easily Misread
 
@@ -33,7 +33,7 @@ This catalog is synced directly from the upstream V6 source snapshot via `npm ru
 - **`CLIENT_SERVER_CONFIGURATION_CHANGED`**: Site root fingerprint changed or online certificate generation went backwards. Stop immediately and verify out-of-band with your admin.
 :::
 
-## Full V6 Error Catalog (103 Codes)
+## Full V6 Error Catalog (102 Codes)
 
 <ErrorCodeFilter>
 

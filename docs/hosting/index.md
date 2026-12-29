@@ -1,12 +1,12 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: 在一台 Linux x86_64 主机上自托管 Chirp V6：双路径网络架构、三种 HTTPS 接入方式对比、自动初始化与手工离线建站流程。
 ---
 
 # 从零部署 Chirp V6
 
-Chirp V6 运行在一台 **Linux x86_64** 主机上，由 Go 编写的核心服务端 `app`（内含外层网关、内层 ML-KEM-1024 / ML-DSA-87 TLS 1.3 隧道与 SQLite 单库 `chirp.db`）、语音媒体转发器 `livekit`（`v1.13.11`）以及前端 HTTPS 反向代理（可选内置 SWAG / Nginx 或接入已有 Nginx）组成。
+Chirp V6 运行在一台 **Linux x86_64** 主机上，由 Go 编写的核心服务端 `app`（内含外层网关、内层 ML-KEM-1024 / ML-DSA-87 TLS 1.3 隧道与 SQLite 单库 `chirp.db`）、语音媒体转发器 `livekit`（`v1.14.1`，支持与三端协商 DTLS 1.3 `X25519MLKEM768`）以及前端 HTTPS 反向代理（可选内置 SWAG / Nginx 或接入已有 Nginx）组成。
 
 从空主机到第一通加密语音只需三步：**建站并启动服务 → 客户端提交注册并导出恢复文件 → 主机批准首位管理员**。完成后，成员管理、房间配置与维护窗口全部移交到客户端内的「空间管理」，不再暴露任何公网网页管理后台。
 
@@ -85,7 +85,7 @@ V6 彻底收紧了公网暴露面：**一切账号、审批、好友、房间、
 ```sh
 # 1. 构建 linux/amd64 服务端镜像并核对协议与 schema 版本
 docker build --platform linux/amd64 -f deploy/Dockerfile --target app -t chirp-server:0.14.0 .
-docker pull --platform linux/amd64 livekit/livekit-server:v1.13.11
+docker pull --platform linux/amd64 livekit/livekit-server:v1.14.1
 docker run --rm --network none chirp-server:0.14.0 version
 # 应包含 "protocol":6、"profile":"chirp-room-security-v1" 与 "schema":102
 

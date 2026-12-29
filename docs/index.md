@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T22:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 title: Chirp V6 知识库
 titleTemplate: false
 aside: false
@@ -25,6 +25,7 @@ import DocumentDirectory from './.vitepress/theme/components/DocumentDirectory.v
   <p class="salt-hero-desc">为熟人小圈子打造的端到端加密语音房间。</p>
   <div class="salt-hero-pills">
     <span>ML-KEM-1024 · ML-DSA-87</span>
+    <span>DTLS 1.3 X25519MLKEM768</span>
     <span>OpenMLS 0x0022</span>
     <span>60s 同名单无感换钥</span>
     <span>16 层逐帧语音棘轮</span>

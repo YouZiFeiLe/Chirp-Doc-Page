@@ -19,7 +19,7 @@ const isEn = computed(() => lang.value.startsWith('en'))
         <text x="132" y="61" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ ML-KEM-1024 + ML-DSA-87' : '✓ 内层 ML-KEM-1024 + ML-DSA-87' }}</text>
         <text x="132" y="78" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ No resumption / 0-RTT / redirects' : '✓ 禁用会话恢复、0-RTT 与重定向' }}</text>
         <text x="132" y="95" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Pin chirp-room-security-v1 first' : '✓ 首包锁定 chirp-room-security-v1' }}</text>
-        <text x="132" y="112" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Root SHA-384 + 48B exporter bind' : '✓ 锚定根指纹 + 48B 导出值绑定' }}</text>
+        <text x="132" y="112" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Root bind + DTLS 1.3 X25519MLKEM768' : '✓ 根绑定 + 媒体 DTLS 1.3 混合后量子' }}</text>
 
         <rect x="266" y="20" width="228" height="112" rx="8" class="diag-node diag-node-accent" />
         <text x="380" y="42" text-anchor="middle" class="diag-node-title">{{ isEn ? '2. Site PKI & 3-Role Devices' : '第 2 道：离线根与三角色设备链' }}</text>

@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-24T21:42:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Deploy an isolated Chirp V6 demo & App Review site with chirp init-demo, chirp serve --demo, pre-generated Robin/Wren/Finch kits, and strict security boundaries.
 ---
 
@@ -28,7 +28,7 @@ Initialization writes `server-root.chirproot`, `Chirp-Demo.zip` (three `.chirpke
 | --- | --- | --- |
 | **`Robin`** | Administrator | Test sign-in, voice/chat/files, and Space Management (approvals, rooms, kicks, maintenance window) |
 | **`Wren`** | Regular Member | Pair with `Robin` on a second device to test two-party voice, in-room PQ-SAS upgrade, and seamless rotation |
-| **`Finch`** | Regular Member (Deletion Test) | Dedicated account for testing irreversible macOS self-service account deletion without deleting `Robin` or `Wren` |
+| **`Finch`** | Regular Member (Deletion Test) | Dedicated account for testing irreversible self-service account deletion on any official platform (macOS, iOS/iPadOS, Windows, Android) without deleting `Robin` or `Wren` |
 
 ::: tip Rebuild Fresh Before Every New Review Submission
 Once `Finch` is deleted it cannot be recovered, and reviewers may alter `Robin`/`Wren` state. Wipe the old review directory and rerun `init-demo` cleanly before each new submission.
@@ -40,7 +40,7 @@ On a blank Linux `x86_64` host, build the submitted server image tagged `chirp-s
 
 ```sh
 docker build --platform linux/amd64 -f deploy/Dockerfile --target app -t chirp-server:review .
-docker pull --platform linux/amd64 livekit/livekit-server:v1.13.11
+docker pull --platform linux/amd64 livekit/livekit-server:v1.14.1
 ```
 
 Then run [`deploy/init-demo.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/init-demo.sh) interactively with the **isolated review origin**, **media public IPv4**, and **offline parent output directory**:

@@ -1,7 +1,7 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
-description: 按 Chirp V6 客户端弹窗显示的错误码、简体中文或英文提示快速检索原因与处理建议，完整覆盖 103 项客户端与协议错误码。
+updatedAt: '2026-12-29T03:00:00+08:00'
+description: 按 Chirp V6 客户端弹窗显示的错误码、简体中文或英文提示快速检索原因与处理建议，完整覆盖 102 项客户端与协议错误码。
 ---
 
 <script setup>
@@ -15,7 +15,7 @@ const zhErrors = `https://github.com/${upstream.repository}/blob/${upstream.revi
 
 客户端弹窗中出现异常提示时，可在下方搜索框输入完整的英文错误码（例如 `PROFILE_MISMATCH`、`CLIENT_V6_VERIFICATION`、`LAST_ADMIN`），或输入中文 / 英文提示语中的任意关键词进行实时过滤。
 
-下表由 `npm run sync:errors` 直接从上游 V6 源码快照同步生成，完整覆盖 **103 项**客户端与协议错误码。
+下表由 `npm run sync:errors` 直接从上游 V6 源码快照同步生成，完整覆盖 **102 项**客户端与协议错误码（随着四端全面支持自助删除账号，已移除旧版 `CLIENT_ACCOUNT_DELETION_UNAVAILABLE`；并同步更新 `CLIENT_AUDIO_TAKEN_OVER` 以覆盖蜂窝/系统通话与麦克风被抢占场景）。
 
 ## 容易误判的重点安全与协议错误码
 
@@ -33,7 +33,7 @@ const zhErrors = `https://github.com/${upstream.repository}/blob/${upstream.revi
 - **`CLIENT_SERVER_CONFIGURATION_CHANGED`**：站点根指纹变更或在线证书代次回退，请立即停止连接并经独立信道向管理员核实。
 :::
 
-## V6 错误码全量检索（103 项）
+## V6 错误码全量检索（102 项）
 
 <ErrorCodeFilter>
 

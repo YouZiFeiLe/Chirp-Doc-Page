@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Build Chirp V6 Go server and shared Rust core from source, launch an isolated local test site, and run race, SQLite, cross-language vector, and 10-member deniability suites.
 ---
 
@@ -13,9 +13,13 @@ Run all commands below from the root of the [`YouZiFeiLe/Chirp`](https://github.
 | Tool | Pinned Version / Notes |
 | --- | --- |
 | **Go** | **`1.27.5`** ([`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod)); [`scripts/go.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/go.sh) caches under `.build/go-mod` and `.build/go-cache` |
-| **Rust** | **`1.100.1`** ([`rust-toolchain.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml)) with Cargo & `cc`; Go interop tests compile [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) via C bridge |
+| **Rust** | **`1.101.0`** ([`rust-toolchain.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml)) with Cargo & `cc`; Go interop tests compile [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) via C bridge |
 | **Python 3** | `3.12+` recommended for dependency staging, cross-platform integration scripts, and repo checks |
 | **Docker** | Needed for Linux `amd64` container tests and [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) |
+
+::: tip Keep `modernc.org/libc` Matched to `modernc.org/sqlite`
+The Go server uses pure-Go `modernc.org/sqlite v1.64.0` (SQLite `3.54.1`) paired with `modernc.org/libc v1.80.1`. Follow upstream driver guidance and **do not** bump `modernc.org/libc` independently ahead of what `modernc.org/sqlite` pins in its own `go.mod`.
+:::
 
 ## 2. Build & Run a Temporary Local Site
 

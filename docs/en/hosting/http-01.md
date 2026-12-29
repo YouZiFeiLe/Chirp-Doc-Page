@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-13T19:13:46+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Deploy Chirp V6 with the bundled SWAG (Nginx + Certbot) https profile using Let's Encrypt HTTP-01 verification.
 ---
 
@@ -40,7 +40,7 @@ Run from the directory containing `compose.yaml`:
 sh deploy/start.sh
 ```
 
-The script validates non-symlink paths and empty-site safety, pulls images, initializes an empty site inside a `--network none` container (writing the encrypted root backup and generated password into `root-backup/`), prepares `log/` (`65532:65532`, `0700`), and waits for `app`, `livekit`, and `nginx` to become `healthy` (up to 5 minutes for initial ACME issuance).
+The script validates non-symlink paths and empty-site safety, pulls `chirp-server`, `livekit-server:v1.14.1`, and `linuxserver/swag:5.10.0-ls503`, initializes an empty site inside a `--network none` container (writing the encrypted root backup and generated password into `root-backup/`), prepares `log/` (`65532:65532`, `0700`), and waits for `app`, `livekit`, and `nginx` to become `healthy` (up to 5 minutes for initial ACME issuance).
 
 ### Built-In Renewal Pre-Hook (`20-wait-for-nginx`)
 

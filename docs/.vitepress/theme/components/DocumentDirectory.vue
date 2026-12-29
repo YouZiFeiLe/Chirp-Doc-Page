@@ -61,13 +61,13 @@ const entries = computed(() => {
         {
           href: `${prefix}/hosting/troubleshooting`,
           title: 'Troubleshooting & Error Codes',
-          detail: 'Diagnose PQ tunnel, profile mismatch, UDP 7882 media, and search all 103 V6 error codes',
+          detail: 'Diagnose PQ tunnel, profile mismatch, UDP 7882 media, and search all 102 V6 error codes',
           icon: Wrench,
         },
         {
           href: `${prefix}/development/building`,
           title: 'Development & QA',
-          detail: 'Build Go 1.27.5 server, Rust 1.100.1 core & native clients; run vectors & 3-platform room tests',
+          detail: 'Build Go 1.27.5 server, Rust 1.101.0 core & native clients; run vectors & 3-platform room tests',
           icon: SquareTerminal,
         },
         {
@@ -85,7 +85,7 @@ const entries = computed(() => {
         {
           href: `${prefix}/privacy`,
           title: 'Privacy & Official App Store Distribution',
-          detail: 'Apple client data practices, self-service account deletion, and Mac App Store / App Store grant',
+          detail: '5-platform client privacy policy, all-client account deletion, and official Apple Store grant',
           icon: Scale,
         },
         {
@@ -135,13 +135,13 @@ const entries = computed(() => {
         {
           href: '/hosting/troubleshooting',
           title: '故障排查与错误码',
-          detail: '快速定位后量子隧道、协议不匹配、7882/UDP 语音与分块问题，并检索全部 103 条 V6 错误码',
+          detail: '快速定位后量子隧道、协议不匹配、7882/UDP 语音与分块问题，并检索全部 102 条 V6 错误码',
           icon: Wrench,
         },
         {
           href: '/development/building',
           title: '参与开发与验收',
-          detail: '编译 Go 1.27.5 服务端、Rust 1.100.1 核心与三平台原生客户端，运行向量与跨端联调测试',
+          detail: '编译 Go 1.27.5 服务端、Rust 1.101.0 核心与三平台原生客户端，运行向量与跨端联调测试',
           icon: SquareTerminal,
         },
         {
@@ -159,7 +159,7 @@ const entries = computed(() => {
         {
           href: '/privacy',
           title: '隐私说明与官方商店分发',
-          detail: 'Apple 客户端数据处理边界、自助删号说明，以及 Mac App Store / App Store 官方分发授权',
+          detail: '五平台官方客户端隐私边界、全端自助删号说明，以及 Mac App Store / App Store 官方分发授权',
           icon: Scale,
         },
         {

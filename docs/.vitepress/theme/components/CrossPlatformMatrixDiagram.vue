@@ -22,25 +22,25 @@ const isEn = computed(() => lang.value.startsWith('en'))
         <text x="134" y="55" text-anchor="middle" class="diag-node-title">Apple (iOS / macOS 27+)</text>
         <text x="134" y="73" text-anchor="middle" class="diag-node-sub">Swift 6 · SwiftUI · Salt Theme</text>
         <text x="134" y="89" text-anchor="middle" class="diag-node-sub">Non-Sync Keychain (userPresence)</text>
-        <text x="134" y="105" text-anchor="middle" class="diag-node-sub">LiveKit Swift 2.21.0 · Mac Menu Bar</text>
-        <text x="134" y="121" text-anchor="middle" class="diag-node-sub">Account Deletion · App Store Ready</text>
-        <text x="134" y="135" text-anchor="middle" class="diag-time-success">{{ isEn ? 'iOS 12.24 · macOS 12.23' : 'iOS 12.24 · macOS 12.23' }}</text>
+        <text x="134" y="105" text-anchor="middle" class="diag-node-sub">LiveKit Swift 2.21.0 · FFI 0.20.0</text>
+        <text x="134" y="121" text-anchor="middle" class="diag-node-sub">DTLS 1.3 X25519MLKEM768 · Account Del</text>
+        <text x="134" y="135" text-anchor="middle" class="diag-time-success">{{ isEn ? 'macOS 12.29 (33) · iOS 12.28 (6)' : 'macOS 12.29 (33) · iOS 12.28 (6)' }}</text>
 
         <rect x="266" y="34" width="228" height="106" rx="8" class="diag-node diag-node-accent" />
         <text x="380" y="55" text-anchor="middle" class="diag-node-title">Android (15+ / API 35–37)</text>
-        <text x="380" y="73" text-anchor="middle" class="diag-node-sub">Kotlin · Compose Coast · ARM64 Rel</text>
-        <text x="380" y="89" text-anchor="middle" class="diag-node-sub">Android Keystore (LocalStorage)</text>
-        <text x="380" y="105" text-anchor="middle" class="diag-node-sub">Core-Telecom · Floating Nav & Bar</text>
+        <text x="380" y="73" text-anchor="middle" class="diag-node-sub">Kotlin 2.5 · Compose · Chirp OSF Sign</text>
+        <text x="380" y="89" text-anchor="middle" class="diag-node-sub">Android Keystore · Account Deletion</text>
+        <text x="380" y="105" text-anchor="middle" class="diag-node-sub">LiveKit 2.32.0 · DTLS 1.3 PQ</text>
         <text x="380" y="121" text-anchor="middle" class="diag-node-sub">libchirp_mls.so (JNI) + libchirp_audio</text>
-        <text x="380" y="135" text-anchor="middle" class="diag-time">{{ isEn ? 'v2026.12.22 (code 51)' : 'v2026.12.22（code 51）' }}</text>
+        <text x="380" y="135" text-anchor="middle" class="diag-time">{{ isEn ? 'v2026.12.27 (6 · code 1)' : 'v2026.12.27（6 · code 1）' }}</text>
 
         <rect x="512" y="34" width="228" height="106" rx="8" class="diag-node diag-node-accent" />
         <text x="626" y="55" text-anchor="middle" class="diag-node-title">Windows (10 1809+ / Win11 x64)</text>
-        <text x="626" y="73" text-anchor="middle" class="diag-node-sub">.NET 11 · WinUI 3 (RoomSecurityV1)</text>
-        <text x="626" y="89" text-anchor="middle" class="diag-node-sub">DPAPI + Optional Windows Hello</text>
-        <text x="626" y="105" text-anchor="middle" class="diag-node-sub">Go IPC Child (Chirp.Protocol.exe)</text>
-        <text x="626" y="121" text-anchor="middle" class="diag-node-sub">WASAPI · Default SW AEC3+AGC2+RN</text>
-        <text x="626" y="135" text-anchor="middle" class="diag-time">{{ isEn ? 'v2026.12.21.2 (x64)' : 'v2026.12.21.2（x64）' }}</text>
+        <text x="626" y="73" text-anchor="middle" class="diag-node-sub">.NET 11.0.1+ · WinUI 3 (WASDK 2.7.2)</text>
+        <text x="626" y="89" text-anchor="middle" class="diag-node-sub">DPAPI + Hello · Account Deletion</text>
+        <text x="626" y="105" text-anchor="middle" class="diag-node-sub">Go IPC · Pion DTLS v4.0.4 PQ</text>
+        <text x="626" y="121" text-anchor="middle" class="diag-node-sub">WASAPI · Sonora AEC3+AGC2+RNNoise</text>
+        <text x="626" y="135" text-anchor="middle" class="diag-time">{{ isEn ? 'v2026.12.27.4 (x64)' : 'v2026.12.27.4（x64）' }}</text>
 
         <path d="M 134 140 L 134 168" class="diag-line-brand" />
         <path d="M 380 140 L 380 168" class="diag-line-brand" />
@@ -68,13 +68,13 @@ const isEn = computed(() => lang.value.startsWith('en'))
 
         <rect x="562" y="200" width="164" height="48" rx="6" class="diag-amber-box" />
         <text x="644" y="218" text-anchor="middle" class="diag-time-amber">{{ isEn ? 'Shared Brand & Copy' : '共享视觉与错误码' }}</text>
-        <text x="644" y="233" text-anchor="middle" class="diag-node-sub">Coast Art · 103 Errors</text>
+        <text x="644" y="233" text-anchor="middle" class="diag-node-sub">Coast Art · 102 Errors</text>
         <text x="644" y="244" text-anchor="middle" class="diag-node-sub">Bilingual Security Cues</text>
 
         <path d="M 380 260 L 380 280" class="diag-line-muted" />
         <rect x="20" y="280" width="720" height="44" rx="7" class="diag-storage" />
         <text x="380" y="300" text-anchor="middle" class="diag-node-title">
-          {{ isEn ? 'Unified V6 Go 1.27.5 Gateway (Schema 102 · chirp-room-security-v1) + LiveKit v1.13.11 SFU' : '统一对接 Chirp V6 Go 1.27.5 网关（Schema 102 · chirp-room-security-v1）与 LiveKit v1.13.11 SFU' }}
+          {{ isEn ? 'Unified V6 Go 1.27.5 Gateway (Schema 102 · chirp-room-security-v1) + LiveKit v1.14.1 SFU (DTLS 1.3 PQ)' : '统一对接 Chirp V6 Go 1.27.5 网关（Schema 102 · chirp-room-security-v1）与 LiveKit v1.14.1 SFU（DTLS 1.3 后量子）' }}
         </text>
         <text x="380" y="316" text-anchor="middle" class="diag-node-sub">
           {{ isEn ? 'Shared vectors: v6.cbor · nist.cbor · attachment.cbor · room-security-v1/{directory,relay,reports,rotation,trust-store}.json' : '全端共用跨语言向量：v6.cbor · nist.cbor · attachment.cbor · room-security-v1/* 与轮换/时钟测试集' }}

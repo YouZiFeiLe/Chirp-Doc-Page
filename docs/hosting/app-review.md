@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-24T21:42:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: 为应用商店审核或独立体验搭建完全隔离的 Chirp V6 演示站点：chirp init-demo、chirp serve --demo、预置 Robin/Wren/Finch 演示账号包与严格安全边界。
 ---
 
@@ -28,7 +28,7 @@ description: 为应用商店审核或独立体验搭建完全隔离的 Chirp V6 
 | --- | --- | --- |
 | **`Robin`** | 站点管理员（Admin） | 演示完整登录、语音房通话、聊天、传文件，以及「空间管理」审批、建房、踢人与维护窗口 |
 | **`Wren`** | 普通成员 | 与 `Robin` 在两台设备上同时加入同一房间，演示双人语音、房内 PQ-SAS 安全等级升级与无感换轮 |
-| **`Finch`** | 普通成员（专供删号测试） | 专用于测试 macOS 端「账号与设置 → 删除账号」的不可逆自助注销流程，避免误删前两个主演示账号 |
+| **`Finch`** | 普通成员（专供删号测试） | 专用于测试 macOS、iOS / iPadOS、Windows 或 Android 端的「删除账号」不可逆自助注销流程，避免误删前两个主演示账号 |
 
 ::: tip 每次重新送审建议重建演示站
 `Finch` 被自助删除后无法再恢复，`Robin` 或 `Wren` 的状态也可能在审核测试中被修改。每次新一轮正式审核前，建议直接清空旧审核目录并在空目录重新运行一次 `init-demo`，生成干净的新资料包。
@@ -40,7 +40,7 @@ description: 为应用商店审核或独立体验搭建完全隔离的 Chirp V6 
 
 ```sh
 docker build --platform linux/amd64 -f deploy/Dockerfile --target app -t chirp-server:review .
-docker pull --platform linux/amd64 livekit/livekit-server:v1.13.11
+docker pull --platform linux/amd64 livekit/livekit-server:v1.14.1
 ```
 
 然后以交互终端运行 [`deploy/init-demo.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/init-demo.sh)，依次传入**独立审核域名**、**媒体主机公网 IPv4** 与**宿主机离线输出父目录**（例如 `/mnt/chirp-offline`）：

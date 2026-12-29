@@ -1,16 +1,16 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Build Chirp V6 Apple (macOS / iOS), Android, and Windows native clients from source including shared Rust MLS, RNNoise, LiveKit patches, and self-contained installers.
 ---
 
 # Native Client Builds
 
-All three Chirp V6 native clients share the same Rust `1.100.1` post-quantum core in [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) and use SHA-256-verified preparation scripts for patched LiveKit SDKs and audio DSP dependencies.
+All three Chirp V6 native clients share the same Rust `1.101.0` post-quantum core in [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) and use SHA-256-verified preparation scripts for patched LiveKit SDKs and audio DSP dependencies.
 
 ## 1. Apple (macOS / iOS 27+)
 
-**Prerequisites**: Apple Silicon Mac, Xcode 27 (Swift tools 6.4), iOS/macOS 27 SDKs, Python `3.12+`, Rust `1.100.1` with Apple target triples.
+**Prerequisites**: Apple Silicon Mac, Xcode 27 (Swift tools 6.4), iOS/macOS 27 SDKs, Python `3.12+`, Rust `1.101.0` with Apple target triples. Locked dependencies include SwiftNIO `2.106.1`, `swift-nio-http2 1.47.0`, `swift-collections 1.7.8`, `swift-system 1.9.1`, LiveKit Swift `2.21.0`, **LiveKit FFI `0.20.0`**, WebRTC `150.7871.10`, and `nanopb 0.4.9.3`.
 
 ### Stage Native Dependencies
 
@@ -20,7 +20,7 @@ Run from the repository root:
 # 1. Build shared Rust XCFramework (add --host-only for macOS-only dev)
 sh scripts/prepare-mls.sh
 
-# 2. Verify LiveKit Swift 2.21.0 + WebRTC 45da21b2 + Abseil 8fb4507d & apply 5 patches
+# 2. Verify LiveKit Swift 2.21.0 + FFI 0.20.0 + WebRTC 150.7871.10 & apply patches
 python3 scripts/prepare-livekit-swift.py
 
 # 3. Prepare pinned RNNoise 0.2
@@ -64,7 +64,7 @@ To re-import Salt/Coast icons, run `python3 scripts/export-apple-icons.py <icon-
 
 ## 2. Android (Android 15+ / API 35–37)
 
-**Prerequisites**: Full repository layout (Gradle `prepareTide` packages `ChirpTidePanorama.imageset` directly from Apple assets), `JDK 27` (Java 17 bytecode target), Android SDK `compileSdk 37.2` / `targetSdk 37`, `NDK 30.0.16248370`, `CMake 4.1.2`, Python 3, Git, `patch`, and Rust `1.100.1` (`aarch64-linux-android` & `x86_64-linux-android`).
+**Prerequisites**: Full repository layout (Gradle `prepareTide` bundles shared panoramic and art assets from Apple & Windows folders), `JDK 27` (Java 17 bytecode target), Gradle Wrapper **`9.9.4`** (GHSA-882j-w269-vr32), AGP `9.5.3`, **Kotlin `2.5.0`**, Compose BOM `2026.12.00`, Android SDK `compileSdk 37.2` / `targetSdk 37`, `NDK 30.0.16248370`, **`CMake 4.4.5`**, Python 3, Git, `patch`, and Rust `1.101.0` (`aarch64-linux-android` & `x86_64-linux-android`). Media pins **LiveKit Android `2.32.0`**, WebRTC `150.7871.10`, and LiveKit FFI **`0.20.0`**.
 
 ```sh
 cd Client/android
@@ -75,12 +75,12 @@ cd Client/android
 python3 ../../scripts/check-android.py
 ```
 
-- Both Debug and Release use application ID `cn.youzifeile.chirp.android`. Release builds are unsigned and `arm64-v8a`-only by default unless explicit release signing properties are configured.
-- Any WebRTC / LiveKit upgrade requires checking [`livekit-2.31.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.31.0.patch) and `voice_receiver.cpp` vtable layouts across both `arm64-v8a` and `x86_64`.
+- Both Debug and Release use application ID `cn.youzifeile.chirp.android`. Release builds are unsigned and `arm64-v8a`-only by default; when local release signing is configured, Gradle verifies the **Chirp OSF** release certificate fingerprint (never commit private signing keys or passwords).
+- Any WebRTC / LiveKit upgrade requires checking [`livekit-2.32.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.32.0.patch) and `voice_receiver.cpp` vtable layouts across both `arm64-v8a` and `x86_64`.
 
 ## 3. Windows (Windows 10 1809+ / Win11 x64)
 
-**Prerequisites**: `.NET 11 SDK`, Windows SDK `10.0.26100.0`, Visual Studio `x64` C++ build tools, PowerShell `7.4+`, Git, Python `3.11+`, Go `1.27.5`, Rust MSVC (`1.100.1`), and **Inno Setup 7** for installer builds.
+**Prerequisites**: **`.NET 11 SDK 11.0.101+`** (pinned via [`global.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/global.json) and `Use-DevTools.ps1` with Python `3.15.3` & PowerShell `7.7.1`), Windows SDK `10.0.26100.0`, Windows App SDK **`2.7.2`** (WinUIAnalyzer `0.9.0`, WebView2 `1.0.4443.33`, NAudio.Wasapi `3.4.0`, QRCoder `1.10.0`), Visual Studio `x64` C++ build tools, Git, Go `1.27.5`, Rust MSVC (`1.101.0`), and **Inno Setup 7** for installer builds.
 
 Run from the repository root:
 
@@ -92,8 +92,8 @@ dotnet run --project Client/windows/tests/DesktopBehavior.csproj -c Release
 dotnet build Client/windows/Chirp/Chirp.csproj -c Debug -p:Platform=x64
 ```
 
-- `Build-Native.ps1 -Test` compiles `Chirp.RNNoise.dll`, `chirp_mls_native.dll`, `chirp_windows_audio.dll` (Sonora AEC3 + AGC2), and `Chirp.Protocol.exe` (with the private LiveKit Go overlay under `.build/winui-native`) and runs C# ↔ Go IPC tests.
-- Build the slimmed self-contained installer (`.build/releases/Chirp-Windows-<ver>-x64-Setup.exe`, bundling MSVC x64 CRT, writing `retired-sdk.sha256` cleanup manifest, and checking PE exports via [`Check-Payload.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Check-Payload.py)):
+- `Build-Native.ps1 -Test` runs [`Prepare-LiveKit.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Prepare-LiveKit.py) (verified against `dtls.sum`) to build the private LiveKit Go overlay with **Pion DTLS `v4.0.4`** (preferring `X25519MLKEM768`) under `.build/winui-native`, compiles `Chirp.RNNoise.dll`, `chirp_mls_native.dll`, `chirp_windows_audio.dll` (Sonora AEC3 + AGC2), and `Chirp.Protocol.exe`, and executes C# ↔ Go IPC tests.
+- Build the slimmed self-contained installer (`.build/releases/Chirp-Windows-<ver>-x64-Setup.exe`, bundling MSVC x64 CRT and checking the embedded **`.NET 11.0.1+`** runtime & PE exports via [`Check-Payload.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Check-Payload.py); legacy retired-SDK cleanup manifests have been removed):
 
 ```powershell
 pwsh -NoProfile -File Client/windows/scripts/Build-Installer.ps1

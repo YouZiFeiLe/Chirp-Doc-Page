@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T22:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 title: Chirp V6 Documentation
 titleTemplate: false
 aside: false
@@ -25,6 +25,7 @@ import DocumentDirectory from '../.vitepress/theme/components/DocumentDirectory.
   <p class="salt-hero-desc">End-to-end encrypted voice rooms built for tight-knit friend groups.</p>
   <div class="salt-hero-pills">
     <span>ML-KEM-1024 · ML-DSA-87</span>
+    <span>DTLS 1.3 X25519MLKEM768</span>
     <span>OpenMLS 0x0022</span>
     <span>Seamless 60s Rotation</span>
     <span>Per-Frame Voice Tree</span>

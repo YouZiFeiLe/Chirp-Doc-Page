@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T22:36:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: "Deep specification of Chirp V6 post-quantum E2EE: OpenMLS 0x0022, chirp-room-security-v1 encrypted trust reports, chirp-voice-tree-v2 seamless same-roster rotation, 16-level per-frame voice ratchet, bandwidth math, and comparison with Signal."
 ---
 
@@ -10,6 +10,13 @@ Chirp V6 encrypts all room content using **NIST-standardized post-quantum primit
 
 - **`chirp-room-security-v1`**: Replaces pre-call friend-add gates with blind-relayed, fixed-length encrypted verification reports—letting eligible members enter end-to-end encrypted rooms immediately while transparently surfacing Restricted vs. Fully Verified status.
 - **`chirp-voice-tree-v2`**: Keeps fresh independent [OpenMLS (RFC 9420)](https://datatracker.ietf.org/doc/html/rfc9420) group creation every ~60 seconds and per-frame binary voice key trees, while making routine same-roster rotations completely seamless for both audio and UI indicators.
+
+::: info Three Independent Post-Quantum Layers
+Chirp V6 separates post-quantum protection into three orthogonal layers:
+1. **Inner Control Tunnel (Client ↔ Go)**: Pure post-quantum TLS 1.3 pinned strictly to `ML-KEM-1024 + ML-DSA-87` with zero classical fallback.
+2. **WebRTC Media Transport Hop (Client ↔ LiveKit `1.14.1`)**: `7882/UDP` prefers **DTLS 1.3 + `X25519MLKEM768`** hybrid key agreement (with `X25519` fallback), detailed in [WebRTC Media Transport & Hybrid PQ DTLS 1.3](/en/reference/architecture#media-dtls-pq).
+3. **End-to-End Room Content (Peer ↔ Peer)**: Provided by **OpenMLS `0x0022` + `pqKK` + the 16-level binary voice tree** documented on this page—completely decoupled from DTLS group selection, so voice, chat, and attachments stay pure-PQ end-to-end encrypted regardless of transport fallback.
+:::
 
 ## Four Encrypted Content Types
 

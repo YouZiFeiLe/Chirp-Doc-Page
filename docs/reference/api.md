@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Chirp V6 完整协议接口与共享 Rust 原生 ABI 参考：外层静态与传输路由、内层后量子 TLS 1.3 与 chirp-room-security-v1 首包锁定、全量内层端点、HTTP 错误映射及 CHIRP_FRAME_ABI = 2 C 接口（含 Ops 70–76 与 chirp_voice_valid_source）。
 ---
 
@@ -70,17 +70,31 @@ description: Chirp V6 完整协议接口与共享 Rust 原生 ABI 参考：外�
 
 ## 三、内层业务与管理端点全览
 
+当前内层路由表共包含 **82** 条经静态核查的内层隧道路径（覆盖最新 `/account/delete/challenge` 与 `/account/delete`）：
+
 | 分组 | 精确路径 | 主要职责 |
 | --- | --- | --- |
 | **协议锁定** | `/session/profile` | 新隧道首包固定声明并回显 `chirp-room-security-v1` |
-| **注册、恢复、登录与删号** | `/register`、`/recover`、`/request`、`/activate/challenge`、`/activate`、`/login/challenge`、`/login`、`/logout`、`/account/delete/challenge`、`/account/delete` | 审批申请与 64-hex 回执查询、激活、绑定本次 TLS 的 ML-KEM-1024 + HMAC-SHA384 登录（含 `only_if_idle`）与本人自助删号（`1 次 / 5s` 限流、`LAST_ADMIN` 保护） |
+| **注册、恢复、登录与删号** | `/register`、`/recover`、`/request`、`/activate/challenge`、`/activate`、`/login/challenge`、`/login`、`/logout`、`/account/delete/challenge`、`/account/delete` | 审批申请与 64-hex 回执查询、激活、绑定本次 TLS 的 ML-KEM-1024 + HMAC-SHA384 登录（含 `only_if_idle`）与本人自助删号（`1 次 / 5s` 限流、`LAST_ADMIN` 保护；`200 /account/delete` 精确返回 1 字节 **CBOR `null` (`0xf6`)** 回执而非空映射 `{}`） |
 | **设备、目录、资料与同步** | `/me`、`/devices`、`/revoke`、`/status/targets`、`/status`、`/sync/get`、`/sync/put`、`/profiles`、`/profile/name`、`/profile/avatar`、`/profile/avatar/set`、`/profile/avatar/delete` | 个人信息、设备目录、本人撤销、有界 CBOR-seq 全站目录、32B 挑战授权快照、CAS 加密信任库 v1 同步、昵称与头像（≤ 5 MB、≤ 8192px、≤ 32 MP） |
 | **房内核验与本人配对** | `/sas/open`、`/sas/join`、`/sas/send`、`/sas/next`、`/sas/cancel`、`/sas/decline`、`/pair`、`/pair/pickup` | 绑定 6 字段 `room_context` 的房内四包承诺 PQ-SAS（10 分钟）与本人新机配对（5 分钟中继登记与一次性领取） |
-| **大厅、入房与信令** | `/state`、`/events`、`/room/preflight`、`/room/reserve`、`/room/heartbeat`、`/room/leave`、`/room/events`、`/room/signal` | 大厅目录与流、入房预检与占位（要求 `voice_profile="chirp-voice-tree-v2"`，上限 10 槽，心跳 ~2s / 超时 ~6s）、有序房间流、双向媒体信令代理（LiveKit `protocol 16`） |
+| **大厅、入房与信令** | `/state`、`/events`、`/room/preflight`、`/room/reserve`、`/room/heartbeat`、`/room/leave`、`/room/events`、`/room/signal` | 大厅目录与流、入房预检与占位（要求 `voice_profile="chirp-voice-tree-v2"`，上限 10 槽，心跳 ~2s / 超时 ~6s）、有序房间流、双向媒体信令代理（LiveKit `protocol 16`，支持可选 `Chirp-Media-SDK` 请求头） |
 | **建组、核验报告、无感换轮与聊天** | `/room/group/report`、`/room/group/state`、`/room/group/pair`、`/room/group/abort`、`/room/group/offer`、`/room/group/offers`、`/room/group/consent`、`/room/group/consents`、`/room/group/packages`、`/room/group/publish`、`/room/group/welcome`、`/room/group/ready`、`/room/group/readies`、`/room/group/accept`、`/room/group/permit`、`/room/group/chat` | 资格回报（`eligible` / `unavailable` / `blocked`）、三包 `pqKK`、OpenMLS 建组、26B/42B 加密核验报告、同名单无感换轮 `Q` 交换（`readies`）与 35B `rotate_boxes` 首装（`accept` → `switch.rotate_init`）、每秒许可续租（携带 37B `audio_boxes` + 42B `trust_boxes`）与对称 MAC 聊天 |
 | **文件控制** | `/files/reserve`、`/files/catalog`、`/files/state`、`/files/ticket`、`/files/pause`、`/files/complete`、`/files/cancel`、`/files/received`、`/files/events` | 固定预留名单（15 分钟 TTL）、目录与分块摘要查询、单次外层分块票据签发、状态流转与自报接收回执 |
 | **空间管理（读）** | `/admin/settings`、`/admin/requests`、`/admin/members`、`/admin/rooms` | 4 个读接口，传 `{}`，无需二次确认 |
 | **空间管理（写 · 428）** | `/admin/registration`、`/admin/approve`、`/admin/reject`、`/admin/reset-name`、`/admin/ban-account`、`/admin/ban-device`、`/admin/room/{kick,create,rename,description,password,clear-password,delete}`、`/admin/maintenance` | 14 个写接口，首次不带头返回 `428 {challenge, operation, digest}`（60s），核对后带 `Chirp-Intent: <64-hex>` 原字节二次提交 |
+
+### `/room/signal` 可选请求头：`Chirp-Media-SDK`
+
+为了协助 LiveKit `v1.14.1` 识别客户端媒体栈并优先协商 **DTLS 1.3 + `X25519MLKEM768`**，[`internal/httpapi/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go) 在 `/room/signal` 上接受一个严格白名单化的可选单值请求头 `Chirp-Media-SDK`：
+
+| `Chirp-Media-SDK` 取值 | Go 网关映射的 LiveKit `ClientInfo.SDK` | 说明 |
+| --- | --- | --- |
+| `swift` | `ClientInfo.SWIFT` | macOS / iOS / iPadOS 端（LiveKit Swift + FFI `0.20.0`） |
+| `android` | `ClientInfo.ANDROID` | Android 端（LiveKit Android `2.32.0` + FFI `0.20.0`） |
+| `windows` | `ClientInfo.GO` | Windows 端（媒体层基于 LiveKit Go SDK + Pion DTLS `v4.0.4`） |
+| 省略（未携带） | `ClientInfo.UNKNOWN` | 兼容旧客户端或未声明场景 |
+| 空值、多值或任何其他字符串 | 直接拒绝并返回 `400` | 严格区分大小写，不透传原始头，且绝不参与鉴权决策 |
 
 ## 四、HTTP 状态码与业务错误映射
 
@@ -128,4 +142,4 @@ description: Chirp V6 完整协议接口与共享 Rust 原生 ABI 参考：外�
 
 ---
 
-**参考源码**：[`internal/httpapi/server.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [`internal/httpapi/directory.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [`internal/httpapi/transfers.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go) · [`internal/httpserver/home.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/home.go) · [`Client/apple/MLS/native/include/ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) · [`Client/apple/MLS/native/src/voice/ffi.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/ffi.rs)
+**参考源码**：[`internal/httpapi/server.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [`internal/httpapi/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go) · [`internal/httpapi/directory.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [`internal/httpapi/transfers.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go) · [`internal/httpserver/home.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/home.go) · [`Client/apple/MLS/native/include/ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) · [`Client/apple/MLS/native/src/voice/ffi.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/ffi.rs)

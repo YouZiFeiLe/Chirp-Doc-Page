@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T22:16:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Chirp V6 站点 PKI 离线根与在线代次、COSE_Sign1 设备证书链（≤8）、两种二维码 URI、有限 CBOR-seq 授权目录、信任库 v1（48B 根摘要与账号级备注）、房内 PQ-SAS、本地移除信任、只读黑名单与自助删号规范。
 ---
 
@@ -91,7 +91,8 @@ Chirp V6 以 **显式后量子公钥基础设施（[PKI](https://zh.wikipedia.or
 
 - **本人撤销其他设备（`/revoke`）**：由同账号的另一台有效设备签署 `revoke` COSE 声明（不可撤销当前正在使用的设备）。**撤销父设备不会连带撤销它此前已合法登记的子设备**，丢失父设备后须逐台核查子设备。
 - **管理员永久封禁**：`/admin/ban-device` 停用单台设备，`/admin/ban-account` 永久封禁整户（阻止 `.chirpkey` 恢复）；两者均不可逆，并受“禁止清除全站最后一台可用管理员设备”约束。
-- **本人自助删除账号（`POST /account/delete/challenge` + `POST /account/delete`）**：已在 macOS 端「账号与设置 → 删除账号」上线。成员登录状态下需通过本机设备登录私钥完成一轮绑定当前 TLS 隧道的 60 秒 ML-KEM-1024 挑战（请求上限 `128 B`）。若你是站点最后一位可用管理员，服务端会以 **`409 LAST_ADMIN`** 拒绝；否则在同一写事务内由触发器 `erase_member` 清空账号资料、头像、全部设备、审批记录、加密同步库、已上传附件及接收者行并释放昵称，仅在 `retired_identifiers` 中留下互不关联的 48 字节 SHA-384 摘要，防止原账号 ID、设备 ID 或公钥被再次注册。
+- **本人自助删除账号（`POST /account/delete/challenge` + `POST /account/delete`）**：现已在 **macOS、iOS/iPadOS、Windows 与 Android 全部四端**上线（入口位于「账号与设置 → 删除账号」）。成员登录状态下需通过本机设备登录私钥完成一轮绑定当前 TLS 隧道的 60 秒 ML-KEM-1024 挑战（请求上限 `128 B`）。若你是站点最后一位可用管理员，服务端会以 **`409 LAST_ADMIN`** 拒绝；否则在同一写事务内由触发器 `erase_member` 清空账号资料、头像、全部设备、审批记录、加密同步库、已上传附件及接收者行并释放昵称，仅在 `retired_identifiers` 中留下互不关联的 48 字节 SHA-384 摘要，防止原账号 ID、设备 ID 或公钥被再次注册。
+  - **严格 CBOR `null` 回执确认**：为彻底杜绝网络闪断或旧网关响应造成“服务端未删、本机却先清空钥匙串”的误删风险，`200 /account/delete` 现精确返回 1 字节 **CBOR `null`（`0xf6`）** 作为成功回执（不再返回空映射 `{}`）。若客户端未收到精确的 `null` 回执（`CLIENT_ACCOUNT_DELETION_UNCERTAIN`），会保留本机身份并自动关闭自动登录，提示用户先核实状态再决定是否重试。
 
 ---
 

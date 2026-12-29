@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Complete Chirp V6 server CLI reference, direct binary operation, Go vs Compose environment variables, and host directory/permission layout.
 ---
 
@@ -53,7 +53,7 @@ Restarting existing containers (`docker compose restart`) does **not** pick up m
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `CHIRP_IMAGE` | Root: `docker.io/youzifeile/chirp-server:latest`<br/>Source: `chirp-server:0.14.0` | `app` image tag or digest |
-| `CHIRP_LIVEKIT_IMAGE` | `livekit/livekit-server:v1.13.11` | LiveKit image in `deploy/compose.yaml` |
+| `CHIRP_LIVEKIT_IMAGE` | `livekit/livekit-server:v1.14.1` | LiveKit image in `deploy/compose.yaml` (supports WebRTC DTLS 1.3 + `X25519MLKEM768`) |
 | `CHIRP_HTTP_PUBLISH_IP` | `127.0.0.1` | Host interface binding `18115/TCP`; keep `127.0.0.1` for same-host Nginx |
 | `CHIRP_RTC_NODE_IP` | Empty | Public IPv4 for inline `LIVEKIT_CONFIG` in root `compose.yaml` |
 | `COMPOSE_PROFILES` | Empty | Set `https` in root `compose.yaml` to enable bundled SWAG |

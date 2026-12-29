@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Chirp V6 服务端 CLI 命令全集、直接运行二进制指南、进程与 Compose 环境变量对照表以及宿主机持久化目录与权限规范。
 ---
 
@@ -55,7 +55,7 @@ Chirp V6 服务端镜像基于 `scratch` 构建（[`deploy/Dockerfile`](https://
 | 变量名 | 默认值 | 适用编排与用途 |
 | --- | --- | --- |
 | `CHIRP_IMAGE` | 根：`docker.io/youzifeile/chirp-server:latest`<br/>源码：`chirp-server:0.14.0` | `app` 镜像引用或固定摘要 |
-| `CHIRP_LIVEKIT_IMAGE` | `livekit/livekit-server:v1.13.11` | `deploy/compose.yaml` 中的 LiveKit 镜像引用 |
+| `CHIRP_LIVEKIT_IMAGE` | `livekit/livekit-server:v1.14.1` | `deploy/compose.yaml` 中的 LiveKit 镜像引用 |
 | `CHIRP_HTTP_PUBLISH_IP` | `127.0.0.1` | 宿主机发布 `18115/TCP` 的绑定接口；同机 Nginx 应保留 `127.0.0.1` |
 | `CHIRP_RTC_NODE_IP` | 空 | 根目录 `compose.yaml` 内联 `LIVEKIT_CONFIG` 的公网 IPv4（`rtc.node_ip`） |
 | `COMPOSE_PROFILES` | 空 | 根目录 `compose.yaml` 设为 `https` 时启用内置 SWAG / Nginx |

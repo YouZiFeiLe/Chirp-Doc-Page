@@ -1,12 +1,12 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Self-host Chirp V6 on a single Linux x86_64 server — two-path network topology, three HTTPS integration options, automated vs offline-media initialization.
 ---
 
 # Self-Hosting Chirp V6
 
-Chirp V6 runs on a single **Linux x86_64** host combining the Go core server `app` (outer gateway, inner ML-KEM-1024 / ML-DSA-87 TLS 1.3 tunnel, and single SQLite database `chirp.db`), the LiveKit media SFU (`v1.13.11`), and an HTTPS reverse proxy (either bundled SWAG/Nginx or your existing Nginx).
+Chirp V6 runs on a single **Linux x86_64** host combining the Go core server `app` (outer gateway, inner ML-KEM-1024 / ML-DSA-87 TLS 1.3 tunnel, and single SQLite database `chirp.db`), the LiveKit media SFU (`v1.14.1`, supporting WebRTC **DTLS 1.3 + `X25519MLKEM768`** hybrid post-quantum key agreement), and an HTTPS reverse proxy (either bundled SWAG/Nginx or your existing Nginx).
 
 Going from a clean host to your first encrypted call takes three steps: **initialize and start the site → register and verify a backup on a client → approve the first administrator on the host**. Once active, member approvals, rooms, bans, and maintenance windows move entirely inside the native client's **Space Management** panel — no public web admin console is exposed.
 
@@ -29,7 +29,7 @@ Confirm two addresses and four ports before deployment:
 | Port | Direction | Requirements |
 | --- | --- | --- |
 | `443/TCP` | Client → Nginx | Point your site domain here with a system-trusted public HTTPS certificate. Non-standard ports must match the origin, listener, and firewall |
-| `7882/UDP` | Client ↔ LiveKit | Direct encrypted voice frames. Cloud security groups, host firewall, and NAT must allow bidirectional UDP with matching internal/external port `7882`. TCP media fallback, built-in TURN, and external STUN auto-detection are disabled by default — a working login does not prove UDP media works |
+| `7882/UDP` | Client ↔ LiveKit | Direct encrypted voice frames over DTLS-SRTP (prefers **DTLS 1.3 + `X25519MLKEM768`** with `X25519` fallback, independently layered under OpenMLS E2EE). Cloud security groups, host firewall, and NAT must allow bidirectional UDP with matching internal/external port `7882`. TCP media fallback, built-in TURN, and external STUN auto-detection are disabled by default — a working login does not prove UDP media works |
 | `18115/TCP` | Nginx → `app` | Plaintext HTTP/WebSocket upstream accessible **only** to your reverse proxy (`app:18115` inside Docker or `127.0.0.1:18115` on the same host) |
 | `7880/TCP` | `app` → LiveKit | Private Compose network only. Go connects directly to `livekit:7880` (`protocol 16` signaling proxy with short-lived internal JWTs); never publish `/rtc` publicly |
 
@@ -85,7 +85,7 @@ If you never want a plaintext root password to touch the server disk and prefer 
 ```sh
 # 1. Build linux/amd64 image and verify protocol/schema
 docker build --platform linux/amd64 -f deploy/Dockerfile --target app -t chirp-server:0.14.0 .
-docker pull --platform linux/amd64 livekit/livekit-server:v1.13.11
+docker pull --platform linux/amd64 livekit/livekit-server:v1.14.1
 docker run --rm --network none chirp-server:0.14.0 version
 # Expect "protocol":6, "profile":"chirp-room-security-v1", and "schema":102
 

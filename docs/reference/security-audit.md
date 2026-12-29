@@ -1,12 +1,12 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T22:24:00+08:00'
-description: Chirp V6（提交 bc5aacf）源码级安全扫描与后量子加密链路审查报告：六层防线核查、零 vodozemac 依赖审计、room-security-v1 与无感换轮测试向量、容器最小权限加固与客观局限。
+updatedAt: '2026-12-29T03:00:00+08:00'
+description: Chirp V6（提交 4dfd4ab）源码级安全扫描与后量子加密链路审查报告：六层防线核查、DTLS 1.3 X25519MLKEM768 媒体传输、零 vodozemac 依赖审计、测试向量、容器最小权限加固与客观局限。
 ---
 
 # 安全扫描与加密链路评估
 
-本页基于公开仓库 [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/bc5aacfd4771690644fb52c205fda297b09fe496) 在提交 `bc5aacf`（2026-12-24，`schema 102` + `chirp-room-security-v1` + `chirp-voice-tree-v2`）上的实际源码、锁定依赖与跨语言自动化测试集，对**服务端、共享 Rust 后量子核心与容器运行边界**进行静态审查与加密链路核查。
+本页基于公开仓库 [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/4dfd4ab76a6be2fd06e649a63d1c93adda2232f4) 在提交 `4dfd4ab`（2026-12-29，`2026.12.29.B1-alpha` 源码快照，`schema 102` + `chirp-room-security-v1` + `chirp-voice-tree-v2` + WebRTC DTLS 1.3 `X25519MLKEM768`）上的实际源码、锁定依赖与跨语言自动化测试集，对**服务端、共享 Rust 后量子核心、三端媒体栈与容器运行边界**进行静态审查与加密链路核查。
 
 ::: warning 坦诚声明：尚未进行独立第三方安全测评
 正如开发者在[开发者留言](/developer-note)中明确说明的：**Chirp 目前尚未经过独立第三方安全机构审计**（本页内容属于基于公开源码的工程链路自查，不能替代正式第三方测评）。正因如此，Chirp 直接调用未修改的上游 OpenMLS 密码核心并尽量保持胶水协议层精简，同时将所有跨语言向量、测试与源码完整公开供社区审阅。
@@ -18,9 +18,10 @@ description: Chirp V6（提交 bc5aacf）源码级安全扫描与后量子加密
 
 | 审查对象 | 源码锁定版本 / 提交 | 关键密码学与核心依赖 |
 | --- | --- | --- |
-| **Go 服务端** (`go.mod`) | Go `1.27.5`（SQLite `schema 102`） | `modernc.org/sqlite v1.64.0`、`fxamacker/cbor/v2 v2.10.0`、`livekit/server-sdk-go/v2 v2.20.1`、`pion/webrtc/v4 v4.2.30`、`golang.org/x/crypto v0.62.0` |
-| **共享 Rust 核心** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.100.1`（`CHIRP_FRAME_ABI = 2`，Ops `1–76`） | 上游未修改 `openmls`（`rev = 3f6a4748`，`draft-ietf-mls-pq-ciphersuites`）、`ml-kem 0.3`、`ml-dsa 0.1`、`aes-gcm 0.11.1`、`argon2 0.6.0`、`sha2 0.11`、`hkdf 0.13`、`hmac 0.13`、`ciborium 0.2`、`coset 0.4`、`rustls 0.23`、`rustls-webpki 0.103`、`zeroize 1.9`、`subtle 2`、`getrandom 0.4.4` |
-| **运行容器镜像** | `scratch`（`chirp-server:0.14.0`）、LiveKit `v1.13.11`、SWAG `5.10.0-ls503` | 非特权 UID `65532:65532`、只读根文件系统、`cap_drop: [ALL]`、`logging: { driver: none }` |
+| **Go 服务端** (`go.mod`) | Go `1.27.5`（SQLite `schema 102`） | `modernc.org/sqlite v1.64.0`（SQLite `3.54.1`，配对 `modernc.org/libc v1.80.1`）、`fxamacker/cbor/v2 v2.10.0`、`livekit/server-sdk-go/v2 v2.20.1`、`pion/webrtc/v4 v4.2.30`、`pion/ice/v4 v4.4.11`、`golang.org/x/crypto v0.62.0` |
+| **共享 Rust 核心** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.101.0`（`CHIRP_FRAME_ABI = 2`，Ops `1–76`） | 上游未修改 `openmls`（`rev = a5570bdc`，`draft-ietf-mls-pq-ciphersuites`）、`ml-kem 0.3`、`ml-dsa 0.1`、`aes-gcm 0.11.1`、`argon2 0.6.0`、`sha2 0.11`、`hkdf 0.13`、`hmac 0.13`、`ciborium 0.2`、`coset 0.4`、`rustls 0.23`、`rustls-webpki 0.103`、`zeroize 1.9`、`subtle 2`、`getrandom 0.4.4` |
+| **三端媒体与运行时** | WebRTC `150.7871.10` · FFI `0.20.0` · Pion DTLS `v4.0.4` | Apple（LiveKit Swift `2.21.0` / FFI `0.20.0`）、Android（LiveKit `2.32.0` / FFI `0.20.0`）、Windows 私有构建（Pion DTLS `v4.0.4` 优先 `X25519MLKEM768`） |
+| **运行容器镜像** | `scratch`（`chirp-server:0.14.0`）、LiveKit `v1.14.1`、SWAG `5.10.0-ls503` | 非特权 UID `65532:65532`、只读根文件系统、`cap_drop: [ALL]`、`logging: { driver: none }` |
 
 ::: info 关于已移除依赖与传递性依赖的透明披露
 1. **彻底移除 `vodozemac` 与 V5 经典套件**：源码树与 `Cargo.lock` 中已完全清除 V5 时代的 `vodozemac`、X25519 / Ed25519 业务身份、Passkeys / WebAuthn 以及 AES-128-GCM 媒体加密路径。
@@ -51,7 +52,7 @@ description: Chirp V6（提交 bc5aacf）源码级安全扫描与后量子加密
 ## 客观残留风险与已知边界
 
 1. **尚未进行第三方安全审计**：虽已尽量依赖未修改的上游 OpenMLS 与标准库并配备自动化向量，但仍不具备独立安全公司出具的正式审计报告。
-2. **外层通道仍依赖传统网络传输**：外层公网 HTTPS（Nginx 证书与 TLS 协商）与 WebRTC DTLS-SRTP/ICE 遵循各自标准栈；后量子机密性与认证由**内层自建 PQ TLS 1.3 隧道**与**端到端 OpenMLS `0x0022` / 语音帧加密**提供。
+2. **外层公网 HTTPS 与媒体传输回退边界**：外层公网 HTTPS（Nginx 证书与 TLS 协商）仍遵循通用互联网证书与 TLS 栈；WebRTC DTLS-SRTP 媒体跳在 Apple / Android / Windows + LiveKit `1.14.1` 组合下已优先协商 **DTLS 1.3 混合后量子 `X25519MLKEM768`**（`0x11ec`），但为保持互操作性仍允许回退到经典 `X25519`。核心控制面与通信内容的纯后量子机密性与认证，依然由**内层自建 PQ TLS 1.3 隧道**（`ML-KEM-1024 + ML-DSA-87`）与**端到端 OpenMLS `0x0022` / 语音帧加密**独立担保。
 3. **元数据与作恶站点限制**：端到端加密不隐藏站点可见的账号登录、房间成员关系、入房时间、消息/文件密文长度与流量节律；面对作恶站点分裂名单或隐瞒撤销，仍依赖成员在「安全等级受限」时主动核对名单与完成房内 PQ-SAS。
 4. **原生 WebRTC 底层 ABI 耦合**：Apple `ChirpVoiceReceiver.mm` 与 Android `voice_receiver.cpp` 依赖锁定版本的 WebRTC 内部 C++ ABI / 虚表布局，每次升级 LiveKit 或 WebRTC 时必须同步复核源码并重跑真机语音测试。
 5. **离线恢复文件与密码保管**：`.chirpkey`（含自动生成的 20 位恢复密码文本）与 `.chirproot` 采用 Argon2id（64 MiB / 3 轮 / 4 并行）保护；若备份文件与恢复密码存放在同一位置同时失窃，则等同明文失陷，务必分开保管。

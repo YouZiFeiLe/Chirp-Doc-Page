@@ -43,7 +43,6 @@
 | `CLIENT_ADMIN_TARGET_CHANGED` | 管理对象已变化。请刷新后重新核对。 | The item you reviewed changed. Refresh and check it again. |
 | `CLIENT_ADMIN_RESULT_UNCERTAIN` | 无法确认操作结果。请先刷新核对，避免重复操作。 | The result is uncertain. Refresh and check before trying again. |
 | `CLIENT_ADMIN_BAN_DENIED` | 服务器拒绝封禁。请核对管理权限，并确认仍有可用的管理员。 | The server declined the ban. Check your permissions and make sure an administrator will still have access. |
-| `CLIENT_ACCOUNT_DELETION_UNAVAILABLE` | 这个站点暂不支持删除账号，请联系站点管理员。 | This server does not support account deletion yet. Contact its administrator. |
 | `LAST_ADMIN` | 无法删除站点最后一个可用的管理员账号。 | The server must keep at least one active administrator account. |
 | `CLIENT_ACCOUNT_DELETION_UNCERTAIN` | 未收到删除确认。请先核对账号状态，再决定是否重试。 | Deletion was not confirmed. Check your account status before trying again. |
 | `CLIENT_INVALID_RESPONSE` | 服务器没有返回有效响应 | The server returned an invalid response. |
@@ -65,7 +64,7 @@
 | `CLIENT_AUDIO_CONTROL_BUSY` | 音频操作尚未完成，请稍后重试。 | Wait for the current audio operation to finish. |
 | `CLIENT_AUDIO_DEVICE_CHANGE_FAILED` | 无法切换音频设备，请检查设备连接。 | Could not change the audio device. Check its connection. |
 | `CLIENT_MICROPHONE_TEST_FAILED` | 麦克风测试未完成，请停止后重试。 | The microphone test could not finish. Stop it and try again. |
-| `CLIENT_AUDIO_TAKEN_OVER` | 其他应用占用了音频，已自动离开房间。你可以手动重新加入。 | Another app took over audio, so you left the room. Rejoin when you're ready. |
+| `CLIENT_AUDIO_TAKEN_OVER` | 检测到其他通话或麦克风被占用，已自动离开房间。你可以手动重新加入。 | You left the room because of another call or a microphone conflict. Rejoin when you're ready. |
 | `CLIENT_MICROPHONE_ENCRYPTOR_NOT_READY` | 麦克风加密器未就绪 | The microphone encryptor is not ready. |
 | `CLIENT_REMOTE_TRACK_UNENCRYPTED` | 已拒绝未端到端加密的音轨 | An audio track without end-to-end encryption was rejected. |
 | `CLIENT_VOICE_DISCONNECTED` | 语音连接已断开，请重新加入 | The voice connection was lost. Please rejoin. |

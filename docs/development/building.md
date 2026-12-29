@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: 从源码构建 Chirp V6 Go 服务端与共享 Rust 核心，启动临时本机测试站，并运行竞态测试、SQLite 校验、跨语言向量与 10 人可否认性模拟。
 ---
 
@@ -13,9 +13,13 @@ description: 从源码构建 Chirp V6 Go 服务端与共享 Rust 核心，启动
 | 工具 | 仓库锁定版本 / 说明 |
 | --- | --- |
 | **Go** | **`1.27.5`**（[`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod)）；[`scripts/go.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/go.sh) 默认缓存于 `.build/go-mod` 与 `.build/go-cache` |
-| **Rust** | **`1.100.1`**（[`rust-toolchain.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml)），附 Cargo 与 `cc`；Go 跨语言互通测试通过 C 桥编译 [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) |
+| **Rust** | **`1.101.0`**（[`rust-toolchain.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml)），附 Cargo 与 `cc`；Go 跨语言互通测试通过 C 桥编译 [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) |
 | **Python 3** | `3.12+` 推荐（准备依赖、运行跨端测试脚本与项目自检脚本） |
 | **Docker** | 运行 Linux `amd64` 镜像测试与 [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) 构建（Apple Silicon 需开启 amd64 模拟支持） |
+
+::: tip SQLite 驱动与 `modernc.org/libc` 版本配对
+Go 服务端使用纯 Go 的 `modernc.org/sqlite v1.64.0`（SQLite `3.54.1`），其配套的 `modernc.org/libc v1.80.1` 须严格遵循上游驱动 `go.mod` 中声明的配对版本，**不要**单独超前升级 `modernc.org/libc`，以免在运行期触发 ABI 偏移或测试回归。
+:::
 
 ## 二、编译并在空目录启动本机临时站
 

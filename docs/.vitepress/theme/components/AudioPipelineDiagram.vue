@@ -48,8 +48,8 @@ const isEn = computed(() => lang.value.startsWith('en'))
         <path d="M 446 72 L 462 72" class="diag-line-brand" marker-end="url(#aud-arrow)" />
 
         <rect x="464" y="24" width="134" height="96" rx="8" class="diag-slot-1" />
-        <text x="531" y="48" text-anchor="middle" class="diag-badge-title">{{ isEn ? '4. LiveKit SFU' : '4. LiveKit 单连接' }}</text>
-        <text x="531" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? '7882/UDP direct' : '7882/UDP 直连转发' }}</text>
+        <text x="531" y="48" text-anchor="middle" class="diag-badge-title">{{ isEn ? '4. LiveKit 1.14.1' : '4. LiveKit 1.14.1' }}</text>
+        <text x="531" y="67" text-anchor="middle" class="diag-node-sub">{{ isEn ? '7882/UDP · DTLS 1.3 PQ' : '7882/UDP · DTLS 1.3 后量子' }}</text>
         <text x="531" y="83" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'TOC visible & authed' : '首字节 TOC 公开但受认证' }}</text>
         <text x="531" y="99" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'No SFU key access' : 'SFU 无房间解密密钥' }}</text>
         <text x="531" y="113" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Manual track subscribe' : '按名单手动订阅音轨' }}</text>

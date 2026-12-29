@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Verify Chirp V6 container mounts and discovery manifest, generate the site connection code, bootstrap the first administrator with 96-hex SHA-384 confirmation, and run the two-account room check.
 ---
 
@@ -125,8 +125,8 @@ Approved. Confirm the verified account backup on the device to activate.
 
 ### Activate & Sign In on the Original Device
 
-1. Return to the applicant device and click **Unlock & Sign In**. The client submits the verified-backup activation proof and opens the lobby.
-2. Confirm **Admin** (iOS/iPadOS) or **Space Management** (macOS) appears along with the default room (`friends`).
+1. Return to the applicant device and click **Check Status** (the page switches to an explicit **Approved** confirmation state with **Activate & Sign In** / **Unlock & Sign In**). Submitting the verified-backup activation proof unlocks your lobby session.
+2. Confirm **Admin** (iOS/iPadOS/Android) or **Space Management** (macOS/Windows) appears along with the default room (`friends`).
 
 ::: danger One-Time Bootstrap Slot
 - Once `chirp admin bootstrap` commits, the host bootstrap slot is **permanently consumed**.

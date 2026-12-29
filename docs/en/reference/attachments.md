@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: "Chirp V6 room attachment transfer specification: dual-path delivery, roster-bound CBOR descriptors & AAD formulas, 256 KiB encrypted records vs. 1 MiB outer chunks, quotas, voice-first throttling, and 15-minute lifecycle."
 ---
 
@@ -53,7 +53,7 @@ nonce(i)   = 0x00000000 || uint64_be(i)
 | **Image Preview** | JPEG / PNG / HEIC / HEIF / WebP / GIF, ≤ `20 MiB` and ≤ `60 MP` (larger images up to 100 MiB transfer as regular files; animated previews decode frame 0 only) |
 | **Client Local Cache** | Per-visit cap of **`512 MiB` / `1,000` items** by ciphertext size; exceeding cap drops the file key without breaking chat sequence or voice |
 | **Client Concurrency** | Max `1` active upload (`16` queued); max `2` concurrent downloads (`1` auto-download slot) |
-| **Send UX** | macOS begins encrypting and uploading immediately after confirming in the native file picker; iOS/iPadOS presents a confirmation sheet first |
+| **Send UX** | **Unified across all four platforms (macOS, iOS/iPadOS, Windows, Android)**: selecting a photo or file in the system picker immediately starts encrypted upload without an extra recipient-review sheet; if the formal roster changes mid-pick, the send stops and asks you to pick again |
 | **Server Quotas** | Active ciphertext ≤ **`512 MiB`/room**, ≤ **`4 GiB`/site**; metadata ≤ `256`/room, ≤ `4,096`/site; max `16` concurrent chunk transfers and `4,096` in-memory tickets |
 | **Voice-First Throttling (Apple)** | Normally `8 MiB/s` up & down; throttles to **`512 KiB/s`** when any unmuted subscribed track shows poor quality or jitter `≥ 40 ms`; pauses automatically on `lost` quality or non-`active` calls |
 

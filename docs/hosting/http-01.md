@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-13T19:13:46+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: 使用 Chirp V6 根目录 compose.yaml 内置的 SWAG（Nginx + Certbot）通过 HTTP-01 自动申请并续期 Let's Encrypt 证书。
 ---
 
@@ -44,7 +44,7 @@ sh deploy/start.sh
 
 脚本会依次执行以下动作：
 1. 校验挂载目录不是符号链接、无残留 `.initializing` 或冲突容器/卷。
-2. 拉取 `chirp-server`、`livekit-server:v1.13.11` 与 `linuxserver/swag:5.10.0-ls503`。
+2. 拉取 `chirp-server`、`livekit-server:v1.14.1` 与 `linuxserver/swag:5.10.0-ls503`。
 3. 如为空站点，在 `--network none` 的一次性容器中执行 `chirp init`，生成第一代站点证书、数据库 `data/chirp.db`、`data/keys/livekit.keys`，并将加密根备份和随机口令写入 `root-backup/`。
 4. 创建 `65532:65532` 权限的 `log/` 目录并执行 `docker compose up -d --no-build --pull never --wait --wait-timeout 600`。
 

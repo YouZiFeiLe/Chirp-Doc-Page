@@ -19,6 +19,7 @@ import GroupStateMachineDiagram from './components/GroupStateMachineDiagram.vue'
 import AdminSessionCascadeDiagram from './components/AdminSessionCascadeDiagram.vue'
 import HomeArchitectureShowcase from './components/HomeArchitectureShowcase.vue'
 import RoomSecurityAndRotationDiagram from './components/RoomSecurityAndRotationDiagram.vue'
+import MediaDtlsHybridDiagram from './components/MediaDtlsHybridDiagram.vue'
 import DocUpdatedMeta from './components/DocUpdatedMeta.vue'
 
 export default {
@@ -27,6 +28,7 @@ export default {
     app.component('DocUpdatedMeta', DocUpdatedMeta)
     app.component('HomeArchitectureShowcase', HomeArchitectureShowcase)
     app.component('RoomSecurityAndRotationDiagram', RoomSecurityAndRotationDiagram)
+    app.component('MediaDtlsHybridDiagram', MediaDtlsHybridDiagram)
     app.component('NetworkTopologyDiagram', NetworkTopologyDiagram)
     app.component('PqTunnelDiagram', PqTunnelDiagram)
     app.component('AuthAndJoinSequence', AuthAndJoinSequence)

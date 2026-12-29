@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Chirp V6 Site PKI offline root & online generations, COSE_Sign1 device certificate chains (≤8), two QR URI formats, bounded CBOR-seq authorization directory, Trust Store v1 (48B root_hash & account notes), in-room PQ-SAS, local Remove Trust, read-only Blacklist, and self-service account deletion.
 ---
 
@@ -89,7 +89,8 @@ The encrypted friend table has evolved into **Trust Store v1**, still AES-256-GC
 
 - **Self-Revoking Another Device (`/revoke`)**: Another valid device on your account signs a `revoke` COSE statement (cannot revoke the currently active device). **Revoking a parent device never cascades to child devices it already issued**—check and revoke children individually if a parent is lost.
 - **Admin Bans**: `/admin/ban-device` permanently disables one device; `/admin/ban-account` permanently bans the entire account (blocking `.chirpkey` recovery). Both are irreversible and cannot remove the site’s last usable admin device.
-- **Self-Service Account Deletion (`POST /account/delete/challenge` + `POST /account/delete`)**: Available on macOS under *Account & Settings → Delete Account*. The signed-in device completes a fresh 60s TLS-bound ML-KEM-1024 challenge (`128 B` cap). If you are the last usable admin, Go rejects it with **`409 LAST_ADMIN`**; otherwise the `erase_member` trigger wipes profile, avatar, devices, applications, encrypted sync data, uploaded attachments, and recipient rows while freeing your nickname and retaining only unlinked 48B SHA-384 digests in `retired_identifiers` to block identifier/key reuse.
+- **Self-Service Account Deletion (`POST /account/delete/challenge` + `POST /account/delete`)**: Available across **all four official platforms (macOS, iOS/iPadOS, Windows, and Android)** under *Account & Settings → Delete Account*. The signed-in device completes a fresh 60s TLS-bound ML-KEM-1024 challenge (`128 B` cap). If you are the last usable admin, Go rejects it with **`409 LAST_ADMIN`**; otherwise the `erase_member` trigger wipes profile, avatar, devices, applications, encrypted sync data, uploaded attachments, and recipient rows while freeing your nickname and retaining only unlinked 48B SHA-384 digests in `retired_identifiers` to block identifier/key reuse.
+  - **Strict CBOR `null` Receipt**: To prevent a dropped connection or legacy gateway response from erasing local credentials before server deletion commits, `200 /account/delete` returns an exact 1-byte **CBOR `null` (`0xf6`)** receipt instead of an empty `{}` map. Whenever the client does not receive that exact `null` receipt (`CLIENT_ACCOUNT_DELETION_UNCERTAIN`), it preserves local identity and disables auto sign-in until the user verifies account state.
 
 ---
 

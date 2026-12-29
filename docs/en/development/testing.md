@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: "Chirp V6 isolated integration scripts and pre-release manual QA checklist: auth/login integration, Docker 10-member calls, 3-device QA flow, coverage limits, and pre-commit checks."
 ---
 
@@ -29,13 +29,18 @@ With Apple dependencies, iOS 27+ simulators, Docker, and OpenSSL (`req -addext`)
    python3 scripts/test-apple-peers.py
    ```
 
-4. **Go ↔ Apple Smooth-Join Fixtures & Demo Site Check**:
+4. **Go ↔ Apple Smooth-Join Fixtures, Demo Site & Static Route Checks**:
    ```sh
    sh scripts/go.sh test -count=1 -v -run 'TestReportWireSample|TestAdditionWireSample|TestSwitchWireSample' ./internal/group
    sh scripts/go.sh test -race -count=1 -v -run 'TestDemoReview' ./internal/testv6
    swift test --package-path Client/apple \
      --filter 'waitingMatchesGoSnapshotsAndReportBytes|additionMatchesGoTargetAndPairBytes|switchAndPermitsMatchGoBytes'
    ```
+   Static route verification now covers **82** inner tunnel paths (adding `/account/delete/challenge` and `/account/delete`).
+
+5. **WebRTC DTLS 1.3 Hybrid PQ (`X25519MLKEM768`) Verification**:
+   - Against **`livekit/livekit-server:v1.14.1`** and the matching Go gateway, verify all three platforms send `Chirp-Media-SDK: swift | android | windows` on `/room/signal` and negotiate **`DTLS 1.3 (0xFEFC)` + `X25519MLKEM768 (0x11ec)`** (`1120`-byte server share in `ServerHello`).
+   - On Windows, run verification with `-RequireHybridDTLS` alongside classical `X25519` fallback peer interop; on Android and Apple, verify `150.7871.10` + FFI `0.20.0` handshakes on device.
 
 ## 2. Three-Device End-to-End Manual QA Checklist
 
@@ -43,16 +48,16 @@ Prepare a fresh test site and three devices on three distinct accounts (Admin Al
 
 ### Phase 1: Site Setup, Bootstrap, Profiles & Device Handoff
 - [ ] Initialize site, verify `chirp.db`, `data/keys/1/`, `livekit.keys`, offline `.chirproot`, and `chirp invite` root fingerprint.
-- [ ] Bootstrap first admin: save `.chirpkey` and the auto-generated 20-char recovery password `.txt` separately, intentionally select a mismatched file first to verify read-back rejection, then select the real file and wait out the 5-second countdown before submitting; approve via `chirp admin bootstrap` (96-hex fingerprint) and activate on the original device.
-- [ ] Confirm bootstrap cannot run twice; test closing registrations, passworded rooms, and **macOS self-service account deletion** on a disposable member (confirm nickname release, old `.chirpkey` invalidation, and `409 LAST_ADMIN` protection on the final admin).
+- [ ] Bootstrap first admin: save `.chirpkey` and the auto-generated 20-char recovery password `.txt` separately, intentionally select a mismatched file first to verify read-back rejection, then select the real file and wait out the 5-second countdown before submitting; approve via `chirp admin bootstrap` (96-hex fingerprint) and confirm the **Check Status → Approved → Activate & Sign In** flow on the original device.
+- [ ] Confirm bootstrap cannot run twice; test closing registrations, passworded rooms, and **self-service account deletion across all four platforms (macOS, iOS/iPadOS, Windows, Android)** on disposable accounts (confirm exact CBOR `null` receipt on `200 /account/delete`, nickname release, old `.chirpkey` invalidation, and `409 LAST_ADMIN` protection on the final admin).
 - [ ] Relaunch and cancel biometric unlock to verify auth does not bypass; test landscape/portrait/oversized avatar upload & removal without altering account private notes or fingerprints.
 - [ ] Pair a backup admin device and test Space Management; practice `.chirpkey` recovery on a member account and confirm old devices remain until manually revoked.
 
 ### Phase 2: Three-Device Direct Auto-Join, In-Room SAS, Seamless Rotation & Files
 - [ ] Alice and Bob join directly without pre-call friend adds (mic ON by default), confirm amber “Security Level Restricted” and send `"before join"`; complete in-room 3×4-digit PQ-SAS with account note and verify the green “Security Level Ready” upgrade and recovery chime.
 - [ ] Carol joins the verified room directly: verify Alice and Bob hear the bilingual downgrade warning (replacing regular join chime, uplink held ≤ `300 ms`), the banner drops to Restricted, and Carol never sees `"before join"`. Complete in-room PQ-SAS to restore green; test local **Remove Trust** and confirm it hides the note and drops the banner **without interrupting the call**.
-- [ ] **Voice & Seamless Rotation**: Speak across two 60s automatic rotations (>2 minutes) verifying zero audio dropout and steady green/mic badges; test per-peer volume (`65%`, >100% keeping cues at 100%, `0%` mute) and protective mute (screen lock, external headset swap, Mac close-mutes, Android earpiece↔speaker preserving mic).
-- [ ] **Chat & Files**: Send an exact `4096 B` non-blank message, then verify `4097 B` preserves draft; send an empty file, an image, and a `> 1 MiB` file (Mac direct send vs. iOS confirmation sheet), checking pause/resume, voice-first throttling, byte-identical export, and `Confirmed / Waiting / Skipped` counters.
+- [ ] **Voice & Seamless Rotation**: Speak across two 60s automatic rotations (>2 minutes) verifying zero audio dropout and steady green/mic badges; test per-peer volume (`65%`, >100% keeping cues at 100%, `0%` mute) and per-platform audio boundaries (desktop close-window mutes, Android screen-lock & external headset swap mute while earpiece↔speaker preserves mic, and **iOS/iPadOS screen-lock/background keeps mic active while incoming/outgoing cellular or system calls or mic preemption auto-leave the room and other media apps mix cleanly**).
+- [ ] **Chat & Files**: Send an exact `4096 B` non-blank message, then verify `4097 B` preserves draft; send an empty file, an image, and a `> 1 MiB` file (verifying immediate direct send on all four platforms and safe re-pick cancellation if the formal roster changes mid-pick), checking pause/resume, voice-first throttling, byte-identical export, and `Confirmed / Waiting / Skipped` counters.
 - [ ] **Kick, Takeover & Permanent Revocation**: Kick Carol, send `"after leave"`, verify old entry receives nothing; on a disposable test device verify session takeover and permanent self-revocation (revoked/banned devices appear in the read-only Blacklist and cannot sign in again).
 
 ## 3. Respecting What Each Suite Actually Covers

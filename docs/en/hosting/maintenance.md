@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: Chirp V6 routine upgrades, offline 1-year post-quantum online certificate rotation, consistent backups, interrupted operation forensics, read-only SQLite checks, and three-history migration verification.
 ---
 
@@ -17,7 +17,7 @@ This guide covers the four high-impact lifecycle operations for a Chirp V6 deplo
 
 ### Before Upgrading
 
-1. **Check compatibility**: Confirm server and client versions align (latest requires SQLite `schema 102`, `profile: chirp-room-security-v1`, and `chirp-voice-tree-v2`; no in-place upgrade from `schema 101`).
+1. **Check compatibility & upgrade the server before clients**: Confirm server and client versions align (latest requires SQLite `schema 102`, `profile: chirp-room-security-v1`, and `chirp-voice-tree-v2`; no in-place upgrade from `schema 101`). Always upgrade the Go gateway (`app`) and **`livekit/livekit-server:v1.14.1`** **before** distributing `2026.12.26+` clients — newer clients send the optional `Chirp-Media-SDK` header on `/room/signal` (which older gateways reject with `400`) and expect an exact CBOR `null` receipt from `/account/delete` (older gateways returned `{}`).
 2. **Start Maintenance Window**: Enable maintenance in Space Management so active calls, pairings, and file transfers drain cleanly.
 3. **Take an off-box consistent backup**: Record current image digests, key generation, and follow [Consistent Backups & Read-Only Checks](#backup-and-check).
 4. **Compare running vs planned images** (CI-managed hosts write `.image.env`, which plain `docker compose up` does **not** load automatically — pass both `--env-file` flags):

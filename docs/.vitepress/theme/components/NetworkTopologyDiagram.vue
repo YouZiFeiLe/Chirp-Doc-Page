@@ -81,8 +81,8 @@ const mode = ref<'builtin' | 'existing'>('builtin')
         <text x="596" y="143" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'scratch RO container · UID 65532 · log none' : 'scratch 只读镜像 · UID 65532 · 关闭容器日志' }}</text>
 
         <rect x="466" y="168" width="260" height="72" rx="7" class="diag-node" />
-        <text x="596" y="190" text-anchor="middle" class="diag-node-title">{{ isEn ? 'LiveKit SFU (livekit :7880 internal)' : 'LiveKit SFU（livekit :7880 仅内网）' }}</text>
-        <text x="596" y="208" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Single PeerConnection · 7882/UDP Media' : '单 PeerConnection · 7882/UDP 语音直连' }}</text>
+        <text x="596" y="190" text-anchor="middle" class="diag-node-title">{{ isEn ? 'LiveKit v1.14.1 SFU (livekit :7880)' : 'LiveKit v1.14.1 SFU（livekit :7880 内网）' }}</text>
+        <text x="596" y="208" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'DTLS 1.3 X25519MLKEM768 · 7882/UDP' : 'DTLS 1.3 X25519MLKEM768 · 7882/UDP' }}</text>
         <text x="596" y="225" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'No public /rtc · No TURN / TCP / STUN' : '公网不开放 /rtc · 禁 TURN / TCP 回退' }}</text>
 
         <rect x="466" y="256" width="125" height="56" rx="6" class="diag-storage" />
@@ -108,7 +108,7 @@ const mode = ref<'builtin' | 'existing'>('builtin')
 
         <path d="M 172 204 L 218 204 L 218 232 L 434 232 L 434 204 L 464 204" class="diag-line-brand diag-line-dashed" marker-end="url(#net-arrow-brand)" />
         <text x="326" y="248" text-anchor="middle" class="diag-edge-label-strong">
-          {{ isEn ? '7882/UDP Direct Voice (bypasses Nginx, per-frame E2EE)' : '7882/UDP 语音直连（绕过 Nginx，逐帧后量子端到端加密）' }}
+          {{ isEn ? '7882/UDP Direct Voice (DTLS 1.3 X25519MLKEM768 + per-frame E2EE)' : '7882/UDP 语音直连（DTLS 1.3 X25519MLKEM768 + 逐帧端到端加密）' }}
         </text>
 
         <path d="M 528 150 L 528 254" class="diag-line-muted" />

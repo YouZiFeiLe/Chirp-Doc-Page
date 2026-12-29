@@ -1,12 +1,12 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
+updatedAt: '2026-12-29T03:00:00+08:00'
 description: "Chirp V6 system architecture overview: single-host topology, nested post-quantum TLS 1.3 tunnel with mandatory chirp-room-security-v1 pinning, route boundaries, eligibility auto-admission, four event/query streams, SQLite schema 102, and restart semantics."
 ---
 
 # System Architecture & PQ Tunnel
 
-Chirp V6 is designed around three principles: **single-host operability, end-to-end post-quantum authentication, and strict client-side content encryption**. A standard self-hosted deployment runs the Go core server `app` (outer gateway, inner post-quantum TLS 1.3 tunnel, and a single [SQLite](https://en.wikipedia.org/wiki/SQLite) `schema 102` database) alongside LiveKit `v1.13.11` as a blind media [SFU](https://en.wikipedia.org/wiki/WebRTC), fronted by Nginx (or bundled SWAG) for public HTTPS.
+Chirp V6 is designed around three principles: **single-host operability, end-to-end post-quantum authentication, and strict client-side content encryption**. A standard self-hosted deployment runs the Go core server `app` (outer gateway, inner post-quantum TLS 1.3 tunnel, and a single [SQLite](https://en.wikipedia.org/wiki/SQLite) `schema 102` database) alongside LiveKit `v1.14.1` as a blind media [SFU](https://en.wikipedia.org/wiki/WebRTC), fronted by Nginx (or bundled SWAG) for public HTTPS.
 
 <NetworkTopologyDiagram />
 
@@ -38,10 +38,21 @@ The inner PQ tunnel terminates between **the client device and the Go server**, 
 | --- | --- | --- |
 | **Profile & Identity** | `/session/profile`, `/register`, `/recover`, `/request`, activation & login, `/logout`, `/account/delete*`, `/me`, `/devices`, `/revoke`, `/status`, `/status/targets`, `/sas/*`, `/pair*`, `/sync/*`, `/profile*` | `GET /.well-known/chirp/v6`, `GET /v6/tunnel` (WSS upgrade), `GET /livez`, `GET /healthz`, static Coast homepage `/` & `/assets/*` |
 | **Rooms & Chat** | `/state`, `/events`, `/room/preflight`, `/room/reserve`, `/room/heartbeat`, `/room/leave`, `/room/events`, `/room/group/*` (eligibility, pairwise setup, rekeying, encrypted trust reports, permits, chat) | **None** (strictly confined inside the tunnel) |
-| **Voice Media** | `/room/signal` (bidirectional 4-byte length-prefixed protobuf proxied by Go to internal `ws://livekit:7880/rtc/v1`) | Direct client ↔ LiveKit `7882/UDP` WebRTC media (per-frame PQ-derived AES-256-GCM); `/rtc` is never publicly exposed |
+| **Voice Media** | `/room/signal` (bidirectional 4-byte length-prefixed protobuf with optional `Chirp-Media-SDK` header, proxied by Go to internal `ws://livekit:7880/rtc/v1`) | Direct client ↔ LiveKit `7882/UDP` WebRTC media (transport prefers **DTLS 1.3 + `X25519MLKEM768`**, content independently encrypted per frame with PQ-derived keys); `/rtc` is never publicly exposed |
 | **Attachments** | `/files/*` (reserve, catalog, tickets, progress, pause, complete, cancel, receipt, `/files/events`) plus encrypted descriptors & thumbnails inside chat | Client ↔ Nginx ↔ Go `PUT/GET /v6/transfers/{64-hex}/chunks/{index}` (single-use HMAC tickets, ≤ `1 MiB` ciphertext chunks, `Range 206`) |
 | **Administration** | `/admin/*` (4 read endpoints + 14 write endpoints with 428 confirmation) | Host-local CLI only (`chirp init`, `init-demo`, `invite`, `admin bootstrap`, `rotate-online-key`); outer `/admin` returns `404` |
 | **Clock Sync** | — | Direct [NTP](https://en.wikipedia.org/wiki/Network_Time_Protocol) `123/UDP` (drift > 2s blocks login and device pairing) |
+
+## WebRTC Media Transport & Hybrid PQ DTLS 1.3 {#media-dtls-pq}
+
+Alongside the pure post-quantum `ML-KEM-1024 + ML-DSA-87` inner control tunnel, Chirp also upgrades the direct `7882/UDP` WebRTC media hop between clients and the LiveKit SFU to **[DTLS 1.3 (RFC 9147)](https://www.rfc-editor.org/rfc/rfc9147.html)** with hybrid post-quantum **[`X25519MLKEM768` (RFC 10024)](https://www.rfc-editor.org/rfc/rfc10024.html)** key exchange ([IANA TLS Supported Groups](https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8) code point `0x11ec`):
+
+<MediaDtlsHybridDiagram />
+
+- **Strict SDK header mapping on `/room/signal`**: When opening `/room/signal`, clients may send an optional single lowercase header `Chirp-Media-SDK` (`swift`, `android`, or `windows`). Go gateway [`internal/httpapi/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go) maps it onto LiveKit’s `ClientInfo.SDK` enum (`SWIFT`, `ANDROID`, and `GO`, since Windows media runs on the LiveKit Go SDK). The raw header is never forwarded and never grants authorization; omitting it defaults to `UNKNOWN`, while empty, duplicate, or unknown values fail with `400`.
+- **LiveKit `1.14.1` hybrid PQ server answer**: Recognizing those SDKs, LiveKit `v1.14.1` answers as DTLS Server on `7882/UDP` and selects **`DTLS 1.3 (0xFEFC)`** plus **`X25519MLKEM768 (0x11ec)`** (sending a `1120`-byte hybrid server key share in `ServerHello`).
+- **Three-platform stacks & classical fallback**: Apple and Android rely on WebRTC `150.7871.10` default groups; Windows builds its private media engine via [`Client/windows/scripts/Prepare-LiveKit.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Prepare-LiveKit.py) with **Pion DTLS `v4.0.4`** preferring `X25519MLKEM768 → X25519 → P-256 → P-384`. All three platforms retain classical `X25519` fallback for interoperability.
+- **Strictly orthogonal to voice E2EE**: Hybrid PQ DTLS 1.3 protects the **client-to-SFU transport hop** (SRTP key establishment and harvest-now-decrypt-later mitigation). Every Opus voice frame is already independently encrypted end-to-end under **OpenMLS `0x0022` + the 16-level binary key tree** before leaving the device—LiveKit never sees plaintext audio, and DTLS group selection cannot weaken E2EE.
 
 ## Eligibility Auto-Admission, Smooth Staging & Four Streams
 
@@ -88,4 +99,4 @@ The server stores all persistent state in a single WAL-mode SQLite database with
 
 ---
 
-**Source references**: [`internal/httpserver/tunnel.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go) · [`internal/httpapi/server.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [`internal/httpapi/directory.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [`internal/store/schema.sql`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) · [`internal/store/account_deletion.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/account_deletion.go) · [`internal/group/hub.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go)
+**Source references**: [`internal/httpserver/tunnel.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go) · [`internal/httpapi/server.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [`internal/httpapi/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go) · [`internal/httpapi/directory.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [`internal/store/schema.sql`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) · [`internal/store/account_deletion.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/account_deletion.go) · [`internal/group/hub.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go)
