@@ -54,6 +54,6 @@ npm run check:registry
 - `check:registry` queries Docker Hub directly to verify the image tag, platform, and digest—investigate any unexpected mismatch before updating pins.
 - When client error copy changes, run `npm run sync:errors`, review the diff in [errors.json](docs/.vitepress/data/errors.json), and rerun `npm run check:source` so API and deployment checks are not skipped after an error-catalog stop. Verify UI paths, request fields, and screenshots against the actual apps, then rebuild.
 
-The [OpenAI logo](https://openai.com/brand/) on the homepage belongs to OpenAI.
+The [OpenAI](https://openai.com/brand/) and Google Gemini marks shown on the homepage belong to OpenAI and Google, respectively.
 
 [Recent commits](https://github.com/YouZiFeiLe/Chirp-Doc-Page/commits/main) · [Star history](https://star-history.com/#YouZiFeiLe/Chirp-Doc-Page&Date) · [AGPL-3.0-only](LICENSE) · [Compliance & Legal Notice](COMPLIANCE.md)

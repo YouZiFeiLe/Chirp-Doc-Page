@@ -54,6 +54,6 @@ npm run check:registry
 - `check:registry` 会独立查询 Docker Hub，校验镜像标签、架构平台和摘要；一旦发现非预期变化，务必先查明来源再更新记录。
 - 客户端错误文案变动后，先执行 `npm run sync:errors` 并检查[错误提示表](docs/.vitepress/data/errors.json)的差异，再重跑 `npm run check:source` 以免校验在错误表处提前中断而漏查后续的接口与部署文件。请求字段、操作路径与截图仍需结合代码和真实客户端逐项复核，最后重新执行 `npm run build`。
 
-首页使用的 [OpenAI 标志](https://openai.com/brand/)归 OpenAI 所有。
+首页使用的 [OpenAI 标志](https://openai.com/brand/)与 Google Gemini 标志分别归 OpenAI 与 Google 所有。
 
 [仓库动态](https://github.com/YouZiFeiLe/Chirp-Doc-Page/commits/main) · [Star 历史](https://star-history.com/#YouZiFeiLe/Chirp-Doc-Page&Date) · [AGPL-3.0-only](LICENSE) · [合规与法律声明](COMPLIANCE.md)
