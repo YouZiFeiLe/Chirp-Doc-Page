@@ -2,13 +2,11 @@
 import { computed } from 'vue'
 import { quickLinks } from '../../shortcuts.mjs'
 import { useData, withBase } from 'vitepress'
-import { ArrowUpRight, AudioLines, CalendarCheck, Download, KeyRound, QrCode, Server } from '@lucide/vue'
+import { AudioLines, Server } from '@lucide/vue'
 
 const { lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
 const to = (path: string) => withBase((en.value ? '/en' : '') + path)
-const icons = [Download, QrCode, CalendarCheck, KeyRound]
-const tasks = quickLinks.slice(2).map((item, index) => ({ ...item, icon: icons[index] }))
 </script>
 
 <template>
@@ -18,30 +16,30 @@ const tasks = quickLinks.slice(2).map((item, index) => ({ ...item, icon: icons[i
         <span id="chirp-v6-知识库" class="old-bookmark" aria-hidden="true"></span>
         <span id="chirp-v6-documentation" class="old-bookmark" aria-hidden="true"></span>
         <span>{{ en ? 'Chirp V6 · Documentation' : 'Chirp V6 · 知识库' }}</span>
-        {{ en ? 'A room for friends.' : '和朋友，放心聊。' }}
+        {{ en ? 'Put a lock on your voice.' : '为你的声音加上一把锁。' }}
       </h1>
-      <p>{{ en
-        ? 'Have an invite? Jump right into your first call—or self-host a private site of your own. Voice, chat, and files stay protected by post-quantum end-to-end encryption, keeping the heavy math out of your way.'
-        : '收到朋友的邀请？几步就能打通第一通电话；想自己掌控一切，也可以亲手搭一座私密站点。语音、聊天与文件全程后量子端到端加密，复杂留给底层，轻松留给你们。' }}</p>
+      <p v-if="en" class="hero-lines">
+        <span class="hero-line">Joining an existing server? You’re just a few steps away.</span>
+        <span class="hero-line">Want full control? Deploying your own server is just as easy.</span>
+        <span class="hero-line">End-to-end post-quantum encryption for voice, chat, and files—complexity stays in Chirp, ease stays with you.</span>
+      </p>
+      <p v-else class="hero-lines">
+        <span class="hero-line">想加入一个现成的服务器？几步就可以搞定。</span>
+        <span class="hero-line">想自己掌控一切？也可以轻松部署一台服务器。</span>
+        <span class="hero-line">语音、聊天与文件全程后量子端到端加密，复杂留给 Chirp，轻松留给你们。</span>
+      </p>
       <div class="actions">
         <a :href="to(quickLinks[0].href)"><AudioLines :size="18" aria-hidden="true" />
-          {{ quickLinks[0].title[en ? 1 : 0] }}</a>
+          {{ en ? 'User guide' : '用户使用说明' }}</a>
         <a :href="to(quickLinks[1].href)"><Server :size="17" aria-hidden="true" />
-          {{ quickLinks[1].title[en ? 1 : 0] }}</a>
+          {{ en ? 'Deploy your own server' : '部署自己的服务器' }}</a>
       </div>
     </header>
-    <nav :aria-label="en ? 'Common tasks' : '常用操作'">
-      <a v-for="task in tasks" :key="task.href" :href="to(task.href)">
-        <component :is="task.icon" :size="19" aria-hidden="true" />
-        <span>{{ task.title[en ? 1 : 0] }}</span>
-        <ArrowUpRight :size="14" class="hint" aria-hidden="true" />
-      </a>
-    </nav>
   </div>
 </template>
 
 <style scoped>
-.welcome { container-type: inline-size; }
+.welcome { container-type: inline-size; margin-bottom: 18px; }
 .panorama {
   --sea: url('/images/tide-day.jpg');
   color: #fff;
@@ -74,14 +72,17 @@ const tasks = quickLinks.slice(2).map((item, index) => ({ ...item, icon: icons[i
 }
 .vp-doc .panorama p {
   color: #f4faff;
-  max-width: min(25em, 53%);
-  font-size: clamp(16px,1.84cqw,18px);
-  line-height: 1.72;
+  max-width: min(35em, 64%);
+  font-size: clamp(14.5px, 1.62cqw, 16.5px);
+  line-height: 1.75;
   margin: 16px 0 25px;
   text-wrap: pretty;
 }
+.hero-line {
+  display: block;
+}
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
-.vp-doc .actions a, .vp-doc .welcome nav a {
+.vp-doc .actions a {
   display: flex;
   justify-content: center;
   align-items: center;
@@ -91,8 +92,6 @@ const tasks = quickLinks.slice(2).map((item, index) => ({ ...item, icon: icons[i
   line-height: 1.38;
   text-decoration: none;
   min-height: 46px;
-}
-.vp-doc .actions a {
   padding: 10px 18px;
   background: #fff;
   color: #083d68;
@@ -102,23 +101,7 @@ const tasks = quickLinks.slice(2).map((item, index) => ({ ...item, icon: icons[i
 .vp-doc .actions a + a { color: #fff; background: rgba(9,46,78,.72); border-color: #b6d9f5; }
 .vp-doc .actions a:hover { background: #e2f1ff; color: #04335e; }
 .actions a:focus-visible { outline: 3px solid #ffda81; outline-offset: 4px; }
-.welcome nav {
-  margin-top: 10px;
-  display: grid;
-  gap: 0;
-  grid-template-columns: repeat(4,minmax(0,1fr));
-  padding-bottom: 1px;
-}
-.vp-doc .welcome nav a { min-height: 54px; color: var(--vp-c-text-1); border-radius: 10px; padding: 6px; }
-.welcome nav svg { color: var(--vp-c-brand-1); flex-shrink: 0; }
-.welcome nav .hint { color: var(--vp-c-text-3); }
-.vp-doc .welcome nav a:hover { color: var(--vp-c-brand-1); background: var(--doc-hover); }
-@container (max-width: 800px) {
-  .welcome nav .hint { display: none; }
-}
 @container (max-width: 640px) {
-  .welcome nav { grid-template-columns: 1fr 1fr; gap: 2px; margin-block: 7px; }
-  .vp-doc .welcome nav a { min-height: 46px; text-align: left; justify-content: flex-start; padding: 6px 10px; }
   .panorama {
     --horizon: clamp(192px, 48cqw, 275px);
     background-image: linear-gradient(to bottom, rgba(6,36,58,.02) 8px, rgba(6,36,58,.27) calc(var(--horizon) * .43), #0a2a44 var(--horizon)), var(--sea);
@@ -135,7 +118,6 @@ const tasks = quickLinks.slice(2).map((item, index) => ({ ...item, icon: icons[i
 }
 @container (max-width: 385px) {
   .vp-doc .panorama h1 { font-size: clamp(1.66rem, 9.55cqw, 2rem); }
-  .vp-doc .welcome nav a { font-size: 14px; padding-inline: 5px; gap: 7px; }
   .vp-doc .actions a { padding: 8px; flex: 1 1 auto; }
   .actions svg { display: none; }
 }

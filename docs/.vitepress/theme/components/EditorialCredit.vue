@@ -48,7 +48,7 @@ const { lang } = useData()
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 20px 0 14px;
+  margin: 26px 0 18px;
 }
 .dark .byline {
   --ink: #6ce1d0, #8ac8ff 48%, #d4adff;
