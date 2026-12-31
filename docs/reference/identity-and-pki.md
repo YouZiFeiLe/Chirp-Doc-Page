@@ -1,99 +1,117 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Chirp V6 站点 PKI 离线根与在线代次、COSE_Sign1 设备证书链（≤8）、两种二维码 URI、有限 CBOR-seq 授权目录、信任库 v1（48B 根摘要与账号级备注）、房内 PQ-SAS、本地移除信任、只读黑名单与自助删号规范。
+updatedAt: '2027-01-01T02:06:39+08:00'
+description: "从站点根和账号根讲到换机、短码、授权目录与好友表同步。为什么换了手机还得再核验，领取超时后该查什么？"
 ---
 
-# 站点 PKI、设备信任与同步
+# 站点身份、设备证书与好友核验
 
-Chirp V6 以 **显式后量子公钥基础设施（[PKI](https://zh.wikipedia.org/wiki/%E5%85%AC%E9%92%A5%E5%9F%BA%E7%A1%80%E8%AE%BE%E6%96%BD)）** 与 **分层信任模型** 支撑全站身份：站点拥有离线根与可轮换的在线代次，每位成员拥有独立的 ML-DSA-87 账号根与最深 8 层的 [COSE_Sign1（RFC 9052）](https://datatracker.ietf.org/doc/html/rfc9052) 设备证书链。在最新 `chirp-room-security-v1` 架构下，所有成员设备先凭服务端签名授权目录建立首次固定信任（[TOFU](https://zh.wikipedia.org/wiki/%E9%A6%96%E6%AC%A1%E4%BD%BF%E7%94%A8%E4%BF%A1%E4%BB%BB)），再按需在房间内通过四包承诺后量子短码（PQ-SAS）升级为人工核验状态。
+朋友换了手机，头像和昵称都没变，甚至还记得给你起的绰号。为什么你们在房间里又成了「未核验」？
 
-## 站点与账号两套后量子 PKI 体系
+**新手机能读回他给你的备注。你上次核验的，却是他的旧手机。** 这两件事分别记在你们自己的加密好友表里。先[和他再核对一次数字](/guide/rooms-and-friends#verify)，再来看设备之间是怎么认出彼此的。
+
+[连接码](#codes) · [给自己的设备配对](#pairing) · [好友核验](#sas) · [授权目录](#directory) · [好友表同步](#sync) · [撤销与删号](#revoke)
+
+## 换证、配对、恢复，分别要哪把钥匙？ {#roots}
+
+Chirp 有两套签发关系。站点根负责证明「连到的是哪一个站点」，账号根负责证明「这台设备属于哪个账号」。两边都用 ML-DSA-87 签名。
 
 <DeviceTrustTreeDiagram />
 
-### 1. 站点两级 PKI（离线根 → 1 年期在线代次）
+### 站点每年换什么 {#site}
 
-- **离线站点根（ML-DSA-87）**：仅在 `chirp init`（或 `chirp init-demo`）时生成，32 字节根种子立即经 Argon2id + AES-256-GCM 封装进离线的 `server-root.chirproot`；常驻服务容器从不持有站点根私钥。
-- **在线证书与委托（`generation = 1, 2, ...`）**：每次初始化或执行 `chirp rotate-online-key` 时，由离线根签发一份有效期 **1 个日历年** 的 `delegation.cose`（COSE_Sign1，受保护头 `{1: -50}`）以及配套的 `online.der` / `online.key`，再由在线私钥签署绑定该委托 SHA-384 摘要的 `manifest.cose`。
-- **单调代次防回退**：客户端按归一化后的 `(host, port)` 永久记住首次确认的 `sid`、`root` 公钥 SHA-384 指纹与已见最高 `generation`。正常轮换在线证书时 `chirp://connect` 连接码逐字不变；同一地址更换站点根、实例号或代次回退都会被客户端立刻拦截。
+初始化时，`chirp init` 默认把 32 字节的站点根种子加密保存在 `server-root.chirproot`。日常运行只用在线私钥。每次执行 `chirp rotate-online-key`，站点根都会为新一代在线公钥签发证书和委托，有效期为**一个日历年**。在线密钥再签署清单，把这份委托的摘要写进去。
 
-### 2. 账号根与三用途隔离的设备证书链（≤ 8 层）
+这样，管理员可以[按年换证](/hosting/renewal#dates)，成员继续用原来的连接码。客户端保留着本机站点记录时，会检查同一主机与端口的实例编号、根指纹和已经接受的最高代次。比如 Android 要在握手成功后才上调这个下限。换根、换实例或退回旧代次，都应该先找站点负责人确认。
 
-每个账号拥有 32 字节随机 `account_id`、ML-DSA-87 **账号根密钥**（仅存于注册/恢复时的本地操作与 `.chirpkey`，不保存在日常设备钥匙串中）以及 32 字节 **信任库同步密钥（`sync_key`）**。
+[签发文件和连接码](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) · [验证委托和清单](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/protocol.go) · [从 HTTPS 到内层握手](/reference/architecture#pq-tunnel)
 
-每台设备由账号根（注册/恢复首台）或本人已登记的有效上级设备（配对）签发一张 COSE_Sign1 设备证书，证书链从根到叶严格排列，**最大深度 8 张**；设备指纹定义为**末张完整 COSE 设备证书字节的 SHA-384（96 位十六进制）**。每张设备证书绑定三把用途严格隔离的公钥，服务端对所有在用与已注销公钥全局查重，防止同一公钥换号或混用：
+### 8 张证书是指最多 8 台设备吗？ {#device-keys}
 
-| 设备密钥对 | 算法 | 唯一允许的用途 |
-| --- | --- | --- |
-| **签发密钥（Sign）** | ML-DSA-87 | 为本人另一台硬件签发子设备证书；对本人其他设备签署永久撤销声明 `revoke` |
-| **登录密钥（Login）** | ML-KEM-1024 | 解封装服务端发来的激活、登录与自助删号挑战，结合 48B TLS 绑定值计算 HMAC-SHA384 |
-| **互认密钥（Peer）** | ML-KEM-1024 | 房内好友核验、本人新机配对的四包承诺 PQ-SAS，以及房间内两两 `pqKK` 握手 |
+这个上限只算一条链的深度。证书链最多 **8 张设备证书**。这里数的是从账号根到当前设备一共签了几次。电脑给两部手机分别签发证书，分出来的两条链一样长。已经到第 8 层时，用链短一些的有效设备配对，或[用账号备份恢复](/guide/devices#recover)。[备份里有什么](/reference/chirpkey)
 
-## 两种二维码与 URI 格式
+一次注册会生成账号编号、账号根和 32 字节的好友表同步密钥。每台设备另有三把私钥。设备证书用 [COSE_Sign1](https://www.rfc-editor.org/rfc/rfc9052.html#section-4.2) 把对应的公钥和站点、账号、设备、签发关系一起签下来。
 
-`chirp-room-security-v1` 已**移除房外好友核验二维码（`chirp://verify`）、好友搜索与独立成员目录**——好友核验一律在房间内完成。目前全站仅保留**两种**二维码 URI（二进制字段均为无填充 Base64URL，客户端单码上限 `4096` UTF-8 字节）：
+| 设备密钥 | 什么时候用 |
+| --- | --- |
+| 签发密钥，ML-DSA-87 | 给自己的新设备签证书，签署对本人其他设备的撤销声明 |
+| 登录密钥，ML-KEM-1024 | 回答激活、登录和删除账号时的挑战 |
+| 互认密钥，ML-KEM-1024 | 配对、好友短码核验，以及房间里两台设备之间的 `pqKK` 握手 |
 
-| URI 前缀 | 用途与查询字段 | 操作者必须亲自核对 |
-| --- | --- | --- |
-| `chirp://connect` | 连接站点：`v=6, origin, sid, root`（站点根公钥 SHA-384 指纹） | 通过独立信道逐字符核对站点 HTTPS 地址与区分大小写的 `root=` 指纹 |
-| `chirp://pair` | 本人新设备配对：`sid, origin, session, hash`（中继会话号与新机候选材料 SHA-384） | **只扫描自己本人控制的新硬件**，核对三组四位数字后签发子证书（切勿替好友扫码） |
+注册与恢复要先保存本次申请。首次激活前要保留申请设备上的记录和备份。管理员批准后，注册要回原设备[完成激活](/guide/first-call#activate)。普通账号须已激活且可用才能申请恢复。恢复获批后直接登录。激活和登录各用一次独立挑战。登录成功会取代同账号的上一次登录，包括它的入房资格。[登录与断线重连](/reference/api#reconnect) · [设备证书校验](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/identity.rs)
 
-::: tip 三种常见比对值切勿混淆
-- **服务器根指纹**：Base64URL 字符串，用于连接站点时核对 `root=`。
-- **完整设备证书指纹**：96 位十六进制字符，用于管理员审批注册/恢复与核对设备详情（房内显示的 12 位短指纹仅为其前缀缩写）。
-- **当次核验安全码**：三组四位数字（`0000`～`8191`，含前导零），由四包承诺 PQ-SAS 当次动态派生。
-:::
+## 哪个码交给谁？ {#codes}
 
-## 房内四包承诺 PQ-SAS 与本人设备配对
+| 用途 | 码里的内容 |
+| --- | --- |
+| [邀请成员连接站点](/hosting/verification#invite) · `chirp://connect` | `v=6`、公开 HTTPS 地址 `origin`、32 字节站点编号 `sid`、站点根公钥的 SHA-384 指纹 `root` |
+| [给自己的新设备授权](/guide/devices#pair) · `chirp://pair` | `sid`、`origin`、配对会话号 `session` 和新设备候选材料的 SHA-384 摘要 `hash`。只给自己的旧设备扫 |
+
+二进制字段写成无填充的 Base64URL。连接码里的 `root` 是指纹，发现接口还要给出完整公钥。保留 `origin` 的原样拼写。比如 `https://chat.example.org` 和显式写出 `:443` 的地址在本机共用一条主机记录，但签名和备份绑定的原文有区别。
+
+审批申请时，请对照申请号和**完整的 96 位十六进制设备指纹**。它来自链上最后一张完整证书的 SHA-384。通话页的 12 位前缀适合区分两台同名设备。要加好友，请直接在房间里发起核验。
+
+## 配对有两个五分钟 {#pairing}
+
+新手机先生成设备编号和三把密钥，出示配对码。已登录的旧电脑扫码，双方通过下面的[四包交换](#sas)显示三组数字。新机用候选材料摘要代替还不存在的证书指纹。交换额外绑定配对用途和本次会话号，派生一把临时密钥。
+
+1. **从发起配对算，最多 5 分钟。** 两端核对数字并各自确认。旧机验证新机的确认标签，复核自己的授权，签发证书。它用临时密钥和 AES-256-GCM 加密好友表同步密钥，把新设备编号作为附加认证数据。旧机记下新证书指纹，再调用 `/pair` 登记。新机核验旧机标签。双方要在这 5 分钟内通过中继完成领取码的交接，旧机只能发一次。
+2. **领取从登记时算，也有 5 分钟。** 新机向 `/pair/pickup` 提交 **32 字节领取码原文**。服务端用它的摘要查找记录。交付材料有效时，可以凭原码重复领取。两个时限会重叠。假如 15:00 开始，15:04 登记，新机得在 15:05 前拿到码。有了码，最晚可在 15:09 前领取。
+3. **领取后，还要登录。** 新机核对证书链、设备编号和三把公钥，解开同步密钥，暂存身份。按[平台提示](/guide/devices#finish-pairing)继续，用新机自己的登录密钥登录。配对不需要管理员再审，也不会把账号根种子交给新机。
+
+新机首次登录成功、该设备被撤销、账号被封禁或服务重启，都会清除对应的交付材料。**没领到，仍有可能登记成功。** 先在新机续办待领取的记录。登录后核对本机编号，**和本次配对的编号一致就完成了**。不必回旧机登录，那会取代新会话。新机确实没保存成功，再回旧机按编号和完整指纹查登记。[中断后怎么继续](/guide/devices#interrupted) · [交付和领取](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/devices.go) · [Apple 配对流程](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/DevicePairingSession.swift)
+
+## 为什么要交换四包，最后还得自己读数字？ {#sas}
+
+好友核验从两个人正式入房后开始。中继用 `room_context` 核对房间、会话、双方入房号及设备指纹。邀请从发出起最多保留 10 分钟。任一方离开就结束。只要这两人的身份和入房记录仍有效，第三人加入或房间正常换轮都不必让他们从头再来。
+
+想象两个人各写一张纸条，先把信封封好，再打开给对方看。下图里，第三包才揭晓手机的随机数。在那之前，双方已经定下了各自要发送的封装密文。
 
 <VerificationFlowDiagram />
 
-### 1. 仅限房内的好友 PQ-SAS（绑定 `room_context`）
+两台设备用三份共享秘密、两份随机数和本次交换的上下文，通过 HKDF-SHA384 派生 5 字节。取高 39 位，分成三组，每组 13 位，显示为 `0000` 到 `8191` 之间的四位数字。**开头的零也要念。**
 
-- 发起好友核验必须在同一间房内由两位**正式入房成员**发起（点击成员卡片或「查看安全状态」）。接受方调用 `/sas/join`（请求体上限 `512 B`）时，必须携带 6 字段房间上下文 `room_context`（`room, session, from_entry, to_entry, from_hash, to_hash`），服务端与双端核心均校验双方确为同一房间的正式成员。
-- 四包承诺协议使用三路 ML-KEM-1024 封装并遵守“先承诺、后揭示”顺序，防止任一方抢先看到对方随机数后筛选短码；双方导出 39 位熵并映射为**三组 `0000`～`8191` 的四位数字**（须逐位读出前导零）。
-- 单次好友核验自发起起限时 **10 分钟**；任一方离开房间或身份失效，核验自动中止。若双方数字不一致，本次核验立即失败并取消，但**不会破坏已有的端到端通话或原有信任记录**。
+约好当面或用另一条能认出对方的渠道，逐组核对。有一位不同就选[「数字不一致」](/guide/rooms-and-friends#verify)。这不会自动挂断通话，请关麦、暂停私密交流，再通过别的渠道找本人核实。
 
-### 2. 本人新设备配对与 5 分钟领取
+全部相同、两人各自确认后，设备还会交换分方向的 HMAC 标签，检查身份与授权，再分别保存。你这边保存成功，朋友那边仍可能需要重试。
 
-- **新机**生成新设备 ID 与三对新密钥，调用 `/sas/open` 展示 `chirp://pair`（含 `pair-candidate` 摘要），限时 **5 分钟**。
-- **已登录旧机**扫码并核对三组数字，通过本机系统认证后，用旧机的 ML-DSA-87 签发密钥签出子设备证书（链深 ≤ 8），用协商密钥封装 **32 字节同步密钥**（**绝不传输账号根种子**），并经 `/pair` 登记至服务端。
-- **新机**凭一次性领取码摘要调用 `/pair/pickup` 取回证书链与加密同步密钥并登录接管。若途中网络中断，请点击「检查这次配对并登录」核对结果，切勿盲目重配。
+[看实际核验界面](/guide/rooms-and-friends#verify) · [四包格式与短码派生](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/security.rs) · [邀请和中继](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sas.go)
 
-## 有限 CBOR-seq 授权目录与 60 秒挑战快照
+## 刚刚核验过，为什么还要刷新授权？ {#directory}
 
-为了让大站点不再受限于单响应体 256 KiB 上限（旧版单包目录在约 97 个账号后就会溢出），V6 将目标列表升级为**有限分块流式目录 `POST /status/targets`**：
+朋友刚核验过你的手机，你转身把它弄丢了。另一台设备撤销它之后，朋友的核验记录还在。要知道它现在有没有资格参加通话，得再看站点的签名。
 
-- **严格有界流**：服务端在 `12 秒` 超时内按 `application/cbor-seq` 连续输出若干 `kind="account"` 项（每项携带完整 2592 字节账号根公钥及 `1～32` 台设备）和唯一结尾项 `kind="end"`（含汇总 `accounts`、`devices` 与相同 32B `snapshot` 标识），并以干净 EOF 结束。
-- **硬上限与防截断**：单条 CBOR 项 ≤ `4096 B`、总流 ≤ `8 MiB`、最多 `2048` 个账号 / `8192` 台设备 / `2304` 个分片（超出返回 `413 DIRECTORY_LIMIT`）。客户端校验序号连续、快照一致、计数吻合且无尾随字节，任何半截流都会整体拒绝（`DIRECTORY_INVALID`）。
-- **60 秒挑战签名快照（`POST /status`）**：客户端每 **20 秒** 携带新的 **32 字节随机挑战** 刷新自己与在房设备的 `device-status` COSE_Sign1 快照（有效期 60 秒；在线证书余命 ≤ 60 秒时服务端拒绝签发）。
+1. `/status/targets` 列出已激活账号和登记的设备，也包括被封禁或撤销的对象。客户端要[收齐整份序列](/reference/api#streams)，最多 2,048 个账号、8,192 台设备。目录里的人并不一定在线，更不能据此推断谁和谁是好友。
+2. 客户端为设备生成新的 32 字节挑战，通过 `/status` 取回签名快照。核对站点、代次、签名、挑战、账号根、证书链、时间和账号修订号。快照有效期 60 秒，实际能用多久还受最早截止的快照等条件限制。比如 Android 每 20 秒刷新一次。
+3. 本机记住已接受的账号修订号和永久拒绝记录。授权暂时不可用时，旧记录不能给设备续权，也不能说明它一定被封禁了。
 
-## 信任库 v1（Trust Store v1）、首次固定与账号级备注
+**有人删号会怎样？** 在 Apple 和 Android 上，如果整个账号同时从完整授权目录和最新成员列表中消失，客户端可以保留原有指纹，继续登录。缺席的设备不会列为当前好友，也没有通信权限。单凭缺席无法判断对方是否删号。若账号还在，却少了一台原来登记的设备，校验仍会失败。
 
-原先的好友同步表已演进为**端到端加密的信任库 v1**，以 `sync_key` 经 AES-256-GCM 加密并通过 `/sync/get` 与 `/sync/put` 做 CAS 乐观并发同步（服务端看不到明文与备注）：
+[服务端目录](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [Apple 授权检查](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AuthorizationAuthority.swift) · [Android 授权检查](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/Authorization.kt)
 
-- **约 15.7 倍容量跃升**：信任库不再为每个账号重复存放 2592 字节的完整 ML-DSA-87 根公钥，改为仅存 **48 字节 `root_hash`**（原始根公钥的 SHA-384 摘要），并把明文上限提升至 **`262,080 B`**（接近 256 KiB）——单设备账号容量从约 96 个大幅扩展到约 **1,506 个**（满载时报错 `TRUST_STORE_FULL`，客户端提供「管理未核验设备」清理入口）。
-- **设备状态机与首次固定（TOFU）**：每条设备记录包含 `cert_hash`、`state`（`1 = seen` 首次见到，`2 = verified` 已完成人工短码核验）以及最近一次核验时的 `platform`。首次遇到合法设备时，客户端绝不在浏览房间或候场阶段写入信任库，**只在本地 OpenMLS `BUILD` 通过后、发布 Welcome 或提交 `ready` 之前**才将其批量固定为 `seen`。
-- **账号级共享私人备注**：私人备注从原来的“按单台设备保存 ≤ 64B”升级为**按账号保存 `1～80` 个 Unicode 码点**，在同一账号名下所有已核验设备间共享，并在客户端界面优先显示。
-- **CAS 与同版异文防护**：客户端持久化记录已接受的最高 `account_sync.version` 及对应密文的 SHA-384，同时拦截版本回退与“同版本号下替换不同密文”（`CLIENT_AUTHORIZATION_STALE`）。
+## 新手机能同步什么？ {#sync}
 
-## 本地「移除信任」与只读「设备黑名单」
+加密好友表也叫信任库。它按站点编号、原始地址、站点根指纹和本人账号分开保存。每个账号记 48 字节的根公钥摘要。真正验签时仍要取得完整的 2,592 字节公钥。
 
-为避免日常操作误伤正在进行的通话，同时明确区分“个人不信任”与“站点永久封禁”，客户端将两项能力彻底拆开：
+- **初次见面。** 浏览房间和候场不会写入记录。本机通过建组证明检查后，在发布 Welcome 或提交 `ready` 前记下设备指纹，标为 `seen`。就算之后这次入房没有成功，也可能留下记录。
+- **核验后。** 每台设备分别记下 `verified` 状态和核验时的平台。同一个账号下已核验的设备共用一条私人备注，长度为 1 到 80 个 Unicode 码点。换了设备仍要单独核验。
+- **换机后。** 配对或恢复得到同步密钥，可以解开站点保存的密文。原设备本地记住的最低版本和手动移除的信任不会跟着过来。
 
-| 机制 | 生效范围与同步行为 | 对当前通话与后续行为的影响 |
-| --- | --- | --- |
-| **移除信任（Remove Trust）** | **仅在本机生效**（不调用 `/sync/put`，不发给服务端） | 将该设备的本地核验位清零并隐藏账号备注；若双方正在同房，房间会按下一轮加密报告降为「安全等级受限」，**不会踢人或中断通话**，后续仍可随时在房内重新核验 |
-| **设备黑名单（Blacklist）** | **只读视图**，完全来源于服务端签名并经本机核验的永久记录 | 仅展示已被管理员永久封禁的账号与已被撤销的设备；本地永久记忆，无法撤销或回退，阻止任何被封禁/撤销设备再进入新群组 |
+举个例子，`/sync/get` 读到版本 7。客户端用 AES-256-GCM 加密下一版，附加认证数据绑定站点、本人账号和目标版本 **8** 等信息。向 `/sync/put` 提交时写的却是 **7**，意思是「只有你那里仍然是第 7 版，才接受我的修改」。初次读取是版本 0 和 `null`。本机还会记录最高版本和密文的 SHA-384，拒绝旧版本或同版本的另一份密文。
 
-## 永久撤销、管理员封禁与自助删除账号
+信任库明文上限为 **262,080 字节**。空间不够时可以[管理未核验设备](/guide/rooms-and-friends#friends)。能遗忘的设备必须仍有当前授权，身份与记录相符，且只见过、没有核验过。通话或配对中仍在使用的记录会受到保护。遗忘会同步到其他设备。忘掉某账号的最后一台设备，也可能丢掉用来比对账号根的记录。
 
-- **本人撤销其他设备（`/revoke`）**：由同账号的另一台有效设备签署 `revoke` COSE 声明（不可撤销当前正在使用的设备）。**撤销父设备不会连带撤销它此前已合法登记的子设备**，丢失父设备后须逐台核查子设备。
-- **管理员永久封禁**：`/admin/ban-device` 停用单台设备，`/admin/ban-account` 永久封禁整户（阻止 `.chirpkey` 恢复）；两者均不可逆，并受“禁止清除全站最后一台可用管理员设备”约束。
-- **本人自助删除账号（`POST /account/delete/challenge` + `POST /account/delete`）**：现已在 **macOS、iOS/iPadOS、Windows 与 Android 全部四端**上线（入口位于「账号与设置 → 删除账号」）。成员登录状态下需通过本机设备登录私钥完成一轮绑定当前 TLS 隧道的 60 秒 ML-KEM-1024 挑战（请求上限 `128 B`）。若你是站点最后一位可用管理员，服务端会以 **`409 LAST_ADMIN`** 拒绝；否则在同一写事务内由触发器 `erase_member` 清空账号资料、头像、全部设备、审批记录、加密同步库、已上传附件及接收者行并释放昵称，仅在 `retired_identifiers` 中留下互不关联的 48 字节 SHA-384 摘要，防止原账号 ID、设备 ID 或公钥被再次注册。
-  - **严格 CBOR `null` 回执确认**：为彻底杜绝网络闪断或旧网关响应造成“服务端未删、本机却先清空钥匙串”的误删风险，`200 /account/delete` 现精确返回 1 字节 **CBOR `null`（`0xf6`）** 作为成功回执（不再返回空映射 `{}`）。若客户端未收到精确的 `null` 回执（`CLIENT_ACCOUNT_DELETION_UNCERTAIN`），会保留本机身份并自动关闭自动登录，提示用户先核实状态再决定是否重试。
+[信任库格式和版本核对](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/TrustBook.swift) · [加密同步](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/TrustSync.kt)
 
----
+## 移除信任、撤销、封禁、删号 {#revoke}
 
-**参考源码**：[`internal/identity/protocol.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/protocol.go) · [`internal/httpapi/directory.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [`internal/store/devices.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/devices.go) · [`internal/store/account_deletion.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/account_deletion.go) · [`Client/apple/Shared/TrustBook.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/TrustBook.swift) · [`Client/apple/Shared/StatusDirectory.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/StatusDirectory.swift)
+| 你想做什么 | 会发生什么 |
+| --- | --- |
+| [在本机移除信任](/guide/rooms-and-friends#friends) | 本机隐藏该设备的好友备注，下次报告这对设备未经核验。没有上传这次改动，也不会把人踢出通话。仍可重新核验 |
+| [撤销自己丢失的设备](/guide/devices#revoke) | 用同账号的另一台有效设备签署 `/revoke` 声明。永久生效。那台设备以前签发的子设备仍有效，要逐台检查 |
+| 管理员封禁 | `/admin/ban-device` 停用一台设备，`/admin/ban-account` 封禁整个账号，备份也无法恢复该账号。两种操作都不可逆。好友里的设备黑名单只供查看 |
+| [删除自己的账号](/guide/devices#delete-account) | 用本机登录密钥完成绑定本次隧道的 60 秒挑战。站点删除账号资料、设备、同步密文和本人上传的附件等，释放昵称，保留防止旧编号和公钥重新使用的摘要。已有备份和别人保存的副本不会随之消失 |
+
+遇到 `409 LAST_ADMIN`，说明这次删除会让站点失去最后一个可用的管理员**账号**。给自己多配一台设备仍然是同一账号。当前也没有把普通成员提升为管理员的入口，所以唯一的管理员账号无法[自行注销](/guide/devices#delete-account)。
+
+删号成功需要 `POST /account/delete` 返回 HTTP 200 和单字节 CBOR `null`（`0xf6`）。结果不确定时，保留本机身份，先核对站点状态。[删除事务](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/account_deletion.go) · [接口与回执](/reference/api#routes)

@@ -1,8 +1,9 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
+updatedAt: '2027-01-01T01:34:05+08:00'
 title: Chirp V6 Documentation
 titleTemplate: false
+description: "Take a tour of Chirp on Mac and iPhone, make your first call, run a site with Docker, create invites and renew a certificate. Follow voice, messages and files through a room."
 aside: false
 prev: false
 next: false
@@ -10,59 +11,52 @@ pageClass: docs-overview
 ---
 
 <script setup>
-import { ArrowRight, Info, Scale } from '@lucide/vue'
+import EditorialCredit from '../.vitepress/theme/components/EditorialCredit.vue'
+import AskChirp from '../.vitepress/theme/components/AskChirp.vue'
+import HomeWelcome from '../.vitepress/theme/components/HomeWelcome.vue'
 import SourceEdition from '../.vitepress/theme/components/SourceEdition.vue'
+import ClientGallery from '../.vitepress/theme/components/ClientGallery.vue'
 import DocumentDirectory from '../.vitepress/theme/components/DocumentDirectory.vue'
 </script>
 
-# Chirp V6 Documentation
+<HomeWelcome />
 
-<SourceEdition />
+<EditorialCredit />
 
-<div class="salt-hero">
-  <p class="salt-hero-eyebrow">Chirp V6 · Full Post-Quantum E2EE</p>
-  <h2 class="salt-hero-title">Talk freely with friends<span class="accent-dot">.</span></h2>
-  <p class="salt-hero-desc">End-to-end encrypted voice rooms built for tight-knit friend groups.</p>
-  <div class="salt-hero-pills">
-    <span>ML-KEM-1024 · ML-DSA-87</span>
-    <span>DTLS 1.3 X25519MLKEM768</span>
-    <span>OpenMLS 0x0022</span>
-    <span>Seamless 60s Rotation</span>
-    <span>Per-Frame Voice Tree</span>
-  </div>
-</div>
+<AskChirp />
 
-<div class="compliance-banner" role="region" aria-label="Compliance and Legal Notice">
-  <div class="compliance-banner-body">
-    <Scale class="compliance-banner-icon" :size="20" aria-hidden="true" />
-    <div>
-      <p class="compliance-banner-title">Compliance &amp; Legal Notice (COMPLIANCE.md)</p>
-      <p class="compliance-banner-desc">Chirp is an open-source project released for technical sharing. The author operates no public servers, provides no ongoing support, and receives no revenue. Read the full compliance notice and <a href="/en/privacy">Privacy &amp; Official Distribution</a> before using, distributing, or deploying this project.</p>
-    </div>
-  </div>
-  <a class="compliance-banner-cta" href="/en/compliance">
-    <span>Read Full Notice</span>
-    <ArrowRight :size="16" aria-hidden="true" />
-  </a>
-</div>
+<SourceEdition overview />
 
-<div class="reader-note" role="note">
-<div class="reader-note-item">
-<Info class="note-icon" :size="17" aria-hidden="true" />
+## A look inside Chirp {#gallery}
 
-**Have a server connection link (`chirp://connect`)?** Head straight to [Your First Call](/en/guide/first-call) to verify the root fingerprint, save your `.chirpkey` file and auto-generated 20-character recovery password, join rooms directly without pre-call friend adds, and verify friends inside the room anytime.
+<ClientGallery />
+
+<div class="overview-caption">
+
+Select a screenshot to enlarge it. These are separate demos on a Mac and an iPhone simulator. Names, messages and verification numbers are examples. Only admins see Manage Space on Mac or Admin on iPhone. [Open the gallery](/en/guide/gallery)
 
 </div>
-<div class="reader-note-item">
-<Info class="note-icon" :size="17" aria-hidden="true" />
 
-**Hosting your own V6 site?** Start at [Getting Started (V6)](/en/hosting/) to initialize a fresh Schema 102 instance with `sh deploy/start.sh`, or see [Independent Demo & App Review Site](/en/hosting/app-review) for an isolated demo deployment.
+## How does Chirp deliver voice, text and files? {#inside}
 
-</div>
-</div>
+Two friends are in your room. Choose **Voice**, **Chat** or **Files** in the diagram to see how each reaches them.
 
 <HomeArchitectureShowcase />
 
-## Documentation Directory
+<div class="overview-links">
+
+[How the site works](/en/reference/architecture)
+[Why keys change during a call](/en/reference/e2ee-v6#rotation)
+[Design decisions](/en/reference/decisions)
+
+</div>
+
+## Find a guide {#directory}
 
 <DocumentDirectory />
+
+**Running a site?** Use the [prebuilt image](/en/hosting/) on a trusted server, keep the site root backup safe and [approve the first administrator](/en/hosting/verification#bootstrap). Already have a site? Read [the upgrade notes](/en/hosting/maintenance) first.
+
+Chirp is open source. The project shares software and documentation. Each site has its own operator. Before using, hosting or distributing Chirp, read the [privacy guide](/en/privacy), [compliance guide](/en/compliance), [project notice](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/COMPLIANCE.md) and [license](https://github.com/YouZiFeiLe/Chirp/blob/main/LICENSE).
+
+<DocUpdatedMeta />

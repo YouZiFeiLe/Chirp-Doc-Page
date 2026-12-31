@@ -1,62 +1,79 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Chirp V6（提交 4dfd4ab）源码级安全扫描与后量子加密链路审查报告：六层防线核查、DTLS 1.3 X25519MLKEM768 媒体传输、零 vodozemac 依赖审计、测试向量、容器最小权限加固与客观局限。
+updatedAt: '2027-01-01T02:11:46+08:00'
+description: "这批源码实际跑过哪些测试？查看 100 次三端换钥、十人通话、文件续传与 APK 比对的结果，找到相应源码和复现入口。"
 ---
 
-# 安全扫描与加密链路评估
+# 安全检查与测试证据
 
-本页基于公开仓库 [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/4dfd4ab76a6be2fd06e649a63d1c93adda2232f4) 在提交 `4dfd4ab`（2026-12-29，`2026.12.29.B1-alpha` 源码快照，`schema 102` + `chirp-room-security-v1` + `chirp-voice-tree-v2` + WebRTC DTLS 1.3 `X25519MLKEM768`）上的实际源码、锁定依赖与跨语言自动化测试集，对**服务端、共享 Rust 后量子核心、三端媒体栈与容器运行边界**进行静态审查与加密链路核查。
+这次核对了 [Chirp 提交 8dcbd9f](https://github.com/YouZiFeiLe/Chirp/commit/8dcbd9fcc4835536c38b27ce84103a1b42ba11c7)。2026 年 12 月 31 日，三端协议进程完成了 **100 次定时换钥**。在另一组 Apple 媒体联调里，十个测试账号进入同一房间，iOS 模拟器从中断处续传并校验了完整的 **100 MiB 文件**。
 
-::: warning 坦诚声明：尚未进行独立第三方安全测评
-正如开发者在[开发者留言](/developer-note)中明确说明的：**Chirp 目前尚未经过独立第三方安全机构审计**（本页内容属于基于公开源码的工程链路自查，不能替代正式第三方测评）。正因如此，Chirp 直接调用未修改的上游 OpenMLS 密码核心并尽量保持胶水协议层精简，同时将所有跨语言向量、测试与源码完整公开供社区审阅。
-:::
+这些结果只对应当时的源码、样本和环境。它们能帮助定位回归问题，不能当成独立安全审计、产品认证或 Beta 发布确认。
+
+[查看脱敏结果摘录](/evidence/8dcbd9f.txt) · [读懂测试范围](#runs) · [按功能查源码](#code) · [核对安卓安装包](#apk)
 
 <E2eeAuditChainDiagram />
 
-## 审计基线与工具链版本
+## 这次跑了哪些检查？ {#runs}
 
-| 审查对象 | 源码锁定版本 / 提交 | 关键密码学与核心依赖 |
+| 检查 | 实际结果 | 怎样重跑 |
 | --- | --- | --- |
-| **Go 服务端** (`go.mod`) | Go `1.27.5`（SQLite `schema 102`） | `modernc.org/sqlite v1.64.0`（SQLite `3.54.1`，配对 `modernc.org/libc v1.80.1`）、`fxamacker/cbor/v2 v2.10.0`、`livekit/server-sdk-go/v2 v2.20.1`、`pion/webrtc/v4 v4.2.30`、`pion/ice/v4 v4.4.11`、`golang.org/x/crypto v0.62.0` |
-| **共享 Rust 核心** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.101.0`（`CHIRP_FRAME_ABI = 2`，Ops `1–76`） | 上游未修改 `openmls`（`rev = a5570bdc`，`draft-ietf-mls-pq-ciphersuites`）、`ml-kem 0.3`、`ml-dsa 0.1`、`aes-gcm 0.11.1`、`argon2 0.6.0`、`sha2 0.11`、`hkdf 0.13`、`hmac 0.13`、`ciborium 0.2`、`coset 0.4`、`rustls 0.23`、`rustls-webpki 0.103`、`zeroize 1.9`、`subtle 2`、`getrandom 0.4.4` |
-| **三端媒体与运行时** | WebRTC `150.7871.10` · FFI `0.20.0` · Pion DTLS `v4.0.4` | Apple（LiveKit Swift `2.21.0` / FFI `0.20.0`）、Android（LiveKit `2.32.0` / FFI `0.20.0`）、Windows 私有构建（Pion DTLS `v4.0.4` 优先 `X25519MLKEM768`） |
-| **运行容器镜像** | `scratch`（`chirp-server:0.14.0`）、LiveKit `v1.14.1`、SWAG `5.10.0-ls503` | 非特权 UID `65532:65532`、只读根文件系统、`cap_drop: [ALL]`、`logging: { driver: none }` |
+| Go 网关 | 默认测试集开启竞态检测后通过，另跑了 `go vet`。选跑的场景包括十人房间、核验邀请、撤权与候场换轮 | [编译与测试](/development/building#tests) |
+| Rust 共享核心 | 按锁文件运行，104 项通过。包括逐帧收发、乱序、轮换和报告检查 | [运行 Rust 测试](/development/building#tests) · [样本](/development/building#fixtures) |
+| Swift | 一次独立运行中 10 个套件、296 项通过 | [Swift 快速验证](/development/clients#swift) |
+| 三端协议 | 在一台 Apple 芯片的 Mac 上，Swift、Windows Go 引擎和 Android Kotlin/JNI 核验了三对设备，沿六个方向交换数据，完成 100 次定时换钥 | [三端联调](/development/testing#peers) |
+| Apple 授权 | Mac 62 项、iOS 界面 12 项和 iOS 逻辑 68 项通过。模拟器分别在断开隧道 2 秒和 62 秒后恢复后台登录 | [授权测试](/development/testing#apple) |
+| Apple 媒体 | 隔离的 Nginx、Go 和 LiveKit 环境。候场跨过两次定时换钥，三人增至四人时原文件收件范围不变。五人房另测一次离开重进 | [入房与附件](/development/testing#apple) |
 
-::: info 关于已移除依赖与传递性依赖的透明披露
-1. **彻底移除 `vodozemac` 与 V5 经典套件**：源码树与 `Cargo.lock` 中已完全清除 V5 时代的 `vodozemac`、X25519 / Ed25519 业务身份、Passkeys / WebAuthn 以及 AES-128-GCM 媒体加密路径。
-2. **诚实披露传递性 `ed25519-dalek`**：[`Client/apple/MLS/native/Cargo.lock`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) 中仍存在由上游 `openmls_rust_crypto` 传递引入的 `ed25519-dalek`。源码审查证实，[`room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) 强制锁定房间套件为 `0x0022`（ML-KEM-1024 / AES-256-GCM / SHA-384 / ML-DSA-87），**未开放任何回退到经典曲线或 Ed25519 的套件分支**。可使用 `cargo tree --manifest-path Client/apple/MLS/native/Cargo.toml -i ed25519-dalek` 随时复核。
-:::
+`admission` 和 `attachments` 先选用不同的 Swift 测试，再执行同一套房间流程。表里的数字不能相加。
 
-## 六层后量子防线源码审查结论
+要重现这次三端测试，请在联调脚本里指定 `--rotations 100`。这次使用 Go 1.27.5、Rust 1.101.0、Swift 6.4.4 和 JDK 27.0.1.1。它没有启动 Windows 桌面界面，也没有在 Android 手机上采集声音。
 
-| 防线层级 | 核心源码位置 | 审查结论 |
-| --- | --- | --- |
-| **1. 站点根、后量子隧道与协议首包** | `internal/httpserver/tunnel.go`、`internal/httpapi/server.go`、`Client/apple/MLS/native/src/tunnel.rs` | **通过**。内层 TLS 1.3 硬锁定 `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87` + `h2`，禁会话恢复与 0-RTT；强制首包 `POST /session/profile` 精确匹配 32B `chirp-room-security-v1`；48B Exporter 绑定激活、登录与删号挑战；拒绝发现重定向并持久化根指纹与最低代次。 |
-| **2. COSE_Sign1 身份链、有界目录与防回退** | `internal/identity/protocol.go`、`internal/httpapi/directory.go`、`internal/store/{devices,account_deletion}.go` | **通过**。严格限定 COSE Tag 18 受保护头 `{1: -50}`，设备链深度 ≤ 8，三用途公钥全局去重（含 `retired_identifiers` 防复用）；`/status/targets` 有界流式校验防截断；`/status` 60s 挑战快照；三段本地单调历史各自防回退；自助删号受 `LAST_ADMIN` 保护。 |
-| **3. 首次固定（TOFU）、房内 PQ-SAS 与加密报告** | `Client/apple/MLS/native/src/{security,reports}.rs`、`Client/apple/Shared/{TrustBook,RoomSecurity,RoomReports}.swift` | **通过**。仅在本地 `BUILD` 通过后才首次固定身份；房内好友 PQ-SAS 强制绑定 6 字段 `room_context`；`26B / 42B / 35B` 核验报告全部经两两对称密钥加密后由 Go 盲转；降级警告暂挡上行音频至多 `300 ms`；本地「移除信任」不触碰服务端同步。 |
-| **4. OpenMLS `0x0022`、无感换轮与逐帧语音树** | `Client/apple/MLS/native/src/room.rs`、`src/reports/rotation.rs`、`src/voice/{tree,frame,session,ffi}.rs`、`internal/group/rotation.go` | **通过**。单轮独立 OpenMLS 组、60s 同名单无感换轮（恢复轮强制 `grant: null`）、120s 硬截止、减员 0 ms 截断；每帧消耗 16 层二叉树叶钥并原地 `zeroize`；新增 `chirp_voice_valid_source` 逐帧校验源轮余量，防止新许可延长旧音频缓冲。 |
-| **5. 密码学可否认性分离** | `internal/testv6/deniability_test.go`、`internal/testv6/deniability.rs` | **通过（符合声明范围）**。长期 ML-DSA-87 从不签聊天、语音、核验报告、登录/删号挑战或管理确认；OpenMLS 叶密钥每轮临时生成；3 人边界测试与覆盖 26B/42B 报告的 10 人离线模拟全部通过。 |
-| **6. 附件双层分块、演示隔离与容器硬化** | `internal/httpapi/attachments.go`、`internal/authorization/demo.go`、`deploy/Dockerfile`、`compose.yaml` | **通过**。256 KiB AES-256-GCM 记录（固定名单 SHA-384 AAD）与 1 MiB 单次票据外层分块分离；`--demo` 自动恢复仅对根签清单内的 3 把演示根生效；`scratch` 无 shell、UID `65532`、只读根挂载、`data/keys:ro`、`cap_drop: [ALL]`、`logging: { driver: none }` 与独占目录锁全部到位。 |
+五人房里，一人离开后又回来。摘录中的 `worst` 是名单切换前后，留在房内的设备解出测试音的最长间隔。它反映的是原有通话受了多大影响，不能用来估计重新进房要等多久。
 
-## 跨语言互操作测试向量覆盖
+### 怎样读文件续传的结果？ {#transfer}
 
-为防止 Go 服务端、Rust 共享核心与 Swift / Kotlin / C# 宿主对序列化或密码派生理解漂移，仓库内沉淀了覆盖全协议面的跨语言向量并纳入持续回归：
+这两行来自同一次十人房间测试。
 
-- **身份与恢复备份向量**：[`internal/identity/testdata/{v6,nist}.cbor`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/identity/testdata) 与 [`scripts/identity-vectors/interop_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go)，逐字节核对 Go 与 Rust 的 COSE_Sign1 证书链、撤销、状态快照与 `.chirpkey` / `.chirproot` Format v2。
-- **房间安全与无感换轮向量（新增 7 组）**：[`internal/testv6/testdata/room-security-v1/`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6/testdata/room-security-v1) 下的 `directory.json`、`relay.json`、`reports.json`、`rotation.json`、`rotation-clock.json`、`three.json`、`trust-store.json`，全面检验有界目录、中继边界、26B/42B/35B 核验报告、换轮时钟与信任库 v1。
-- **逐帧语音与状态向量**：[`docs/voice-frame-ratchet-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-ratchet-vectors.json)、[`docs/voice-frame-state-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-state-vectors.json) 与 [`internal/testv6/voice_sample_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/voice_sample_test.go)。
-- **房间增员与切换样例**：[`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata)。
-- **附件加密向量**：[`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor)。
+```text
+macOS PASS 100 MiB SHA-384, catalog/state/events, 9 verified receipts
+iOS PASS iOS Range resumed at 1114112 bytes, full 100 MiB plaintext verified
+```
 
-## 客观残留风险与已知边界
+一个账号发送，其他九个账号收件。iOS 在偏移 1,114,112 字节处继续下载，最终核对了原文。这里既检查了服务端记录的回执，又在测试设备上核对了实际内容。平时看到的[文件回执](/reference/attachments#receipts)只有前一种信息。
 
-1. **尚未进行第三方安全审计**：虽已尽量依赖未修改的上游 OpenMLS 与标准库并配备自动化向量，但仍不具备独立安全公司出具的正式审计报告。
-2. **外层公网 HTTPS 与媒体传输回退边界**：外层公网 HTTPS（Nginx 证书与 TLS 协商）仍遵循通用互联网证书与 TLS 栈；WebRTC DTLS-SRTP 媒体跳在 Apple / Android / Windows + LiveKit `1.14.1` 组合下已优先协商 **DTLS 1.3 混合后量子 `X25519MLKEM768`**（`0x11ec`），但为保持互操作性仍允许回退到经典 `X25519`。核心控制面与通信内容的纯后量子机密性与认证，依然由**内层自建 PQ TLS 1.3 隧道**（`ML-KEM-1024 + ML-DSA-87`）与**端到端 OpenMLS `0x0022` / 语音帧加密**独立担保。
-3. **元数据与作恶站点限制**：端到端加密不隐藏站点可见的账号登录、房间成员关系、入房时间、消息/文件密文长度与流量节律；面对作恶站点分裂名单或隐瞒撤销，仍依赖成员在「安全等级受限」时主动核对名单与完成房内 PQ-SAS。
-4. **原生 WebRTC 底层 ABI 耦合**：Apple `ChirpVoiceReceiver.mm` 与 Android `voice_receiver.cpp` 依赖锁定版本的 WebRTC 内部 C++ ABI / 虚表布局，每次升级 LiveKit 或 WebRTC 时必须同步复核源码并重跑真机语音测试。
-5. **离线恢复文件与密码保管**：`.chirpkey`（含自动生成的 20 位恢复密码文本）与 `.chirproot` 采用 Argon2id（64 MiB / 3 轮 / 4 并行）保护；若备份文件与恢复密码存放在同一位置同时失窃，则等同明文失陷，务必分开保管。
+## 想查一个结论，该打开哪个文件？ {#code}
 
----
+从你关心的行为出发，先读实现，再看测试给它设了哪些条件。
 
-**参考源码**：[`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [`Client/apple/MLS/native/Cargo.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [`internal/testv6`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6) · [`PRIVACY.md`](https://github.com/YouZiFeiLe/Chirp/blob/main/PRIVACY.md)
+| 问题 | 实现与可对照的用例 |
+| --- | --- |
+| 首条隧道请求做什么？ | [网关](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [首包测试](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/gateway_test.go) · [首包格式](/reference/api#profile) |
+| 授权目录传到一半怎么办？ | [分片与终项](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [容量、期限与写入失败](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory_test.go) |
+| 删除账号会留下能管理站点的人吗？ | [删除事务](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/account_deletion.go) · [并发删除和最后一位管理员](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/account_deletion_test.go) |
+| 好友核验会不会跟到另一台设备？ | [邀请中继](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sas.go) · [指定设备、交叉邀请和过期](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sas_test.go) |
+| 换轮时能继续用哪份许可？ | [Go 调度](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [本机检查](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [轮次时钟测试](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/rotation_clock_test.go) |
+| 新人能收到加入之前的文件吗？ | [收件名单](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [跨增员的聊天与文件](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_content_test.go) |
+| 哪些身份能在审核站自动获批？ | [审核清单](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/demo.go) · [独立环境用例](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/demo_test.go) · [审核站的限制](/hosting/app-review) |
+
+### 依赖列表和实际选用的算法 {#dependencies}
+
+[锁文件](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock)里能找到 `ed25519-dalek`。要知道房间建组实际用什么，继续看[共享核心的 SUITE 常量与验组条件](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs#L26)。这里选用 `0x0022`。内层隧道看 [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go) 和 [Rust](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/tunnel.rs)。外层 HTTPS、媒体传输和安装包签名有各自的配置。
+
+同样，默认部署清单只能说明初始设置。当前 [Compose](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) 中 `app` 的镜像可以通过 `CHIRP_IMAGE` 覆盖，缺省标签是 `latest`。`app` 和 LiveKit 的容器日志驱动为 `none`，配套 Nginx 使用 `json-file`。站点管理员还要[检查实际镜像和挂载](/hosting/verification#mounts)，再看[应用日志写到哪里](/reference/chirplog#server)。
+
+## APK 签名通过，为什么脚本仍报错？ {#apk}
+
+这次检查的文件是 `Chirp-Android-2027.1.1.1-release.apk`。完整 SHA-256 写在[结果摘录](/evidence/8dcbd9f.txt)中。这一项只对应那一份文件。
+
+- `apksigner` 验证 APK v3 签名通过。[怎样核对签名者](/guide/clients#android)
+- 在统一使用 LF 的源码目录里运行[打包内容检查](/development/clients#apk)，脚本报告 `modified packaged license assets/ThirdPartyNotices.txt`。
+- 逐一比较六份许可文件，APK 里四份用 CRLF，两份用 LF。统一换行后六份正文相同。用与包内各文件相同的换行格式重新检出后，原脚本通过。
+
+这两项检查回答不同的问题。一个检查包的签名，另一个逐字节对照仓库内容。遇到同类提示，先核对版本和每一份差异，保留初次失败的输出。
+
+## 哪些还需要自己确认？ {#limits}
+
+正式部署前，按[三人通话清单](/development/testing#call)试试换耳机和锁屏。再挑一次信号较弱的通话，停顿几秒后重新说话，听听句首有没有丢字。记录设备、系统、客户端版本、网络和复现步骤。测试音解码成功无法预测真人听感。
+
+本页也没有证明所有密钥副本都能被删除，或第三人无法辨认任何一段对话。参阅[安全边界](/reference/security)和[消息来源](/reference/deniability#evidence)。发现疑似安全问题时，请按[安全策略](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md)私下报告。

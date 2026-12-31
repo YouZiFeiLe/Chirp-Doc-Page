@@ -1,66 +1,72 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useData } from 'vitepress'
+import { Activity, Minus, X } from '@lucide/vue'
+import DiagramPanel from './DiagramPanel.vue'
 
 const { lang } = useData()
-const isEn = computed(() => lang.value.startsWith('en'))
+const en = computed(() => lang.value.startsWith('en'))
+const mode = ref(0)
+const trace = computed(() => mode.value === 0 ? [
+  [1, 'settings', 'recordingEnabled', en.value ? 'Recording on' : '开始记录', 'info'],
+  [2, 'network', 'connect', 'started', 'begin'],
+  [3, 'network', 'connect', 'failed · CLIENT_INVALID_SERVER_ADDRESS', 'fail'],
+  [4, 'account', 'login', 'started', 'begin'],
+  [5, 'account', 'login', 'failed · DEVICE_IDENTITY_REQUIRED', 'fail'],
+] : [
+  [2, 'crypto', 'voiceDecrypt', 'frames 2 · total_ns 100 · max_ns 70', 'info'],
+  [3, 'crypto', 'voicePayloadTooLarge', 'count 3', 'info'],
+  [4, 'audio', 'captureInitialized', '48 000 Hz · 1 ch · rnnoise 1', 'info'],
+  [5, 'audio', 'captureFailed', en.value ? 'No outcome field value' : '没有填写 outcome', 'fail'],
+  [6, 'audio', 'renderFailed', en.value ? 'No outcome field value' : '没有填写 outcome', 'fail'],
+  [7, 'attachment', 'prepareExport', en.value ? 'Preparing to choose a folder' : '准备选择文件夹', 'begin'],
+])
+const text = computed(() => mode.value === 0
+  ? en.value
+    ? 'The first failure is at step 3. Check the address and invitation before diagnosing sign-in. Step 5 alone tells you nothing about approval.'
+    : '先从第 3 行查起。地址这一关没过，先核对邀请。只看第 5 行，判断不了管理员是否批准过申请。'
+  : en.value
+    ? 'Events 5 and 6 have no outcome or error code. A query for failed alone misses both. At sequence 7 the app was about to open the folder picker. Check exportAttachment for the save result.'
+    : '序号 5 和 6 的结果和错误码都是空的，只搜 failed 会漏掉两条。序号 7 只说明准备选目录。要确认是否保存成功，请查 exportAttachment。')
 </script>
 
 <template>
-  <figure class="diagram-card" :aria-label="isEn ? '.chirplog Hourly Sharding & Server JSONL Logs' : '.chirplog 客户端日志分片与服务端日志布局'">
-    <div class="diagram-header">
-      <div class="diagram-title">{{ isEn ? '.chirplog UTC Hourly Shards (24h Export) & Server Daily JSONL (7d)' : '.chirplog 按 UTC 小时分片导出（24 小时）与服务端按日 JSONL（7 天）' }}</div>
+  <DiagramPanel v-model="mode" :title="en ? 'Which row explains the problem?' : '哪一行能解释刚才的问题？'"
+    :choices="en ? ['Apple · Sign-in', 'Windows · Audio'] : ['Apple · 登录', 'Windows · 声音']" :note="text">
+    <div class="trace">
+      <div v-for="[seq, table, event, value, state] in trace" :key="table + '-' + seq" class="step" :class="state">
+        <span class="number">{{ seq }}</span>
+        <div class="row">
+          <div class="event"><b>{{ table }}</b><code>{{ event }}</code></div>
+          <div class="value">
+            <X v-if="state === 'fail'" aria-hidden="true" :size="15" />
+            <Activity v-else-if="state === 'info'" aria-hidden="true" :size="15" />
+            <Minus v-else aria-hidden="true" :size="15" />
+            <span>{{ value }}</span>
+          </div>
+        </div>
+      </div>
     </div>
-
-    <div class="diagram-body">
-      <svg viewBox="0 0 760 226" class="topology-svg" role="img" :aria-label="isEn ? 'Client log sharding and export' : '客户端诊断日志分片与导出'">
-        <defs>
-          <marker id="log-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--vp-c-brand-1)" />
-          </marker>
-        </defs>
-
-        <rect x="20" y="26" width="158" height="92" rx="8" class="diag-node" />
-        <text x="99" y="48" text-anchor="middle" class="diag-node-title">{{ isEn ? 'Allowlisted Events' : '12 类白名单事件' }}</text>
-        <text x="99" y="66" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Off by default · all accts' : '默认关闭 · 覆盖全账号' }}</text>
-        <text x="99" y="82" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'No IDs, chat, audio, keys' : '不含账号、聊天、语音、密钥' }}</text>
-        <text x="99" y="98" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Queue 2048 → fold 512' : '满 2048 折叠 512 行溢出' }}</text>
-        <text x="99" y="112" text-anchor="middle" class="diag-node-sub">storageOverflow</text>
-
-        <path d="M 178 72 L 206 72" class="diag-line-brand" marker-end="url(#log-arrow)" />
-
-        <rect x="208" y="18" width="234" height="108" rx="8" class="diag-group" />
-        <text x="325" y="39" text-anchor="middle" class="diag-group-title">{{ isEn ? 'UTC Hourly Shards (ClientLogs/)' : '按 UTC 小时分库（ClientLogs/）' }}</text>
-
-        <rect x="222" y="52" width="64" height="60" rx="6" class="diag-warn-box" />
-        <text x="254" y="74" text-anchor="middle" class="diag-time-warn">H - 25</text>
-        <text x="254" y="92" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Deleted' : '整库删除' }}</text>
-
-        <rect x="294" y="52" width="66" height="60" rx="6" class="diag-slot-0" />
-        <text x="327" y="74" text-anchor="middle" class="diag-node-title">H - 24</text>
-        <text x="327" y="92" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Trimmed' : '边界行裁剪' }}</text>
-
-        <rect x="368" y="52" width="62" height="60" rx="6" class="diag-node diag-node-accent" />
-        <text x="399" y="74" text-anchor="middle" class="diag-node-title">… H</text>
-        <text x="399" y="92" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Batched' : '异步批写' }}</text>
-
-        <path d="M 442 72 L 472 72" class="diag-line-brand" marker-end="url(#log-arrow)" />
-
-        <rect x="474" y="26" width="266" height="92" rx="8" class="diag-slot-1" />
-        <text x="607" y="48" text-anchor="middle" class="diag-badge-title">{{ isEn ? 'Unencrypted SQLite Export' : '单文件未加密快照导出' }}</text>
-        <text x="607" y="66" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Snapshot [now - 24h, now]' : '导出过去 24 小时快照（UTC 文件名）' }}</text>
-        <text x="607" y="82" text-anchor="middle" class="diag-node-sub">{{ isEn ? 'Never auto-uploaded to server' : '绝不自动上传；请脱敏后私下分享' }}</text>
-        <text x="607" y="98" text-anchor="middle" class="diag-node-sub">sqlite3 -readonly + trusted_schema=OFF</text>
-        <text x="607" y="112" text-anchor="middle" class="diag-node-sub">application_id = 0x43485250 ("CHRP") · v1</text>
-
-        <rect x="20" y="144" width="720" height="64" rx="6" class="diag-note-box" />
-        <text x="380" y="166" text-anchor="middle" class="diag-node-title">
-          {{ isEn ? 'Server Side: Compose sets logging driver=none (no docker logs); Go writes daily JSONL under log/' : '服务端日志：Compose 关闭两容器 Docker 日志（driver: none），Go 按日写 JSON Lines 至 log/chirp-YYYY-MM-DD.log' }}
-        </text>
-        <text x="380" y="185" text-anchor="middle" class="diag-node-sub">
-          {{ isEn ? 'Retains today + 6 prior days (Asia/Hong_Kong TZ in image). LiveKit logs errors only; reverse proxies should keep access_log off.' : '镜像默认香港时区，保留当天及前 6 天。LiveKit 仅记 error 级别；反向代理须关闭敏感路径与传输 URL 的访问日志。' }}
-        </text>
-      </svg>
-    </div>
-  </figure>
+  </DiagramPanel>
 </template>
+
+<style scoped>
+.trace { padding: 5px 15px; border: 1px solid var(--doc-border); background: var(--vp-c-bg); border-radius: 12px; }
+.step { position: relative; display: grid; grid-template-columns: 28px 1fr; align-items: start; gap: 12px; }
+.step:not(:last-child)::before { content: ''; position: absolute; inset: 35px auto -14px 13px; border-left: 2px solid var(--doc-border); }
+.row { min-width: 0; padding: 13px 0; }
+.step + .step .row { border-top: 1px solid var(--vp-c-divider); }
+.number { display: grid; place-items: center; z-index: 1; margin-top: 14px; border-radius: 50%; height: 28px; font-size: 13px; font-weight: 640; color: var(--vp-c-brand-1); background: var(--doc-selected); }
+.fail .number { color: var(--doc-danger); background: var(--doc-danger-bg); }
+.event, .value { display: flex; align-items: baseline; gap: 5px 10px; flex-wrap: wrap; }
+.event b { font-size: 12px; font-weight: 550; color: var(--vp-c-text-2); }
+.event code { color: inherit; background: none; padding: 0; font-size: 13px; font-weight: 650; white-space: normal; }
+.value { flex-wrap: nowrap; align-items: flex-start; gap: 5px; margin-top: 3px; color: var(--vp-c-text-2); font-size: 13px; }
+.fail .value { color: var(--doc-danger); }
+.value svg { flex-shrink: 0; margin-top: 3px; }
+@container (max-width: 420px) {
+  .trace { padding: 4px 10px; }
+  .step { gap: 9px; }
+  .event { align-items: start; flex-direction: column; gap: 1px; }
+}
+</style>

@@ -1,265 +1,228 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Chirp V6 日常软件升级、一年期后量子在线证书离线轮换、一致备份、中断判定、只读数据库检查与三段历史迁机核验。
+updatedAt: '2027-01-01T02:27:24+08:00'
+description: "已有 Chirp 站点怎样升级到 Beta，如何停机备份、检查 SQLite、判断初始化中断，以及迁机前怎样核对签发、撤销和好友记录。"
 ---
 
-# 升级、换证与灾备恢复
+# 升级、备份与迁机
 
-本页汇总 Chirp V6 站点全生命周期的四大高危运维操作：**常规软件升级**、**离线根轮换在线证书**、**一致备份与中断恢复**，以及**迁机时必须核对的三段单调历史**。
+[从 12 月 24 日版升级](#upgrade) · [只做备份](#backup-and-check) · [初始化中断](#interrupted) · [迁机或恢复](#restore)
 
-::: warning 核心铁律
-- **常规软件升级**绝不运行 `chirp init` 或 `chirp rotate-online-key`；站点身份、连接码与证书代次应保持完全不变。
-- 遇到发布失败、换证报错、数据盘异常或身份冲突时，**第一时间隔离入口、停 `app`、保留现场 `data/` 及配套 `-wal` 文件**，绝不要清空重跑 `init` 或在报错后盲目重试 `rotate-online-key`。
+**如果是突然断电、找不到数据盘，或者邀请链接变了，先别重启。** 隔离外部访问，暂停自动发布，停止 `app` 和其他写入进程。保留整个站点目录，包括数据库旁的 `-wal` 文件。先弄清原来的数据在哪里。空挂载点看上去也像一台新服务器。
+
+## 从源码预览版升级到 Beta {#upgrade}
+
+以下操作适用于用 GitHub **根目录编排**手工管理的站点，示例目录是 `/data/chirp`。如果你用的是源码目录下的 `deploy/compose.yaml`，请从[源码构建](/hosting/manual#build)准备新镜像，按实际挂载做同样的备份和验收。自动发布的站点应修改发布源里的配置，避免下次被覆盖。
+
+[12 月 24 日预览版](/changelog/2026-12-24-v6-room-security)和这次 Beta 都用协议 `6`、`chirp-room-security-v1` 和数据库格式 `102`。旧网关没有把客户端类型转给 LiveKit，个别过渡版本还会拒绝新类型。**先升级服务器和 LiveKit，验收后再通知成员更新。** 数据库为 `101` 的站点无法按此流程升级。不要直接改库里的格式号。
+
+### 1. 记录原站，安排停机 {#stop}
+
+先看[容器和挂载](/hosting/verification#mounts)，确认是你要更新的那一套。记下镜像 ID、地址、站点 ID、根指纹和签发记录。请用服务器本机的 Docker 和干净的 root 终端。下文假定项目名为 `chirp`，只用一份 `compose.yaml`。检查终端里是否导出了 `DOCKER_*`、`COMPOSE_*` 或 `CHIRP_*` 变量，避免选错主机、项目或镜像。
+
+```sh
+cd /data/chirp &&
+  docker compose -p chirp -f compose.yaml ps -a &&
+  docker compose -p chirp -f compose.yaml exec app /usr/local/bin/chirp version &&
+  docker compose -p chirp -f compose.yaml exec app /usr/local/bin/chirp invite
+```
+
+**先确认部署由谁管理。** 有 `.image.env` 时，请先找出管理镜像的发布系统，回到那里安排停机和重启。本页的手动启动命令会在这里停止。
+
+**准备升级？先展开下面的检查，记下每个目标镜像名和完整 ID 再停机。** 只做备份或迁机时，跳过这项镜像检查。
+
+::: details 升级前先在原服务器检查（Linux x86-64）
+用当前站点的 root 终端执行。看到 `STOP` 或任何报错就停下。若发现初始化或换证中断标记，先保留现场，按[中断处理](#interrupted-ops)排查。
+
+<<< @/.vitepress/snippets/upgrade-pull.sh
+
+它会拉取应用、LiveKit 和当前启用的内置代理，核对 Chirp 摘要，在不挂载站点数据的临时容器里读版本。请确认版本为 `2027.1.1.B1-beta`，服务齐全，最后显示 `OK`。**记下每个目标镜像的名称和完整 ID。** 如果拉取或校验失败，保留原配置和服务，等目标镜像可用后再试，不要改用 `latest`。
 :::
 
-## 一、常规软件升级
+`version` 显示程序要求的格式，实际数据库还要单独检查。在客户端[开启维护](/hosting/admin-console#maintenance)，等大家离房、收完文件、结束配对。限制公网访问，只留下管理和测试设备。维护模式本身不会把整个站点关掉。
 
-### 1. 升级前准备
-
-1. **核对版本兼容性与升级顺序**：确认待升级的服务端与客户端协议匹配（要求 SQLite `schema 102`、`profile: chirp-room-security-v1` 与 `chirp-voice-tree-v2`；不支持从 `schema 101` 原地升级）。**若本次升级涉及 `2026.12.26` 及以后的新版客户端，请务必先升级 Go 网关与 LiveKit `v1.14.1` 再分发客户端**——新版客户端会在 `/room/signal` 发送 `Chirp-Media-SDK` 标记（旧网关会返回 `400`），且在 `/account/delete` 要求精确的 CBOR `null` 成功回执（旧网关曾返回 `{}`）。
-2. **开启维护窗口**：在管理员设备上进入「空间管理 → 维护窗口」开启维护，等现有通话、设备配对与文件传输结束。
-3. **保存当前现场**：记录当前运行的镜像摘要、站点代次并做好[一致备份](#backup-and-check)。
-4. **核对实际运行 vs 计划运行的镜像**（若使用 CI 部署，`.image.env` 不会由普通 `docker compose up` 自动读取，须显式传入两份 `--env-file`）：
+下一段只停止 `app`。手机上可以横滑查看完整命令。
 
 ```sh
-cd /data/chirp
-docker inspect -f '{{.Name}} {{.Config.Image}} {{.Image}}' \
-  "$(docker compose ps -aq app)" "$(docker compose ps -aq livekit)"
-(
-  set -eu
-  unset CHIRP_IMAGE CHIRP_LIVEKIT_IMAGE CHIRP_PUBLIC_ORIGIN CHIRP_HTTP_PUBLISH_IP \
-        CHIRP_LOG_LEVEL CHIRP_ROOM_WAIT_IDLE CHIRP_ROOM_WAIT_BUILD
-  if [ -f .image.env ]; then
-    docker compose --env-file .env --env-file .image.env config --images
-  else
-    docker compose --env-file .env config --images
-  fi
-)
+cd /data/chirp &&
+  docker compose -p chirp -f compose.yaml stop app &&
+  docker compose -p chirp -f compose.yaml ps -a
 ```
 
-### 2. 执行更新
+等 `app` 退出，确认没有其他写入者，再做下面的备份。**普通升级不需要解开站点根备份，也不用重新初始化。**
 
-- **预构建镜像快速部署（根目录 `compose.yaml`）**：先 `docker compose pull`，再执行 `sh deploy/start.sh`（脚本检测到已有完整站点数据，会跳过初始化并平滑重建更新）。
-- **源码手工部署（`deploy/compose.yaml`）**：先在源码仓库构建新标签镜像或拉取受信摘要，更新部署目录 `.env` 中的镜像引用（不在数据目录里执行 `build`），确认无 `.image.env` 后运行：
+### 2. 备份并核对 {#backup-and-check}
 
-```sh
-(
-  set -eu
-  cd /data/chirp
-  test ! -e .image.env || { echo '检测到 CI 镜像清单，请先核对发布方式。' >&2; exit 1; }
-  unset CHIRP_IMAGE CHIRP_LIVEKIT_IMAGE CHIRP_PUBLIC_ORIGIN CHIRP_HTTP_PUBLISH_IP \
-        CHIRP_LOG_LEVEL CHIRP_ROOM_WAIT_IDLE CHIRP_ROOM_WAIT_BUILD
-  docker compose --env-file .env config --quiet
-  docker compose --env-file .env up -d --no-build --wait --wait-timeout 90
-)
-```
+只来做备份的管理员，请先[停写](#stop)。用 `df -h /root /data/chirp` 确认空间足够。下面的命令需要 GNU tar、`flock`、快速部署的文件和原容器。备份会放在仅限自己访问的临时目录 `/root/chirp-backup.随机后缀`。
 
-若替换过 `livekit.yaml`、`livekit.keys` 这类单文件 bind mount 或修改了日志驱动，请在 `up` 命令加上 `--force-recreate`。
+如果另一个部署任务持有锁，等它结束。看到 `STOP` 时不要强行备份或删除标记，先查[中断原因](#interrupted-ops)。
 
-### 3. 恢复开放
+<<< @/.vitepress/snippets/sites-backup.sh
 
-1. 重新运行 [上线核对](/hosting/verification) 检查挂载、镜像、代次与发现清单一致。
-2. 管理员在原设备重新登录（进程重启会清除旧登录会话、未领取的配对和进行中的附件传输；已完成的设备登记保留）。
-3. **手动结束维护窗口**（到时与重启都不会自动结束维护），用双账号复验一间房后再恢复对外访问。
+看到两行 `OK` 和目录名后，按[下一节](#readonly-db-check)核对原站。把未加密的归档文件 `site.tar`、`image-id`、校验清单和核对记录一起加密，移到站外，限制读取。用受信副本重新校验并演练恢复。确认可用后，再处置机器上的临时副本。
 
-## 二、离线轮换在线证书（`chirp rotate-online-key`） {#rotate-online-key}
+- 这份归档含 `.env`、编排、两个脚本和整份 `data/`，包括数据库、配套 WAL、在线私钥和 `livekit.keys`。不要只复制运行中的 `chirp.db`，也不要把不同时点的文件拼在一起。
+- **还要另存**反向代理配置、证书、启用内置 HTTPS 时的 `secrets/swag/`，以及任何自定义文件和服务镜像摘要。涉及其他写入者时，先让对应服务停止写入。备份里的 DNS 令牌和在线私钥都要限制访问。换证后清点每一份退役私钥。
+- `image-id` 保存的是应用镜像的本机 ID。跨机还需要能拉取的仓库名和摘要。只有本地构建的镜像要用 `docker image save` 另存，目标机用 `docker image load` 导入，核对镜像 ID 与 `docker compose -p chirp -f compose.yaml config --images` 指向的镜像。
+- `server-root.chirproot` 和口令应分开保管。它们能恢复签发能力，不能复原站点数据。成员的 `.chirpkey` 只用于[个人账号恢复](/guide/devices#recover)。日志和临时附件也不能重建聊天记录。
 
-Chirp 站点维护两套相互独立的证书：
-- **外层域名 HTTPS 证书**：供 Nginx 使用，按 Let's Encrypt / 站点自有流程续期。
-- **内层后量子在线证书（ML-DSA-87）**：由离线站点根（`server-root.chirproot`）签发，有效期 **1 个日历年**，用于认证客户端到 Go 隧道的身份及签发 60 秒设备授权快照。
+#### 只读检查数据库 {#readonly-db-check}
 
-### 何时轮换
+下面先复制主库和存在的 WAL，再对临时副本执行完整性和外键检查。需要 Python 3，配套的 SQLite 要支持 STRICT 表和 WAL。请使用可信的本机临时目录，预留复制数据库所需的空间。目录有符号链接、遗留回滚日志，或仍有进程写入时先停下排查。
 
-- 管理员界面会在到期前 **30 天**内提示（仅当 `0 < 剩余时间 ≤ 30d`）。建议另行设运维日历提醒，提前预留停机窗口。
-- 距到期不足 **60 秒** 时，即使 `/healthz` 仍返回 `200`，在线签发器也已拒绝签出新的授权快照。
-- 查看当前代次（以代次 `1` 为例）的证书有效期与委托摘要：
-
-```sh
-cd /data/chirp
-generation=1
-openssl x509 -inform DER -in "data/keys/$generation/online.der" -noout -dates
-sha384sum "data/keys/$generation/delegation.cose"
-```
-
-::: danger 轮换前必须确认历史连续
-只要发生过换证中断、换盘、旧库恢复或无法排除另一份副本曾对外发布过更新代次，请先完成[只读检查](#readonly-db-check)与[三段历史核对](#three-histories)。数据库写着第 4 代，不能自动证明历史上从未对外发过第 5 代。
+::: details 展开检查命令
+<<< @/.vitepress/snippets/check-db.sh
 :::
 
-### 标准轮换步骤
+应看到 `schema 102` 和本站记录。把连接码里的 `origin` 做 URL 解码后与地址比较，`sid` 和 `root` 则逐字比较。再对照站外记录核对 `generation` 和当代 `delegation.cose` 的 SHA-384。`data/keys/` 中应只有当前代保留 `online.key`。数据库检查通过不代表签发历史完整。
 
-**第 1 步：开启维护、核对连接码并停掉 `app`（LiveKit 可保持运行）**
+**检查通过也可能还没完成签发。** 看到 `NOTICE` 时，先保留标记和整个站点目录，保持停机。`.initializing` 请查[首次初始化](#interrupted)，`.renew-incomplete` 请查[上次换证的进度](/hosting/renewal#interrupted)。不要把有中断标记的目录当成可恢复的备份。
 
-```sh
-cd /data/chirp
-docker inspect -f '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' "$(docker compose ps -aq app)"
-docker compose exec app chirp invite
-docker compose stop app
-docker compose ps -a
-```
+**本次只做备份？** 核对记录，确认没有中断标记或其他写入者，按下方说明启动原站，然后[验收并开放](#reopen)。迁机和换证期间请让原站保持停机。
 
-**第 2 步：接入离线根备份介质，用一次性 `--network none` 容器签发下一代**
+::: details 只恢复运行，沿用原容器
+先确认所有原容器、挂载和配置都没变。命令不会创建缺失的容器。若提示 `STOP · .deploy.lock`，等正在执行的任务结束。其他中断标记按[上方说明](#readonly-db-check)处理。
 
-确保备份文件能被容器 `65532:65532` 读取且对无关用户不可读（若为 `root-backup/` 导出的 `0:0` 文件，挂载前先在临时受控介质上调好副本属主权限），切勿把整块磁盘直接挂给容器：
+<<< @/.vitepress/snippets/backup-start.sh
+:::
 
-```sh
-(
-  set -eu
-  cd /data/chirp
-  media=/mnt/chirp-offline
-  mountpoint -q "$media"
-  backup="$media/site/server-root.chirproot"
-  test -s "$backup"
-  id=$(docker compose ps -aq app)
-  test -n "$id"
-  test "$(docker inspect -f '{{.State.Running}}' "$id")" = false
-  image=$(docker inspect -f '{{.Image}}' "$id")
-  docker run --rm -it --pull never --user 65532:65532 \
-    --read-only --network none --log-driver none \
-    --cap-drop ALL --security-opt no-new-privileges \
-    -e CHIRP_DATABASE_PATH=/data/chirp.db \
-    --mount "type=bind,src=$PWD/data,dst=/data" \
-    --mount "type=bind,src=$backup,dst=/server-root.chirproot,readonly" \
-    "$image" rotate-online-key --root /server-root.chirproot
-)
-```
+**正在换证？** 核对期间保持停机。记录有疑问时，先[查明数据库有没有切换到新一代](/hosting/renewal#interrupted)。
 
-终端提示 `Offline root password:` 后输入根口令一次（不回显）。成功后打印：
+- **原容器仍在，还没开始签发**　回到[换证工具](/hosting/renewal#rotate)或[手动签发](/hosting/renewal#manual)，继续刚才的步骤。
+- **原容器仍在，数据库已切换到新一代，旧私钥已清理**　核对并[备份新一代](/hosting/renewal#restart)。这份备份也做完了，就[启动原容器](/hosting/renewal#resume)。
+- **缺少部分或全部原容器**　回到[隔离恢复](#missing)。恢复副本完整、历史已核实，且数据库已切换、旧私钥已清理时，从[核对新一代](#after-issuance)继续。
 
-```text
-Online key rotated. Restart chirp and return the backup offline.
-```
+### 3. 更新两处版本 {#images}
 
-无论成功还是报错，确认容器已退出后**立即卸载并拔离离线介质**：
+在[这两个版本的官方编排](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml)之间，根目录 `compose.yaml` 改动的是 LiveKit 镜像。保留原站的域名、IP、挂载和证书配置。用编辑器修改下面两处。
 
-```sh
-umount /mnt/chirp-offline
-```
-
-**第 3 步：只读核对代次 `G+1` 并启动 `app`**
-
-执行下方[只读检查](#readonly-db-check)，确认 `generation` 恰好加一、**仅新代次目录存在 `online.key`**（`0600`）、记录新代 `delegation.cose` 的 SHA-384 与新到期日并清理旧备份中退役的旧私钥，然后重启：
-
-```sh
-cd /data/chirp
-docker compose start app
-docker compose ps
-docker compose exec app chirp healthcheck
-docker compose exec app chirp invite
-```
-
-本次 `chirp invite` 输出的连接码应与轮换前**逐字完全一致**（连接码绑定根公钥而非在线代次）。接着完成公网发现核对、管理员重新登录、手动结束维护并用双账号试通话。
-
-### 为什么轮换报错后不能盲目重跑？
-
-```mermaid
-flowchart TD
-    A["1. 解锁离线根备份，校验站点与代次 G"] --> B["2. 在 keys/.issuing-* 独占写入新材料并原子改名为 keys/G+1"]
-    B --> C["3. SQLite 事务将 generation 从 G 改为 G+1 并清空全部旧登录"]
-    C --> D["4. 删除旧代 keys/G/online.key 并 fsync 目录"]
-    D --> E["5. 重启 app 加载第 G+1 代"]
-    B -.->|"崩溃点 A"| F["目录 keys/G+1 已落盘，但库仍停在 G"]
-    C -.->|"崩溃点 B"| G["库已提交为 G+1，但旧私钥清理失败（日志提示 rotation committed）"]
-```
-
-- 进程**不会热加载**证书；代次不一致会让 `/healthz`、发现清单和新隧道拒绝服务。
-- 轮换**不修改 `livekit.keys`**，也不会替管理员收回已泄漏的旧私钥。
-- 旧在线证书即使已过期或旧 `online.key` 已丢失，只要当前数据库与历史完整、持有匹配的 `.chirproot`，仍可正常签发下一代。
-
-## 三、一致备份与只读检查数据库 {#backup-and-check}
-
-### 哪些材料各自能恢复什么？
-
-| 手持材料 | 能恢复什么 | 单独持有仍缺什么 |
-| --- | --- | --- |
-| `server-root.chirproot` + 独立口令 | 原站点的离线根签发能力（仅封装 32B 根种子） | 数据库、历次代次记录、在线材料、`livekit.keys` 与业务数据（空目录运行 `init` 会生成全新站点身份） |
-| 同一时点的 `chirp.db` + 配套 `-wal` | 当时的站点、账号、设备链、审批、撤销、好友同步密文和房间设置 | `data/keys/`、运行配置与证明此后无遗漏变更的审计记录 |
-| `data/keys/` | 各代公开证书与委托、当前代 `online.key`、`livekit.keys` | 数据库、根备份和口令；单靠目录无法证明是否已是最高已发布代次 |
-| 成员个人 `.chirpkey` | 个人账号在原站点申请[恢复](/guide/devices) | 已激活且未封禁的原账号、管理员审批与新设备登记，无法重建站点 |
-| `attachments` 卷 / `log/` | 临时密文块或诊断日志 | 无法恢复通话或聊天历史 |
-
-**留存可核对备份的要点**：停掉 `app` 及一切写入者（或使用 SQLite 一致在线备份 API，**切勿直接热拷贝运行中的 `chirp.db` 或混拼不同时点的 `-wal`**），同步备份 `data/keys/`、运行配置与 Nginx 配置，并在独立账本中记录每次签发/轮换结果（含 `generation`、`delegation.cose` SHA-384、到期日与退役私钥销毁记录）。
-
-### 只读检查数据库 {#readonly-db-check}
-
-确认所有写入者停止后，将 `chirp.db` 与配套 `chirp.db-wal` 拷贝至受保护的私有临时目录做只读完整性与代次核验（避免在生产目录生成错误属主的 `-shm`）：
-
-```sh
-(
-  set -eu
-  cd /data/chirp
-  umask 077
-  python3 -I - <<'PY'
-import base64, contextlib, hashlib, shutil, sqlite3, tempfile
-from pathlib import Path
-
-def encoded(value):
-    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
-
-src = Path("data")
-if src.is_symlink() or (src / "chirp.db-journal").exists():
-    raise SystemExit("停止：先核对数据路径或遗留回滚日志")
-with tempfile.TemporaryDirectory(prefix="chirp-check-") as directory:
-    for name in ("chirp.db", "chirp.db-wal"):
-        source = src / name
-        if source.is_symlink():
-            raise SystemExit("停止：数据文件为符号链接")
-        if name.endswith("-wal") and not source.exists():
-            continue
-        if not source.is_file():
-            raise SystemExit("停止：缺少数据库或文件类型异常")
-        shutil.copyfile(source, Path(directory) / name)
-    uri = (Path(directory).resolve() / "chirp.db").as_uri() + "?mode=ro"
-    with contextlib.closing(sqlite3.connect(uri, uri=True)) as db:
-        db.execute("BEGIN")
-        if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-            raise SystemExit("停止：数据库完整性异常")
-        if db.execute("PRAGMA foreign_key_check").fetchone():
-            raise SystemExit("停止：存在外键冲突")
-        print("schema", db.execute("PRAGMA user_version").fetchone()[0])
-        row = db.execute("SELECT origin,sid,root,generation FROM instance WHERE id=1").fetchone()
-        if row is None:
-            raise SystemExit("停止：未找到实例记录")
-        origin, sid, root, generation = row
-        print(origin, "sid", encoded(sid), "root", encoded(hashlib.sha384(root).digest()))
-        print("generation", generation)
-PY
-  find data/keys -exec ls -ldn {} +
-)
-```
-
-核对输出：`schema` 必须为 `102`，`origin`、`sid`、`root` 与原连接码逐字一致，且仅当前 `generation` 目录中存在 `online.key`。
-
-## 四、初始化与轮换中断处置 {#interrupted-ops}
-
-### 1. 初始化中断
-
-- **自动初始化（`sh deploy/start.sh`）**：检查部署目录下的 `.initializing/`。脚本先写 `.initializing/root-password.txt` 与 `.initializing/backup/server-root.chirproot`，再移出 `root-backup/`，最后才将 `.initializing/data/` 移至 `data/`。只要 `.initializing/` 存在，脚本就会拒绝再次自动建站；请先用上述只读脚本检查 `.initializing/data`（将 `src = Path(".initializing/data")`）并取走有效根备份。
-- **手工 `chirp init` 中断**：SQLite 文件创建早于口令输入，写出 `.chirproot` 与 `livekit.keys` 又早于实例行提交。只读检查有第 1 代实例行则按已提交核对权限挂载；若无实例行且确属全新空站，隔离保存本次全部材料后换全新空路径重来。
-
-### 2. 轮换中断（设停机前已确认代次为 `G`，目标为 `N = G + 1`）
-
-| 只读检查结论 | 处理方案 |
+| 文件 | 修改后的内容 |
 | --- | --- |
-| 库仍为 `G`，无残留 `.issuing-*` 或 `N/` | 事务未切换，原登录未被本次清除；确认候选材料未流出并修复原错误后可重试，目标仍为 `N` |
-| 库仍为 `G`，存在 `.issuing-*` 或 `N/` | 仅在能证明系本次未提交操作、从未对外发布且私钥完全受控时，按完整路径逐项隔离该候选目录、销毁候选私钥并保留 `G`；**禁止启用候选目录或覆盖同名目录** |
-| 库已提交为 `N`（即使报错或无输出） | 切换已生效，旧登录已清除！保留 `N` 并核对新代文件权限，仅隔离已退役的 `G/online.key`；若提示 `rotation committed`，修复存储故障后补删并 `fsync` 旧目录 |
-| 当前代文件损坏、缺失或已过期 | **禁止回退至早期代次**；仅当库与历史完整时，用匹配的离线根从当前库代次签发下一个未使用代次 |
+| `.env` | `CHIRP_IMAGE=docker.io/youzifeile/chirp-server:2027.1.1.B1-beta` |
+| `compose.yaml` 中 `livekit` 的 `image` | `image: docker.io/livekit/livekit-server:v1.14.1` |
 
-启动和轮换代码均会主动拒绝遗留 `.issuing-*`、高于库代次的数字目录或旧代 `online.key`，不会静默接管。
+下面只查本机，不会在停机时再去拉镜像。核对 Chirp 的摘要和版本，逐行比较停机前记下的目标镜像名和 ID。**全部吻合，且最后显示 `OK`，才继续启动。**
 
-## 五、迁机与三段历史核验 {#three-histories}
+<<< @/.vitepress/snippets/upgrade-check.sh
 
-迁机或灾备恢复前，先隔离原实例，再在非对外环境中逐一核对**三段相互独立的单调历史**：
+若核对失败且尚未运行 `up`，可以先恢复原来的 `.env` 和 `compose.yaml`。确认原容器齐全、挂载没变、没有中断标记，也没开始换证，再按[只做备份后的启动步骤](#readonly-db-check)启动原容器并验收。
 
-1. **在线签发代次（`instance.generation`）**：客户端在内层握手成功后保存已见代次下限，拒绝降代。如果原站已发布第 5 代，绝不能从第 4 代旧备份再签发第 5 代（CLI 严格逐一加一；禁止手改库数字或试登录猜代次）。
-2. **账号、设备链与撤销版本（`members.revision`、`revocations`）**：与在线代次独立。客户端本地持久化每个账号已见最高授权版本及已知的永久封禁/撤销，拒绝回退到旧版本。
-3. **加密好友同步表（`account_sync.version` + 密文摘要）**：客户端拒绝降版，且在有历史摘要时拒绝**同版本不同密文**。
+若还替换了单文件挂载，例如 `livekit.keys`，在 `up` 后加 `--force-recreate`，让两端重新挂载。不要让新旧两个站点同时运行。
 
-**恢复决策**：
-- **三段历史均可证实连续无缺口**：还原一致数据库、`data/keys/` 与权限；确保 `app` 与 `livekit` 加载同一份 `livekit.keys`（YAML 映射，API Key 32B / Secret 64B，由 24B / 48B 随机字节无填充 Base64URL 生成）；如需轮换，新代次必须严格高于历史上一切已发布或可能流出的代次。
-- **存在无法弥补的历史缺口或同版冲突**：保持停机隔离；若确认无法还原可靠历史，应按[新建独立站点](/hosting/)部署新地址、重新分发连接码、重新注册审批与核验设备（已固定原站点根指纹的客户端会拒绝同一主机和端口切换为另一个实例或根）。
+<<< @/.vitepress/snippets/upgrade-up.sh
 
----
+### 4. 验收并开放 {#reopen}
 
-**参考源码**：[`internal/authorization/keys.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) · [`internal/store/instance.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go) · [`internal/sqliteutil/initialize.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/sqliteutil/initialize.go) · [`internal/identity/recovery.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/recovery.go) · [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh)
+1. 等服务就绪，检查[版本、挂载和公开清单](/hosting/verification#compare-discovery)，重新[生成邀请](/hosting/verification#invite)，应与原连接码逐字相同。代理按容器名访问时，核对它已解析到新地址。
+2. 管理员在原设备重新登录。[网关启动](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go)时会清除旧登录、未领取的配对数据和进行中的附件传输。已登记的设备仍然保留。
+3. 如果启用了维护，**手动结束维护**。用[两个账号测试通话和附件](/hosting/verification#first-room)，通过后再恢复外部访问和自动发布。
+
+失败时先看 `docker compose -p chirp -f compose.yaml ps -a` 和[启动日志](/hosting/troubleshooting#logs)。只有旧程序仍兼容现有数据库、密钥和客户端，才考虑换回原镜像及配置。不能用旧库覆盖验收期间新增的授权和撤销。
+
+## 初始化或换证中断 {#interrupted-ops}
+
+### 第一次启动时断了 {#interrupted}
+
+[初始化脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh)会先写 `.initializing/`，再分两次移动文件。即使启动报错，备份也可能已经就位。
+
+| 文件 | 暂存位置 | 完成后 |
+| --- | --- | --- |
+| 随机口令 | `.initializing/root-password.txt`，随后移入暂存的 `backup/` | `root-backup/root-password.txt` |
+| 根备份 | `.initializing/backup/server-root.chirproot` | `root-backup/server-root.chirproot` |
+| 数据库与密钥 | `.initializing/data/` | 最后移到 `data/` |
+
+用 `docker ps --no-trunc` 确认一次性初始化容器已经退出，再完整保留这几处目录，及时取回根备份和口令。若数据库还在暂存区，复制上面的[只读检查命令](#readonly-db-check)，把 `cd /data/chirp` 改为 `cd /data/chirp/.initializing`，这样数据库和密钥都会查到同一套。
+
+- **已有第 1 代实例**。按已建站处理，核对数据库、根备份、在线材料、媒体凭据和权限，若暂存和正式目录各有一套，先查清来源，切勿覆盖。不要再运行 `init`。确认是同一次初始化后，先安放交接文件，确认交接目录和两份文件都归 root，权限分别为 `0700` 和 `0600`。再安放整份暂存的 `data/`。**只有目标路径不存在时才移动。** 如果目标是空目录，先确认没有挂载、没有符号链接且确实为空，再用 `rmdir` 移除这个空目录。直接移进已有目录会多套一层 `data/data/`。
+  1. 确认暂存内容已全部核清，把剩余的 `.initializing/` 移到部署目录外的私密位置。空目录也会阻止脚本继续。
+  2. [取走根备份](/hosting/#backup)。在原部署目录按需用 `install -d -m 0700 -o 65532 -g 65532 log` 建立缺少的日志目录。
+  3. 保持入口隔离，按下方的[启动步骤](#start-restored)启动。全新的站点再[生成邀请并开通管理员](/hosting/verification#invite)。
+- **没有实例记录**。先查挂载。只有能证明从未使用过的新站，才可隔离本次所有材料，换一个真正的空目录重新建站。已有站点缺记录时请按[恢复流程](#restore)查找可靠副本。
+
+[手动初始化](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go)会先读取并检查口令，再打开数据库。根备份和媒体凭据会早于实例提交写出。看到一个文件无法判断建站是否成功。
+
+### 每年的换证中断了 {#rotate-online-key}
+
+保持停机。先查数据库是否已切换到新代，再看目录和签发记录。[按中断时机判断下一步](/hosting/renewal#interrupted)。普通换证流程见[每年换证](/hosting/renewal)。
+
+## 迁机或恢复原站 {#restore}
+
+**计划迁机**　通知成员，暂停自动发布和自动重启。核对挂载后[停下原站的 `app`](#stop) 及所有其他写入进程，再[制作并核对最后一份备份](#backup-and-check)。跳过“只做备份”里的启动步骤。让原站一直停机，避免两个站点用同一身份接收写入。
+
+**故障后恢复**　先隔离旧机，排除它自动重启的可能。保留故障现场，找出最后一份已核实的备份和站外签发记录。
+
+在不对外的目标机上核对备份来源和校验清单。只解包到新的私密目录，保留原目录。
+
+::: details 在隔离的 Linux 主机上演练解包
+用 root 进入可信备份的解密目录后执行。归档没有包含空的 `log/` 目录，正式恢复时还要准备它。
+
+```sh
+(
+  set -eu
+  umask 077
+  sha256sum -c SHA256SUMS
+  work=$(mktemp -d /root/chirp-restore.XXXXXXXX)
+  tar --numeric-owner -xpf site.tar -C "$work"
+  printf '%s\n' "$work"
+)
+```
+
+把只读检查命令的 `cd /data/chirp` 改为进入输出的目录，核对恢复出来的副本。演练期间不要接入生产客户端或另行签发。
+:::
+
+### 为什么能打开备份，还不能直接开站 {#three-histories}
+
+想象一下，周一做了备份，周二撤销了一台丢失的手机，周三磁盘坏了。周一的库完全可以通过完整性检查，却不知道手机已经丢了。要恢复原站，得把下面三件事分别查清楚。
+
+只读脚本只查站点记录和当前委托。正常迁机时，可比对已停写且确认最新的源库、对应 WAL 与副本的校验值。灾备时要靠独立保存的最新记录逐项核对。
+
+| 核对什么 | 怎样判断 |
+| --- | --- |
+| [签过哪些在线证书](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) | 对照站外签发记录、实例代次和每代委托摘要。原站可能已发过第 5 代时，不能从第 4 代的备份重签第 5 代 |
+| [谁还能登录](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/devices.go) | 逐个现存账号核对 `members.revision`、账号根、激活、管理员和封禁状态、设备、公钥及撤销记录。再按全站比对待审申请和 [`retired_identifiers`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) 的完整摘要集合。注销摘要不再关联账号，只比数量会漏掉差异 |
+| [好友核验记录到了哪一步](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/trust_store.go) | 逐账号比 `account_sync.version` 和完整的 `sealed` 密文。恢复文件不带同步进度，旧设备也未必见过后来发生的变更 |
+
+**三项都能确认**，才把匹配的数据库、配置、密钥和代理资料还原到目标部署目录。保留原来的完整 HTTPS 地址，若公网 IP 变了，更新 DNS 和媒体地址。恢复文件所有者和权限，按[目录表](/hosting/operations#paths)准备日志目录。`app` 与 LiveKit 必须读到同一份 `livekit.keys`。
+
+**仍有缺口或同版冲突**，保持隔离并寻找更新的一致副本。实在无法证明原站状态，可以换一个独立地址[新建站点](/hosting/)，重新邀请、审批和核验。已经信任原站的设备会拒绝同一主机和端口突然换成另一个站点。
+
+### 缺少部分或全部容器 {#missing}
+
+**只是缺 `log/`，其他容器和数据都在？** 先确认没有掉盘、遗漏的挂载或符号链接，确实需要时才[补建日志目录](#start-restored)。只执行创建目录的命令，回原站[重新清点](/hosting/renewal#inventory)。
+
+缺少容器时请保留原现场。`start` 无法补建，下面的无容器换证命令也会拒绝尚有容器的项目。不要为了通过检查删掉其他容器。
+
+1. 隔离原主机，暂停自动发布和所有写入。普通备份脚本会检查 `app` 和 `livekit`。缺件时，独立保存配置、数据库和配套文件、密钥及挂载的同一时点快照，补齐缺少的原始材料。
+2. [核对备份和三项历史](#three-histories)。无法确认哪份资料最新时，保持停机。
+3. 在**另一台隔离的主机**上恢复完整副本。这台主机应没有此项目的容器。原站保持隔离，接下来只操作恢复副本。
+
+### 目标机器没有旧容器 {#without-container}
+
+先核对签发和恢复历史。有 `.initializing` 时查[建站中断](#interrupted)。发现 `.renew-incomplete`、意外的密钥目录或残留旧私钥时，先保留现场，[查清上次换证结果](/hosting/renewal#interrupted)。处理完再签发或启动。
+
+在**实际准备签发的恢复主机**上运行 `date -u`，对照可信的 UTC 时间。先校准时钟，再[查看有效期](/hosting/renewal#dates)。**在线证书有效、材料齐全时，跳过签发，直接[启动](#start-restored)。** 已过期的站点必须先换证。原容器全部还在，走[停服换证](/hosting/renewal#unavailable)。原容器不在时，不能用 `docker compose -p chirp -f compose.yaml start` 或依赖旧容器的换证工具。
+
+::: details 本版快速部署，已核实历史且需要补签
+只适用于恢复 `2027.1.1.B1-beta` 的完整站点。原主机已隔离，目标机没有任何容器使用这套目录，也没有写入者。保留一份未改动的可信备份，在 `/data/chirp` 的恢复副本上操作。先确认站点身份、离线根和签发记录，下一代必须高于所有可能流出的代次。不能跳号。
+
+提前准备经过核对的 Beta 镜像。确认 `docker compose -p chirp -f compose.yaml ps -aq` 没有输出。把独立介质挂载到 `/mnt/offline`，让 UID 65532 只读访问 `server-root.chirproot` 的受控临时副本，离线原件单独保留。下方用已核对摘要的镜像 ID 签发一次，不依赖已删除的容器。仅在能信任目标主机时输入口令。
+
+看到 `STOP · .deploy.lock` 请停下。等另一项任务结束，先[复核是否已签发](/hosting/renewal#interrupted)，别直接重跑。
+
+<<< @/.vitepress/snippets/rotate-restore.sh
+:::
+
+#### 核对新一代 {#after-issuance}
+
+退出后卸载介质。按[只读检查](#readonly-db-check)确认代次加一，只有当代保留 `online.key`。核对并记录委托摘要和有效期。异常时[先判定是否已提交](/hosting/renewal#interrupted)。成功后，在仍停写时另存新备份，归档 `.env`、编排、脚本、整份 `data/` 和镜像记录。上面的备份脚本需要原容器，此时请用独立快照或手动归档。
+
+
+### 在隔离环境启动 {#start-restored}
+
+请在**隔离目标机上的恢复目录**核对挂载、权限、镜像和端口。若快速部署目录里缺少 `log/`，先在该目录运行 `install -d -m 0700 -o 65532 -g 65532 log`。准备好匹配的镜像后，仍在这里运行。
+
+若提示 `STOP · .deploy.lock`，等其他任务结束。遇到中断标记，请保持隔离并[查明原因](#interrupted-ops)。
+
+<<< @/.vitepress/snippets/restore-up.sh
+
+恢复的旧站按[验收步骤](#reopen)检查，只有一个实例可以对外服务。

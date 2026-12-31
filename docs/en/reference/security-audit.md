@@ -1,60 +1,79 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: "Source-level security scan and post-quantum chain review for Chirp V6 (commit 4dfd4ab): six-layer verification, DTLS 1.3 X25519MLKEM768 media hop, zero vodozemac audit, test vectors, container hardening, and candid residual risks."
+updatedAt: '2027-01-01T02:19:59+08:00'
+description: "What was tested at commit 8dcbd9f? Read selected output from 100 rotations, a ten-member room, a resumed transfer and package checks. Find the code and repeat the tests."
 ---
 
-# Security Scan & Cryptographic Chain Review
+# Security checks and test evidence
 
-This page reviews the **Go server, shared Rust post-quantum core, three-platform media stacks, and container runtime boundaries** directly against public repository [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp/commit/4dfd4ab76a6be2fd06e649a63d1c93adda2232f4) at commit `4dfd4ab` (2026-12-29, `2026.12.29.B1-alpha` source snapshot, `schema 102` + `chirp-room-security-v1` + `chirp-voice-tree-v2` + WebRTC DTLS 1.3 `X25519MLKEM768`).
+On December 31, 2026, three protocol processes completed **100 scheduled key rotations** on [Chirp commit 8dcbd9f](https://github.com/YouZiFeiLe/Chirp/commit/8dcbd9fcc4835536c38b27ce84103a1b42ba11c7). In a separate Apple media run, ten test accounts joined one room. The iOS simulator resumed an interrupted transfer and verified the complete **100 MiB file**.
 
-::: warning Candid Disclosure: No Independent Third-Party Audit Yet
-As stated plainly in [A Note from the Developer](/en/developer-note), **Chirp has not undergone an independent third-party security audit**—this review is an engineering self-audit against locked source and test vectors, not a substitute for an external audit. To minimize custom-crypto risk, Chirp calls unmodified upstream OpenMLS directly, keeps protocol glue lean, and publishes all source code and cross-language test vectors openly.
-:::
+These results apply to the source, samples and environment named here. They can help track down regressions. They provide no independent security audit, product certification or confirmation of a Beta release.
+
+[Selected output with local details removed](/evidence/8dcbd9f.txt) · [Test scope](#runs) · [Find the code](#code) · [Android package check](#apk)
 
 <E2eeAuditChainDiagram />
 
-## Baseline & Locked Toolchain Versions
+## Which checks ran? {#runs}
 
-| Component | Locked Source / Version | Key Cryptographic & Core Dependencies |
+| Check | Observed result | Repeat it |
 | --- | --- | --- |
-| **Go Server** (`go.mod`) | Go `1.27.5` (SQLite `schema 102`) | `modernc.org/sqlite v1.64.0` (SQLite `3.54.1`, matched `modernc.org/libc v1.80.1`), `fxamacker/cbor/v2 v2.10.0`, `livekit/server-sdk-go/v2 v2.20.1`, `pion/webrtc/v4 v4.2.30`, `pion/ice/v4 v4.4.11`, `golang.org/x/crypto v0.62.0` |
-| **Shared Rust Core** (`Client/apple/MLS/native/Cargo.toml`) | Rust `1.101.0` (`CHIRP_FRAME_ABI = 2`, Ops `1–76`) | Unmodified upstream `openmls` (`rev = a5570bdc`, `draft-ietf-mls-pq-ciphersuites`), `ml-kem 0.3`, `ml-dsa 0.1`, `aes-gcm 0.11.1`, `argon2 0.6.0`, `sha2 0.11`, `hkdf 0.13`, `hmac 0.13`, `ciborium 0.2`, `coset 0.4`, `rustls 0.23`, `rustls-webpki 0.103`, `zeroize 1.9`, `subtle 2`, `getrandom 0.4.4` |
-| **Client Media Stacks** | WebRTC `150.7871.10` · FFI `0.20.0` · Pion DTLS `v4.0.4` | Apple (LiveKit Swift `2.21.0` / FFI `0.20.0`), Android (LiveKit `2.32.0` / FFI `0.20.0`), Windows private build (Pion DTLS `v4.0.4` preferring `X25519MLKEM768`) |
-| **Runtime Containers** | `scratch` (`chirp-server:0.14.0`), LiveKit `v1.14.1`, SWAG `5.10.0-ls503` | Non-root UID `65532:65532`, read-only rootfs, `cap_drop: [ALL]`, `logging: { driver: none }` |
+| Go gateway | The default suite passed with the race detector. `go vet` also ran successfully. Selected cases included ten members, verification invitations, revocation and waiting through rotation | [Build and test](/en/development/building#tests) |
+| Shared Rust core | 104 tests passed with locked dependencies, including frame processing, reordering, rotation and reports | [Run the Rust tests](/en/development/building#tests) · [Fixtures](/en/development/building#fixtures) |
+| Swift | 296 tests in 10 suites passed in a separate run | [Swift checks](/en/development/clients#swift) |
+| Three protocol processes | Swift, the Windows Go engine and Android Kotlin/JNI on one Apple silicon Mac verified all three pairs, exchanged frames in six directions and completed 100 scheduled key rotations | [Peer test](/en/development/testing#peers) |
+| Apple sign-in | 62 Mac, 12 iOS UI and 68 iOS logic tests passed. The simulator recovered a background login after tunnel interruptions of 2 and 62 seconds | [Sign-in](/en/development/testing#apple) |
+| Apple media | An isolated Nginx, Go and LiveKit setup. Waiting spanned two scheduled rotations. A file kept its original recipients as the room grew from three to four. One separate rejoin cycle ran in a five-member room | [Room tests](/en/development/testing#apple) |
 
-::: info Transparent Dependency Disclosures
-1. **`vodozemac` and V5 Classical Paths Removed**: All V5 `vodozemac`, X25519 / Ed25519 identity, Passkeys / WebAuthn, and AES-128-GCM media code paths are gone from both source and `Cargo.lock`.
-2. **Transitive `ed25519-dalek` Disclosure**: [`Client/apple/MLS/native/Cargo.lock`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) still contains `ed25519-dalek` transitively via `openmls_rust_crypto`. Source inspection confirms [`room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) hard-pins suite `0x0022` (ML-KEM-1024 / AES-256-GCM / SHA-384 / ML-DSA-87) with **no fallback to classical curves or Ed25519**. Verify anytime via `cargo tree --manifest-path Client/apple/MLS/native/Cargo.toml -i ed25519-dalek`.
-:::
+The `admission` and `attachments` commands select different Swift tests, then run the same room scenario. Adding the counts would overstate coverage.
 
-## Six-Layer Defense Chain Review
+To reproduce the peer run, pass `--rotations 100` to the test script. We used Go 1.27.5, Rust 1.101.0, Swift 6.4.4 and JDK 27.0.1.1. It did not launch the Windows desktop UI or record audio on an Android phone.
 
-| Layer | Core Source Paths | Finding |
-| --- | --- | --- |
-| **1. Site Root, PQ Tunnel & Profile Pinning** | `internal/httpserver/tunnel.go`, `internal/httpapi/server.go`, `Client/apple/MLS/native/src/tunnel.rs` | **Pass**. Inner TLS 1.3 enforces singleton `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87` + `h2`, no resumption/0-RTT; mandatory first request `POST /session/profile` pins 32B `chirp-room-security-v1`; 48B exporter binds activation, login, and account deletion; redirects blocked and root/min generation persisted. |
-| **2. COSE_Sign1 Identity, Bounded Directory & Anti-Rollback** | `internal/identity/protocol.go`, `internal/httpapi/directory.go`, `internal/store/{devices,account_deletion}.go` | **Pass**. COSE Tag 18 protected header `{1: -50}`, depth ≤ 8, global public-key uniqueness (plus `retired_identifiers` blocking reuse); `/status/targets` enforces strict chunk/byte/EOF bounds; 60s challenged `/status`; three local monotonic anti-rollback stores; `LAST_ADMIN` deletion guard. |
-| **3. TOFU, In-Room PQ-SAS & Encrypted Reports** | `Client/apple/MLS/native/src/{security,reports}.rs`, `Client/apple/Shared/{TrustBook,RoomSecurity,RoomReports}.swift` | **Pass**. First identity pinning happens only after local `BUILD` succeeds; friend PQ-SAS binds 6-field `room_context`; `26B / 42B / 35B` trust boxes are pairwise encrypted and blindly relayed; downgrade warning holds uplink up to `300 ms`; local Remove Trust never modifies synced server state. |
-| **4. OpenMLS `0x0022`, Seamless Rotation & Voice Tree v2** | `Client/apple/MLS/native/src/room.rs`, `src/reports/rotation.rs`, `src/voice/{tree,frame,session,ffi}.rs`, `internal/group/rotation.go` | **Pass**. Fresh per-round OpenMLS group, seamless 60s same-roster handover (recovery rounds always get `grant: null`), 120s hard cutoff, 0 ms removal cutoff; per-frame 16-level tree with in-place `zeroize`; `chirp_voice_valid_source` enforces exact source-round deadlines so new permits never extend old audio. |
-| **5. Cryptographic Deniability Separation** | `internal/testv6/deniability_test.go`, `internal/testv6/deniability.rs` | **Pass (within declared scope)**. Long-term ML-DSA-87 never signs chat, voice, trust boxes, login/deletion replies, or admin confirmations; OpenMLS leaf keys are per-round ephemeral; 3-peer and 10-peer simulations (including 26B/42B trust boxes) pass. |
-| **6. Attachments, Demo Isolation & Container Hardening** | `internal/httpapi/attachments.go`, `internal/authorization/demo.go`, `deploy/Dockerfile`, `compose.yaml` | **Pass**. 256 KiB AES-256-GCM records (roster-bound AAD) separated from 1 MiB single-use ticketed HTTPS chunks; `--demo` auto-recovery limited strictly to the 3 root-signed demo keys; shell-less `scratch`, UID `65532`, RO rootfs, `data/keys:ro`, `cap_drop: [ALL]`, `logging: { driver: none }`, and exclusive data-dir lock verified. |
+In the five-person call, one person left and came back. For those who stayed, `worst` measures the longest gap in the decoded test tone around each roster change. It tells us how much the original call was affected. The returning member’s wait time is a separate question.
 
-## Cross-Language Test Vector Coverage
+### How do I read the transfer results? {#transfer}
 
-- **Identity & Recovery Vectors**: [`internal/identity/testdata/{v6,nist}.cbor`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/identity/testdata) and [`scripts/identity-vectors/interop_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go) check byte-for-byte Go/Rust parity on COSE_Sign1 chains, revocations, status snapshots, and Format v2 `.chirpkey` / `.chirproot`.
-- **Room Security & Seamless Rotation Vectors (7 new suites)**: [`internal/testv6/testdata/room-security-v1/`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6/testdata/room-security-v1) — `directory.json`, `relay.json`, `reports.json`, `rotation.json`, `rotation-clock.json`, `three.json`, and `trust-store.json`.
-- **Voice Frame & State Vectors**: [`docs/voice-frame-ratchet-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-ratchet-vectors.json), [`docs/voice-frame-state-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-state-vectors.json), and [`internal/testv6/voice_sample_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/voice_sample_test.go).
-- **Room Staging & Switch Fixtures**: [`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata).
-- **Attachment Crypto Vectors**: [`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor).
+These two lines come from the same ten-member test.
 
-## Candid Residual Risks & Known Boundaries
+```text
+macOS PASS 100 MiB SHA-384, catalog/state/events, 9 verified receipts
+iOS PASS iOS Range resumed at 1114112 bytes, full 100 MiB plaintext verified
+```
 
-1. **No independent third-party audit**: Relying on unmodified upstream OpenMLS and open vectors reduces risk, yet does not replace formal external review.
-2. **Outer public HTTPS & media fallback boundary**: Outer public HTTPS (Nginx certificates and TLS) still uses standard internet TLS, while the WebRTC DTLS-SRTP media hop on Apple / Android / Windows + LiveKit `1.14.1` now prefers hybrid post-quantum **DTLS 1.3 `X25519MLKEM768` (`0x11ec`)** with classical `X25519` fallback for compatibility. Pure post-quantum confidentiality and authentication for control and content are independently guaranteed by the **inner PQ TLS 1.3 tunnel (`ML-KEM-1024 + ML-DSA-87`)** and **end-to-end OpenMLS `0x0022` / per-frame voice encryption**.
-3. **Metadata & malicious server limits**: E2EE does not hide logins, room membership, timing, or unpadded ciphertext lengths; defending against malicious roster splitting still depends on checking the roster and completing in-room PQ-SAS whenever a room shows Restricted.
-4. **Native WebRTC C++ ABI coupling**: Apple `ChirpVoiceReceiver.mm` and Android `voice_receiver.cpp` rely on locked WebRTC internal C++ ABI layouts and require re-verification on every LiveKit/WebRTC bump.
-5. **Offline backup & password separation**: `.chirpkey` (and its auto-generated 20-char recovery password text file) and `.chirproot` use Argon2id (64 MiB / 3 / 4), yet storing the backup file and its password in the same folder defeats offline protection—always store them separately.
+One account sent the file to nine others. The iOS download resumed at offset 1,114,112 bytes and the test checked the final plaintext. This run checked both the receipts recorded by the site and the content on the test device. The [receipt](/en/reference/attachments#receipts) you see in normal use provides only the first of those signals.
 
----
+## Where can I check a claim? {#code}
 
-**Source references**: [`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod) · [`Client/apple/MLS/native/Cargo.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [`internal/testv6`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6) · [`PRIVACY.md`](https://github.com/YouZiFeiLe/Chirp/blob/main/PRIVACY.md)
+Start with the behavior you care about. Read the implementation, then check which conditions the tests exercise.
+
+| Question | Implementation and related cases |
+| --- | --- |
+| What happens on the first tunnel request? | [Gateway](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [Profile test](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/gateway_test.go) · [First request](/en/reference/api#profile) |
+| What if the directory stops halfway through? | [Chunks and end item](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [Limits, timeouts and write failures](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory_test.go) |
+| Will an administrator remain after account deletion? | [Transaction](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/account_deletion.go) · [Concurrent deletion and last admin](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/account_deletion_test.go) |
+| Can verification follow a friend to another device? | [Relay](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sas.go) · [Device scope, crossed invitations and expiry](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sas_test.go) |
+| Which permit can a device use at rotation? | [Scheduler](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [Local checks](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [Rotation clocks](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/rotation_clock_test.go) |
+| Can a new arrival receive an earlier file? | [Recipient list](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [Chat and files across admission](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_content_test.go) |
+| Who qualifies for automatic approval on a review site? | [Review manifest](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/demo.go) · [Isolated case](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/demo_test.go) · [Review site limits](/en/hosting/app-review) |
+
+### Dependencies and active algorithms {#dependencies}
+
+The [lockfile](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) includes `ed25519-dalek`. To see what a room actually selects, check the [shared core’s suite constant and group validation](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs#L26). It selects `0x0022`. For the inner tunnel, see [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go) and [Rust](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/tunnel.rs). Outer HTTPS, media transport and package signing each have their own settings.
+
+Likewise, a deployment template gives you a starting point. In [Compose](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml), `CHIRP_IMAGE` can override the `app` image. The default tag is `latest`. The app and LiveKit use the `none` container logging driver. The bundled Nginx service uses `json-file`. Check the [running image and mounts](/en/hosting/verification#mounts) and [where application logs go](/en/reference/chirplog#server) on your site.
+
+## Why did the APK check fail after signature verification? {#apk}
+
+The file was `Chirp-Android-2027.1.1.1-release.apk`. Its full SHA-256 digest appears in the [selected output](/evidence/8dcbd9f.txt). This result applies only to that file.
+
+- `apksigner` verified the APK v3 signature. [Check the signer](/en/guide/clients#android)
+- The [package content check](/en/development/clients#apk) reported `modified packaged license assets/ThirdPartyNotices.txt` in a checkout with LF line endings throughout.
+- Four of the six notices in the APK used CRLF and two used LF. All six texts matched after normalizing line endings. With a checkout matching each packaged file’s line endings, the original checker passed.
+
+One check verifies the package signature. The other compares bytes against the repository. If you get a similar warning, check the versions and each difference. Keep the original failure output.
+
+## What still needs checking? {#limits}
+
+Before going live, use the [three-person call checklist](/en/development/testing#call) to try switching headsets and locking the screen. Separately, try a call on a weak connection. Pause for a few seconds and listen for missing words when you start talking again. Record devices, systems, versions, network and steps. Decoding a test tone cannot predict what a conversation will sound like.
+
+These tests also cannot establish that every copy of every key disappears or that an outside observer could never identify a conversation. See [security boundaries](/en/reference/security) and [message origin](/en/reference/deniability#evidence). Report suspected security issues privately under the [security policy](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md).

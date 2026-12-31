@@ -1,84 +1,148 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Chirp V6 隔离自动化联调与发布前人工验收清单：身份登录联调、Docker 十人房联调、三台设备全链路验收、大规模测试覆盖边界与发布前检查。
+updatedAt: '2027-01-01T02:19:59+08:00'
+description: "三人试通话清单和跨端联调命令。分清静态检查、真实协议进程、模拟器和真机各能验证什么，复制一份可复查的测试记录。"
 ---
 
-# 跨端联调与人工验收
+<script setup>
+import CallTestChecklist from '../.vitepress/theme/components/CallTestChecklist.vue'
+</script>
 
-所有重置、停机、撤权、异常输入与压测都必须在**可丢弃的独立测试站点**上进行，切勿混入真实生产身份或真实 `.chirpkey` / `.chirproot` 备份。
+# 跨端测试清单
 
-## 一、隔离自动化联调（macOS 开发机）
+一条测试语音帧从 Mac 发出，Windows 引擎能打开它，说明两端对这帧声音的处理相互兼容。至于朋友的蓝牙耳机有没有响，得请他戴上听一听。
 
-在已准备好全部 Apple 依赖、iOS 27+ 模拟器、Docker 与 OpenSSL（支持 `req -addext`）的开发 Mac 上，两组脚本共用构建目录，须**依次执行**：
+[三人试通话](#call) · [快速检查](#quick) · [三个协议进程](#peers) · [Apple 与 Docker](#apple) · [审核站](#review) · [怎样报告问题](#report)
 
-1. **身份、激活与断线恢复联调**（覆盖冷启动找回原设备与 iOS 后台断线静默恢复）：
-   ```sh
-   python3 scripts/test-apple-api.py authorization
-   ```
-   核查 Mac Swift 测试结果及 `.build/stage4-identity/` 下的 iOS 日志。
+## 约两位朋友试一次通话 {#call}
 
-2. **Docker 房间通话、换钥与附件端到端联调**（脚本名沿用旧名，实际运行完整 **V6** 协议；运行前先退出本地 Mac Chirp 且确保 `~/Library/Caches/ChirpRoomChecks` 不存在）：
-   ```sh
-   python3 scripts/test-v5-docker.py
-   ```
-   在 `.build/room-checks/` 中核查 `macOS.log` 与 `iOS.log` 均包含 `PASS Stage 5`、`Test roomThroughDocker() passed` 与 `** TEST EXECUTE SUCCEEDED **`。
+用[单独部署的站点](/hosting/)和三个不同的测试账号。至少准备两种平台。如果手边只有一台开发机，先做[不需要真机的检查](#quick)。不要在日常站点测试删除、撤权、清空或停机。
 
-3. **三平台协议同房互通联调**（同时拉起 Apple Swift、Windows Go 引擎与 Android Kotlin/JNI 参与同一间房的建组、加密核验报告与无感换轮）：
-   ```sh
-   python3 scripts/test-apple-peers.py
-   ```
+每项都要实际观察结果，符合预期才勾选。勾选只保留在当前页面，**离开前可以复制记录**。按钮只会把清单和勾选状态写入剪贴板，设备与构建信息留给你填写。
 
-4. **Go ↔ Apple 平滑入房、独立送审站与静态路由检查**：
-   ```sh
-   sh scripts/go.sh test -count=1 -v -run 'TestReportWireSample|TestAdditionWireSample|TestSwitchWireSample' ./internal/group
-   sh scripts/go.sh test -race -count=1 -v -run 'TestDemoReview' ./internal/testv6
-   swift test --package-path Client/apple \
-     --filter 'waitingMatchesGoSnapshotsAndReportBytes|additionMatchesGoTargetAndPairBytes|switchAndPermitsMatchGoBytes'
-   ```
-   仓库静态路由核查现覆盖 **82** 条内层隧道路径（已纳入 `/account/delete/challenge` 与 `/account/delete`）。
+<CallTestChecklist />
 
-5. **WebRTC DTLS 1.3 混合后量子（`X25519MLKEM768`）专项验证**：
-   - 在配套 **`livekit/livekit-server:v1.14.1`** 与最新 Go 网关下，三端 `/room/signal` 分别携带 `Chirp-Media-SDK: swift | android | windows`，均应协商 **`DTLS 1.3 (0xFEFC)` + `X25519MLKEM768 (0x11ec)`**（`ServerHello` 含 `1120` 字节服务端公钥份额）。
-   - Windows 端验证脚本支持开启 `-RequireHybridDTLS` 断言混合后量子协商，并单独覆盖经典 `X25519` 对端回退互通测试；Android 与 Apple 端在 WebRTC `150.7871.10` + FFI `0.20.0` 下同步验证真实抓包或日志。
+做完对照[锁屏与关窗规则](/guide/audio-and-profile#background)、[核验进度](/guide/rooms-and-friends#pairs)和[附件保存方式](/guide/chat#save)。更换设备后，同一个账号仍然只有一处活动登录。想比较两端的收听效果，要用两个账号。
 
-## 二、从建站到三台设备人工验收清单
+### 注册时，三端各要看哪一步？ {#backup}
 
-准备空测试站与三台测试设备（分别登录管理员小林、普通成员阿青与小周——**切勿用同一账号同时登两台设备扮演两人**）：
+| 申请设备 | 检查保存和回读 |
+| --- | --- |
+| Mac、iPhone 或 iPad | 选一次文件夹。两份文件自动写入并回读。用测试文件检查同名时不会覆盖，保存失败后能否重新选目录 |
+| Windows | 在「文档」中自动保存并校验。「打开文件夹」后检查恢复文件和密码文件都在 |
+| Android | 保存两份文件后先看是否显示「备份已就绪」。仍有「核对备份文件」按钮就点一下。若提示重选，可先用另一份测试文件检查错误提示，再选回原文件 |
 
-### 阶段 1：建站、首位管理员、头像与换机
-- [ ] 完成初始化并核对 `chirp.db`、`data/keys/1/`、`livekit.keys` 与离线 `.chirproot`，验证 `chirp invite` 根指纹。
-- [ ] 注册首位管理员：分别保存自动生成的 `.chirpkey` 与 20 位恢复密码文本，故意先选错一份文件验证回读拦截，再选正确文件并等 5 秒倒计时结束提交，主机 `chirp admin bootstrap` 核对 96 位指纹批准后回原设备点「检查状态 → 激活并登录」进入空间管理。
-- [ ] 验证首位引导不可重复执行；测试关闭新注册、密码房以及在可丢弃账号上验证 **macOS / iOS / Windows / Android 全四端自助删除账号**（确认 `200 /account/delete` 返回精确 CBOR `null` 回执、普通账号删除后昵称释放、原 `.chirpkey` 失效，且最后一位管理员受 `409 LAST_ADMIN` 保护）。
-- [ ] 重启应用并取消一次本机生物识别，确认不会绕过解锁；测试横图/竖图/超限头像上传与移除，确认不改变账号私人备注与核验指纹。
-- [ ] 为管理员配对一台备用设备并实测登录管理页；用普通账号演练 `.chirpkey` 恢复，确认恢复后旧设备未被自动撤销。
+核对成功，把两份文件分开保管。在申请设备上完成激活后再换设备。空站先[开通首位管理员](/hosting/verification#bootstrap)，之后请[管理员审批普通成员](/hosting/admin-console#approval)。测试丢失设备后的恢复时，请用另一个普通账号，留一位能审批的管理员。
 
-### 阶段 2：三台设备直接入房、房内核验、无感换轮与附件
-- [ ] 小林与阿青无需房外加好友直接点击「加入房间」（默认开麦），确认顶部显示琥珀色「安全等级受限」并互发「加入前」；在房内完成三组四位数字 PQ-SAS 与账号备注后，确认横幅转绿并播放恢复提示音。
-- [ ] 小周直接加入该绿标房间：确认小林与阿青听见当前语言的安全降级警告（替换普通加入音，上行暂挡 ≤ `300 ms`），横幅降为受限，且小周看不到「加入前」；补完房内 PQ-SAS 后全房恢复绿标；进一步测试对某设备点本地「移除信任」，确认仅本机降级并隐藏备注而**不中断通话**。
-- [ ] **语音与无感换轮**：跨过两轮（> 2 分钟）60 秒自动换轮，确认音频连续不断裂且绿标/开麦图标不闪烁；测试单人音量（调至 65% / > 100% 提示音仍守 100% / 0% 静音）及各端音频保护边界（桌面端关主窗静音、Android 锁屏/切外设静音且听筒↔扬声器保留开麦、**iOS 锁屏/切后台保持开麦、来电或被抢麦自动离房，且支持与其他媒体 App 混音**）。
-- [ ] **文字与附件**：发正好 `4096 B` 非空白文字，再多贴 1 字节确认超限保留原草稿；分别发空文件、图片与 `> 1 MiB` 文件（确认全四端选定即发且选文件期间名单变动会安全中止重选），测试暂停/续传、弱网语音优先降速、另存逐字节校验及「已确认 / 等待 / 跳过」汇总。
-- [ ] **移出、顶号与永久撤权**：移出小周后发「离开后」，确认旧入房收不到新内容；用可丢弃测试设备验证顶号接管与永久撤销（撤销/封禁设备出现在只读「黑名单」中且不可再重登）。
+## 先做几项快速检查 {#quick}
 
-## 三、分清各测试手段的覆盖边界
-
-| 验证问题 | 对应手段 | 结果边界（切勿外推） |
-| --- | --- | --- |
-| 第 11 人是否被拒、满员换钥与传文件 | Go + Rust `TestTenMemberRoomSimulation` | 校验协议与加密状态机，**不涉及真实麦克风与扬声器** |
-| Apple 双端合成音频十人房 | `scripts/test-v5-docker.py` | 观察指定收听路径与合成音，无法替代真机蓝牙与声学听感 |
-| 五人反复进出解码抖动 | 五人往返专项测试（断言最大解码间隔 `< 100 ms`） | 该阈值仅针对对应自动化脚本断言，公网弱网仍须实测 |
-| 真实听感、蓝牙切换、锁屏与弱网 | 公网多台实体真机（iOS/Mac/Android/Windows） | 须在实际公网环境与真实外设下分别记录提交号、系统版本与异常 |
-
-## 四、测试报告与提交前检查
-
-- 确认测试确实运行（留意 `no tests to run`、`0 tests` 或 `-short` 导致的 `SKIP`）。
-- 每次测试记录附带提交号、镜像/构建号、系统版本、人数、音频预设、通过/失败/跳过明细；分享 `.chirplog` 前务必脱敏。
-- 提交变更前运行仓库基础检查：
+以下命令在[公开仓库根目录](/development/building#build)执行，示例使用 macOS 或 Linux 终端。准备 Go 1.27.5、Python 3.11 或更高版本。首次运行 Go 测试需要下载模块。
 
 ```sh
-git diff --check
+sh scripts/go.sh test -count=1 -v ./internal/group \
+  -run '^(TestReportWireSample|TestAdditionWireSample|TestSwitchWireSample)$'
+python3 scripts/check-android.py
+python3 -X utf8 Client/windows/scripts/Check-Static.py
 ```
 
----
+- **Go** 对照候场、增员和切换的[报文样本](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/waiting_test.go)。
+- **Android 检查脚本**分别比对 Go 与 Android、Go 与 Apple 的隧道路径。本次各有 82 条。它还检查资源、权限和接口声明。路径相同不能保证请求内容或返回结果都正确。
+- **Windows 检查脚本**比对 XAML、控件命令、协议事件和原生接口。在 Mac 上也能跑。要验证 Windows Hello、托盘和系统音频，仍需[在 Windows 上实际运行](/development/clients#windows)。
 
-**参考源码**：[`scripts/test-apple-api.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) · [`scripts/test-apple-peers.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-peers.py) · [`scripts/test-v5-docker.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py) · [`internal/testv6/room_simulation_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_simulation_test.go) · [`Client/apple/Scripts/Stage5Integration.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Scripts/Stage5Integration.swift)
+需要查数据库或网关改动时，再跑[竞态测试和原生库测试](/development/building#tests)。
+
+## 在一台 Mac 上把三端连起来 {#peers}
+
+[三端联调脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-peers.py)会启动临时网关和三个进程。参与者分别是 Swift 客户端逻辑、Windows 的 Go 协议引擎和 Android 的 Kotlin/JNI 代码。它会比较聊天内容，在六个方向上传递测试语音帧，核对三对设备的状态，并检查定时换钥前后是否仍能通信。
+
+先准备好[能构建和运行 Apple 客户端的 Mac](/development/clients#apple)（Apple 芯片、macOS 27 或更高、支持 Swift 6.4 的完整 Xcode），再装好 Go、Rust、Git、Python 3.12 或更高版本，以及带 JNI 头文件的桌面 JDK。可使用项目采用的 JDK 27。先把 `JAVA_HOME` 设为 JDK 主目录。看不到 Java 版本时，先检查路径和 JNI 头文件。
+
+```sh
+export JAVA_HOME &&
+  test -f "$JAVA_HOME/include/jni.h" &&
+  "$JAVA_HOME/bin/java" -version &&
+  python3 scripts/test-apple-peers.py --rotations 2
+```
+
+`--rotations` 可设为 0 到 100，默认 2。设为 0 可以先检查初次通信和核验，无法验证定时换钥。每轮按真实定时器等约一分钟，首次构建的时间另计。
+
+等到脚本正常退出，并看到以下整行，才算这次两轮联调完成。
+
+```text
+PASS Swift, Windows engine and Android JVM, 3 verified pairs, 6 directions, 2 rotations
+```
+
+遇到失败，按提示到 `.build/apple-peers/` 查看 `apple.log`、`windows.log` 或 `android.log`。再跑一次会重写日志。先记下出错的平台、轮次与时间。这里的语音帧在进程间传递，没有经过耳机、真实麦克风和公网媒体链路。
+
+## Apple 应用、模拟器和 Docker {#apple}
+
+先按[客户端构建页](/development/clients#mac-app)准备完整的三个 Apple 依赖，检查 Xcode 已安装可用的 iOS 27 或更新模拟器运行时。终端要能运行 `openssl`、`xcrun` 和 `xcodebuild`。这些测试共用构建目录，请逐个运行。
+
+**只测授权、注册和登录**时，先用这个入口。它启动本地 Go 网关和临时 HTTPS 服务，先跑 Mac 上的 Swift 测试，再新建 iOS 模拟器，运行注册界面和登录流程。测试期间不要操作这个模拟器。
+
+```sh
+python3 scripts/test-apple-api.py authorization
+```
+
+授权测试的最后一项是后台登录恢复。确认脚本正常结束，并看到 `iOS restored the background login after tunnel loss and authorization expiry without Face ID`。如果只有 Mac 测试通过，到 `.build/stage4-identity/` 按出错的阶段查日志。注册界面看 `ios-identity-ui.log`，编译看 `ios-build.log`，登录看 `ios-identity.log`。
+
+**检查入房或附件**时，还要让本机 Docker 引擎可以挂载工作目录、运行 `linux/amd64` 的 LiveKit，且客户端可以访问容器映射到本机的 TCP 和 UDP 端口。脚本会创建一台 iPhone 17 Pro 模拟器，运行带 Nginx 和 LiveKit 的临时站点。
+
+[两个入口](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py)各自选跑不同的 Swift 测试，再进入同一套房间联调。**每次运行都会复用 `.build/room-checks/`。** 两项都要测时，等第一项正常退出，按下方清单核对并另存日志，再运行另一项。
+
+**检查入房**
+
+```sh
+python3 scripts/test-apple-api.py admission
+```
+
+**检查附件**
+
+```sh
+python3 scripts/test-apple-api.py attachments
+```
+
+**每次运行后，打开日志核对结果**
+
+- `macOS.log` 和 `iOS.log` 都要有 `PASS Stage 5`、`Test roomThroughDocker() passed` 和 `** TEST EXECUTE SUCCEEDED **`。
+- `macOS.log` 还要有 `PASS waiting across two scheduled rotations`，确认等候者跨过了两次定时换钥。
+
+要专门检查五人房离开后重进，打开干净的终端，只给这条命令传入重进次数。可选 1 到 30，不能同时指定换钥轮数或网络模拟参数。重进模式看终端 `Five-member test logs` 后的 `.build/room-five-…` 目录。
+
+```sh
+CHIRP_ROOM_REJOINS=1 python3 scripts/test-apple-api.py admission
+```
+
+### 在 Mac 和 iPhone 上轮流试听 {#listening}
+
+[真机试听](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-room-devices.py)也需要 Docker。确认 Xcode 能为测试包 `cn.youzifeile.chirp.join3acheck` 签名，清除当前终端里的 `CHIRP_ROOM_*` 变量。把下面四个变量替换成已配对且解锁的测试 iPhone 的 UDID、开发团队 ID、已启动的专用模拟器 UDID 和手机能访问的 Mac 内网 IPv4 地址。
+
+```sh
+python3 scripts/test-room-devices.py \
+  --device "$IPHONE_UDID" --team "$TEAM_ID" \
+  --helper "$SIMULATOR_UDID" --address "$MAC_LAN_IPV4" \
+  --visitor iOS --scenario listening
+```
+
+1. 允许测试应用使用麦克风，途中不要切换音频设备。Mac 会自动开麦，iPhone 是只听的访客。其余三位成员在模拟器上。在 iPhone 上看到「加入五人试听房」就点。
+2. 入房后，脚本会等约 12 秒再开始核验。等两台设备都显示安全码，放在一起逐组核对。三组都相同，才在两台设备上接连点「三组一致」。只要有一处不同，就点「不一致，结束测试」。
+3. 确认后马上对着 Mac 说一句话。模拟器也在发测试音，请分别记下 iPhone 上听到的测试音和人声。脚本会自动结束试听，成功时显示 `PASS five-member device room iOS listening`。换个方向听，改用 `--visitor macOS` 再跑一轮。
+
+如果 iPhone 端构建失败，在终端 `Device room results` 指向的目录里查 `iOS-build.log`。
+
+## 审核站的恢复流程 {#review}
+
+先准备好[Go 竞态测试环境](/development/building#tests)，包括 Cargo、C 编译器和启用 cgo 的 Go 工具链。下面的[审核站测试](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/demo_test.go)需要 `integration` 标签。确认终端出现 `--- PASS: TestDemoReview`。只看到包名和 `ok` 可能没有选中任何测试。
+
+```sh
+sh scripts/go.sh test -race -tags=integration -count=1 -v -timeout=30m \
+  -run '^TestDemoReview$' ./internal/testv6
+```
+
+送审前仍要用实际准备提交的客户端走一次[独立审核站流程](/hosting/app-review)。普通站点不要用演示账号或演示数据做验证。
+
+## 让下一个人能复现 {#report}
+
+写清提交、构建号、平台、设备、音频输出和网络。再写你做了什么、原本期待什么，以及实际发生的时间和现象。例如「两人都戴有线耳机。第三人进房后，Mac 端能听见对方，iPhone 端少听到开头两个字。第二次没有复现」。
+
+附上[诊断记录](/reference/chirplog)前先检查内容。不要提交邀请、备份、恢复密码、设备私钥、核验数字或含真实账号资料的整屏截图。

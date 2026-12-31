@@ -1,79 +1,81 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
-description: "Chirp V6 backup Format v2 specification: deterministic CBOR encoding, Argon2id + AES-256-GCM parameters, auto-generated 20-char registration recovery password flow, .chirpkey vs. server-root.chirproot, and troubleshooting."
+updatedAt: '2027-01-01T02:21:07+08:00'
+description: "Choose between device pairing, account recovery and site renewal. Find the right backup, inspect its fields and check the Go and Rust file formats against each other."
 ---
 
-# Recovery & Root Backup Format (v2)
+# Account and site backups
 
-Chirp V6 unifies personal account recovery files (`.chirpkey`) and offline server root backups (`server-root.chirproot`) under **Format v2 deterministic CBOR** (shared byte-for-byte between Go and Rust). Legacy V5 backups and early 64-byte development formats cannot be read by V6.
+If you can still sign in on a device, use it to pair the new one. If you’ve lost access to every device, **a regular account must already be activated and enabled** to use `.chirpkey` and its password for recovery. Use `.chirproot` to renew the server’s online certificate. Each file has its own password. Keep personal and site backups separate.
+
+[Switch devices](#compare) · [Find a backup](#find) · [Can’t open it?](#trouble) · [File format](#format)
+
+## Still have a working device? Pair it first {#compare}
+
+Suppose you can sign in on your Mac and you’ve just bought a phone. Authorize the phone from the Mac. You can do that even if you can’t find your backup right now.
+
+| Situation | Next step | What you get |
+| --- | --- | --- |
+| You can still sign in on one device | [Start pairing on the new device](/en/guide/devices#pair) and compare the digits | A separate device identity and the friend sync key. Pairing doesn’t copy the account root seed or issue another recovery file |
+| Activated, enabled account but no usable device | [Request recovery at the original site](/en/guide/devices#recover) with your `.chirpkey` and password | The app issues a certificate for the new device locally. An admin must approve it before sign-in. The sync key lets you retrieve friend records held by the site |
+| Registration was approved but never activated | [Sign in on the original device](/en/guide/first-call#activate) | An ordinary account must be activated before recovery. If you’ve lost the device, ask the admin to check the original request and discuss registering again. The files alone can’t activate the account |
+| The online certificate is due for renewal | The operator uses `.chirproot` and its passphrase to [renew it](/en/hosting/renewal) | A new online delegation. The site root can’t sign in for a member or approve a recovery |
+
+Friends need to verify **this new device**. Previous messages, calls and temporary files don’t follow you. Signing in ends the old session. [Revoke a lost device separately](/en/guide/devices#revoke).
+
+::: warning If you’re the only administrator
+Pair a spare device while you still have access. Sign in on it once and keep it safe. Someone has to approve recovery requests. Having the site root backup doesn’t let you approve your own request.
+:::
+
+## Where did the files go? {#find}
+
+**Personal account.** Registration creates an encrypted `.chirpkey` and a random 20-character password. The `.txt` file contains that password in plain text. Check sharing and cloud sync settings before saving. Keep the two items apart after the app checks them.
+
+| Platform | Where to look |
+| --- | --- |
+| Mac, iPhone and iPad | The folder you chose. Chirp writes both files and reads them back automatically. If a name is taken, both get the same numbered suffix |
+| Windows | Documents. If either name is taken, both new files get the same numbered suffix. The app reads both files back and verifies them before submission |
+| Android | The two locations you selected. The app tries to read the files back. Select them again if prompted |
+
+Search for `.chirpkey` first. Match the save date, nickname at registration and any numbered suffix to the corresponding `.txt` password file. If you’ve changed your nickname, try the old name too. Android lets you change the suggested filenames, so check what you actually saved.
+
+The [registration guide](/en/guide/first-call#backup) shows the buttons for each platform. After verification, let the five-second countdown finish and submit your request. File names can reveal your nickname. The identity used for everyday sign-in has no account root seed, so you can’t export the original backup again later.
+
+**Site root.** The default quick deployment temporarily puts `server-root.chirproot` and `root-password.txt` in `/data/chirp/root-backup/`. The first file is encrypted. The second contains the passphrase in plain text. [Retrieve and check both files](/en/hosting/#backup), store them separately and remove the temporary copies from the server. If you ran `chirp init` manually, check the `--root` path. Without that option, the file is `server-root.chirproot` in the directory where the command ran. You supply the passphrase yourself. Manual initialization does not write `root-password.txt`.
+
+## Why won’t the file open? {#trouble}
+
+- **The domain hasn’t changed.** Ask the admin to check the site ID. Initializing from scratch on a new machine can put a different site at the same address. A routine online certificate renewal leaves your account backup usable.
+- **You registered more than once on the same day.** If the app asks you to change your nickname, editing the original request preserves the backup. Starting a new registration creates a different identity. Find the file and password for the approved request.
+- **You can select the file but the app can’t read it.** Finish downloading it from cloud storage and check permissions. Enter the password exactly, without a trailing line break. Keep both the file and the password private.
+- **One of the two items is missing.** [Protect any device that can still sign in](/en/guide/devices#missing). Without pairing or a complete backup, an admin can’t recreate your identity. Restoring a whole site also requires the [database and issuance records](/en/hosting/maintenance#three-histories).
+
+## File format and interoperability {#format}
 
 <ChirpKeyLayoutDiagram />
 
-## Format v2 Layout & Exact Cryptographic Parameters
-
-The file is a single deterministic CBOR array (`version = 2`), where `kind` and `origin` are text strings and all other fields (except integer `2`) are byte strings:
+Switch between the two files to compare the last field on the same scale. The header takes additional space and varies with the site address. After decryption, each block represents 32 bytes. Read the blocks from left to right or top to bottom.
 
 ```text
 header = [2, kind, sid, origin, salt, nonce]
-file   = C([2, kind, sid, origin, salt, nonce, ciphertext_with_tag])
+file   = CBOR([2, kind, sid, origin, salt, nonce, ciphertext_with_tag])
 ```
 
-| Field / Parameter | Specification |
+The file is a seven-item [deterministically encoded CBOR array](https://www.rfc-editor.org/rfc/rfc8949.html#section-4.2). The header is an array of the first six items. The version is an integer, `kind` and `origin` are text, and the remaining fields are byte strings.
+
+| Field | Format version 2 |
 | --- | --- |
-| **`version`** | Fixed integer `2` |
-| **`kind`** | `"chirpkey"` (personal account recovery) or `"chirproot"` (offline site root backup) |
-| **`sid`** | 32-byte site instance ID (plaintext, prevents cross-site misuse; rebuilt sites have a new `sid`) |
-| **`origin`** | Exact HTTPS origin at creation (plaintext; contains no site root fingerprint—pinning still happens independently) |
-| **`salt`** | Fresh random 16-byte salt per file |
-| **`nonce`** | Fresh random 12-byte AES-GCM nonce per file |
-| **Passphrase** | **`16–1024` UTF-8 bytes** (spaces preserved, no visual normalization) |
-| **KDF** | **[Argon2id (RFC 9106)](https://datatracker.ietf.org/doc/html/rfc9106)**: `65536 KiB` (64 MiB) memory, `3` iterations, `4` lanes → 32-byte key |
-| **AEAD** | **AES-256-GCM** with `C(header)` as AAD and 16-byte authentication tag appended |
-| **File Size Cap** | Clients accept non-empty regular `.chirpkey` files up to **`4096` bytes** |
+| Purpose and site | `kind` is `chirpkey` or `chirproot`. The 32-byte site ID (`sid`) and the original HTTPS address (`origin`) must both match. The header has no independently trusted root fingerprint |
+| Password and derivation | The codec accepts 16 to 1024 bytes. Each file has a random 16-byte salt. [Argon2id](https://www.rfc-editor.org/rfc/rfc9106.html#section-4) uses 64 MiB, three passes and four lanes for a 32-byte output |
+| Encryption | AES-256-GCM uses a random 12-byte `nonce`. Associated data is the separately encoded `CBOR(header)`. The ciphertext and 16-byte tag total 112 bytes for an account or 48 bytes for a site root |
+| App file limits | Personal recovery files must be nonempty and at most 4096 bytes. [Apple](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RecoveryFile.swift) checks for a regular file. [Windows](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Enrollment.cs) and [Android](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/LocalDocuments.kt) also limit reads |
 
-### Auto-Generated 20-Char Recovery Password Flow (All Platforms)
+To check that [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/recovery.go) and [Rust](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/recovery.rs) can read each other’s files, prepare the [build tools](/en/development/building#tests) and run this [test](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go) at the project root. It checks both formats in both directions using only test data.
 
-To prevent weak or forgotten recovery passwords, registration across Apple, Android, and Windows now guides users through three unified steps:
+```sh
+sh scripts/go.sh test -v -count=1 \
+  -run '^TestNativeInterop$/^RecoveryBothDirections$' \
+  ./scripts/identity-vectors
+```
 
-1. **Auto-generated high-entropy password**: The client automatically generates a **20-character random recovery password** and seals your `.chirpkey` file with it.
-2. **Separate storage**: Export both the `.chirpkey` file and its plaintext recovery password `.txt` separately—store them in two different secure locations (for example, a password manager and offline storage), never side by side in the same folder.
-3. **Read-back verification + 5-second countdown**: Re-select the saved `.chirpkey` through the OS file picker for byte-level decryption verification, then wait out a **5-second confirmation countdown** before submitting the registration application.
-
-### Payload Comparison
-
-| Attribute | `.chirpkey` (`kind = "chirpkey"`) | `server-root.chirproot` (`kind = "chirproot"`) |
-| --- | --- | --- |
-| **Custodian** | Account holder | Server operator (offline storage) |
-| **Plaintext (96B / 32B)** | `account_root_seed (32B) \|\| sync_key (32B) \|\| account_id (32B)` (+16B tag = **`112 B`**) | `server_root_seed (32B)` (+16B tag = **`48 B`**) |
-| **Default Filename** | `<nickname>_<platform>_YYYY-MM-DD.chirpkey` (safe to rename) | `server-root.chirproot` |
-| **Capability** | Signs a new device cert for `/recover` approval & decrypts synced Trust Store | Runs offline `chirp rotate-online-key` to mint the next online generation |
-| **Prerequisites** | Active, non-banned, non-deleted account on the original site + **admin approval** (except the 3 demo accounts on `--demo`) | Continuous `chirp.db` (`schema 102`), `data/keys/`, and `livekit.keys` |
-| **Never Contains** | Old device private keys, room keys, chat logs, audio, local anti-rollback stores | Online generation, DB state, LiveKit credentials, admin approval rights |
-
-## Own-Device Pairing vs. `.chirpkey` Recovery
-
-| Aspect | Own-Device Pairing (`chirp://pair`) | `.chirpkey` Recovery (`/recover`) |
-| --- | --- | --- |
-| **Old device online?** | Yes (scans new device’s QR & compares 3×4 digits) | No (use when all existing devices are lost/wiped) |
-| **Admin approval required?** | **No** (old device signs child cert, depth ≤ 8) | **Yes** (admin verifies 64-hex request ID & 96-hex fingerprint) |
-| **Transfers account root seed?** | **No** (delivers child cert + 32B `sync_key` only) | Temporarily unpacks root seed locally to sign cert; never uploaded |
-| **Subsequent room calls** | Syncs Trust Store immediately; friends auto-admit your new device and can run in-room PQ-SAS anytime | Same, without local anti-rollback history from the old hardware |
-
-::: warning Never Overwrite an Approved Backup
-Daily device keychains **never store the account root seed**, so `.chirpkey` cannot be re-exported after registration. Restarting registration generates a brand-new account—never overwrite an existing approved account’s backup.
-:::
-
-## Troubleshooting
-
-| Symptom | Cause & Resolution |
-| --- | --- |
-| **Cannot read file** | Ensure the file is fully downloaded from cloud storage and is a regular file ≤ `4096 B` |
-| **File does not match this application** | Registration read-back requires selecting the exact file just exported—another backup from the same day will not match |
-| **Cannot verify recovery file** | Confirm you connected to the original site (a fresh `schema 102` site has a different `sid`), the file isn’t corrupted, and the pasted password has no extra whitespace/newlines; renaming V5 files cannot convert them |
-| **Approved registration cannot recover** | First-time registration requires activation before recovery works; return to the original device and choose **Unlock and Sign In** |
-| **Both `.chirpkey` and password exposed** | Ask an admin to halt suspicious recoveries and audit registered devices; since recovery preserves root and sync keys, ban or delete the old account and register fresh |
-
----
-
-**Source references**: [`internal/identity/recovery.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/recovery.go) · [`Client/apple/MLS/native/src/recovery.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/recovery.rs) · [`Client/apple/Shared/RecoveryFile.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RecoveryFile.swift) · [`scripts/identity-vectors/interop_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go)
+Look for `--- PASS: TestNativeInterop/RecoveryBothDirections` in the output.

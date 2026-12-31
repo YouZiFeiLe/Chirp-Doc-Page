@@ -1,79 +1,81 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
-description: Chirp V6 恢复与根备份格式（Format v2）技术规范：确定性 CBOR 封装、Argon2id + AES-256-GCM 精确参数、注册自动生成 20 位恢复密码流程、.chirpkey 与 server-root.chirproot 差异及排障。
+updatedAt: '2027-01-01T02:21:07+08:00'
+description: "换机、找回账号和站点换证需要不同的备份。对照 .chirpkey 与 .chirproot 的用途、保管方式、文件结构及互操作测试。"
 ---
 
-# 恢复与根备份格式（v2）
+# 恢复文件和站点根备份
 
-Chirp V6 将个人账号恢复文件（`.chirpkey`）与服务器离线根备份（`server-root.chirproot`）统一收敛为 **Format v2 确定性 CBOR 封装格式**（Go 与 Rust 共用同一套编解码与跨语言向量验证）。旧版 V5 恢复文件与早期仅含 64 字节明文的开发版备份均无法在 V6 客户端或服务端读取。
+换手机时，还有设备能登录就先用它配对。原设备都不能用了，**普通账号要已激活、仍可用**，才能凭 `.chirpkey` 和恢复密码申请恢复。给服务器换在线证书才用 `.chirproot`。两份文件各有自己的密码，管理员也要把个人账号和站点的备份分开保管。
+
+[我在换设备](#compare) · [找文件](#find) · [文件打不开](#trouble) · [文件格式](#format)
+
+## 有设备还能登录？先用它配对 {#compare}
+
+假设你在自己的 Mac 上还能登录，想把账号放到刚买的手机上。用 Mac 授权手机就好。就算暂时找不到备份，也可以完成这次换机。
+
+| 现在的情况 | 怎么办 | 能带回什么 |
+| --- | --- | --- |
+| 还有一台能登录的设备 | [在新机上发起配对](/guide/devices#pair)，两边核对数字 | 新机获得自己的设备身份和好友同步密钥。不会复制账号根种子，也不会补发恢复文件 |
+| 账号已激活且可用，但设备都不能用了 | 用 `.chirpkey` 和恢复密码[向原站申请恢复](/guide/devices#recover) | 在本机给新设备签发证书，管理员批准后才能用它登录。可用同步密钥取回站点上保存的好友记录 |
+| 注册获批，还没激活 | [回申请设备完成首次登录](/guide/first-call#activate) | 普通账号要先激活，才能申请恢复。丢了申请设备时，请管理员核对原申请，商量如何重新注册。仅凭文件不能补做激活 |
+| 在线证书快到期 | 站点负责人用 `.chirproot` 和配套口令[换证](/hosting/renewal) | 可以签发新的在线委托。它不能替成员登录或审批恢复 |
+
+换机后，好友需要核验的是**这台新设备**。旧机上的消息、通话和临时附件不会跟着你过来。新设备登录会结束旧机上的活动登录，遗失的设备还要[单独撤销](/guide/devices#revoke)。
+
+::: warning 如果你是唯一的管理员
+趁原设备还能用，配好一台保管妥当的备用设备，实际登录一次。恢复申请需要有人审批。就算保存了站点根备份，也不能用它批准自己的申请。
+:::
+
+## 去哪里找这两份文件？ {#find}
+
+**个人账号**注册时生成一份加密的 `.chirpkey` 和一个 20 位随机恢复密码。密码以明文写入 `.txt`。保存前确认文件夹没有与他人共享，留意系统是否会同步到云盘。核对成功后把两样东西分开保管。
+
+| 设备 | 第一次保存的位置 |
+| --- | --- |
+| Mac、iPhone 和 iPad | 你选的文件夹，应用写好后自动回读。同名时，两份文件会带上相同的序号 |
+| Windows | 系统的「文档」。遇到同名文件，两份新文件会加上相同的序号。应用会回读两份文件，核对成功才能提交 |
+| Android | 保存时先后选的两个位置。应用会尝试回读，无法读取时按提示重新选择 |
+
+先搜 `.chirpkey`。根据保存日期、注册时的昵称和文件名末尾的序号，找同名的 `.txt` 密码文件。后来改过昵称，也查一下旧名字。在 Android 上，应用建议的文件名可以改，请以实际保存的名称为准。
+
+[核对和提交注册的具体步骤](/guide/first-call#backup)里列出了各端按钮。核对通过后，等 5 秒倒计时结束再提交。文件名可能包含昵称。日常登录用的设备身份里没有账号根种子，登录后无法重新导出原备份。
+
+**站点根备份**在默认的一键部署中会暂存在 `/data/chirp/root-backup/`。其中 `server-root.chirproot` 已加密，`root-password.txt` 是明文口令。[取回、核对并分开保管](/hosting/#backup)后，别把两份临时文件留在服务器上。手动运行 `chirp init` 时，去 `--root` 指定的位置找。省略这个参数，程序会把 `server-root.chirproot` 写到运行命令时的工作目录。手动初始化由你提供口令，不会另写 `root-password.txt`。
+
+## 文件打不开，先查哪一项？ {#trouble}
+
+- **同一域名，上周还能用。** 请管理员核对站点编号。换机部署时若重新初始化，域名可以相同，站点已经不同。原站按正常流程换在线证书，不需要重新导出个人备份。
+- **同一天注册过几次。** 应用提示修改昵称时，在原申请中改名就能沿用备份。从头新建注册会生成另一份身份。先找与获批申请配套的文件和密码。
+- **能选中文件，还是读不出来。** 先让云盘把文件完整下载到本机，检查文件权限。按原文输入恢复密码，别带入行尾换行。不要把文件或密码发给管理员代查。
+- **密码或文件丢了。** [先保护还能登录的设备](/guide/devices#missing)。无法配对且备份不全时，管理员不能替你重建这份身份。若要恢复的是整座站点，还需要[数据库和签发记录](/hosting/maintenance#three-histories)。
+
+## 文件格式与互操作 {#format}
 
 <ChirpKeyLayoutDiagram />
 
-## Format v2 二进制结构与精确密码参数
-
-整个文件是一段确定性 CBOR 数组（`version = 2`），记 `C(x)` 为确定性 CBOR 编码：`kind` 与 `origin` 为文本串，其余字段（除整数 `2`）均为原始字节串：
+切换文件类型，按同一比例比较最后一个字段的长度。文件头也占空间，实际大小还会随站点地址变化。解锁后，图中每一块代表 32 字节，按从左到右或从上到下的顺序拼接。
 
 ```text
 header = [2, kind, sid, origin, salt, nonce]
-file   = C([2, kind, sid, origin, salt, nonce, ciphertext_with_tag])
+file   = CBOR([2, kind, sid, origin, salt, nonce, ciphertext_with_tag])
 ```
 
-| 字段 / 参数 | 规范取值与说明 |
+文件是一个含七项的[确定性 CBOR 数组](https://www.rfc-editor.org/rfc/rfc8949.html#section-4.2)。文件头是前六项组成的数组。版本是整数，`kind` 和 `origin` 是文本，其余是字节串。
+
+| 项目 | 格式版本 2 的取值 |
 | --- | --- |
-| **`version`** | 固定整数 `2` |
-| **`kind`** | `"chirpkey"`（个人账号恢复）或 `"chirproot"`（站点离线根备份） |
-| **`sid`** | 32 字节站点实例编号（明文可见，防止跨站误用；重建的新站 `sid` 不同） |
-| **`origin`** | 签发时使用的 HTTPS 站点地址原文（明文可见；不含服务器根指纹，连接时仍须独立核对站点） |
-| **`salt`** | 每份文件独立随机生成的 16 字节盐 |
-| **`nonce`** | 每份文件独立随机生成的 12 字节 AES-GCM nonce |
-| **口令要求** | 按 UTF-8 字节计数 **`16～1024` 字节**（含空格，不自动归一化外观相近字符） |
-| **密钥派生（KDF）** | **[Argon2id（RFC 9106）](https://datatracker.ietf.org/doc/html/rfc9106)**：内存 `65536 KiB`（64 MiB）、迭代 `3` 轮、并行度 `4`，派生 32 字节密钥 |
-| **认证加密（AEAD）** | **AES-256-GCM**，以 `C(header)` 作为附加认证数据（AAD），密文末尾追加 16 字节认证标签 |
-| **文件大小上限** | 客户端读取个人 `.chirpkey` 时仅接受非空且 ≤ **`4096` 字节**的常规文件 |
+| 用途及站点 | `kind` 为 `chirpkey` 或 `chirproot`。`sid` 是 32 字节站点编号。`origin` 是签发时的 HTTPS 地址。两项都必须与原站匹配，文件头不含独立可信的根指纹 |
+| 密码与派生 | 编解码器接受 16 到 1024 字节的口令。每份文件随机生成 16 字节盐。[Argon2id](https://www.rfc-editor.org/rfc/rfc9106.html#section-4) 使用 64 MiB、3 轮、并行度 4，输出 32 字节 |
+| 加密 | AES-256-GCM 使用随机的 12 字节 `nonce`。附加认证数据是单独编码的 `CBOR(header)`。最后一个字段含密文和 16 字节标签，账号共 112 字节，站点根共 48 字节 |
+| 客户端读取 | 个人恢复文件必须非空，最多 4096 字节。[Apple](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RecoveryFile.swift) 检查常规文件，[Windows](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Enrollment.cs) 和 [Android](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/LocalDocuments.kt) 也会限制读取大小 |
 
-### 注册时的自动备份与 5 秒确认流程（全端统一）
+要确认 [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/recovery.go) 和 [Rust](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/recovery.rs) 能互读，在项目根目录用[构建工具链](/development/building#tests)运行下面的[测试](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go)。两种文件各测两个方向，只用项目自带的测试数据。
 
-为了彻底消除“用户随手设了弱口令或转头就忘”的痛点，最新版客户端在注册新账号时不再要求手工绞尽脑汁输入密码，而是采用统一的三步托管引导：
+```sh
+sh scripts/go.sh test -v -count=1 \
+  -run '^TestNativeInterop$/^RecoveryBothDirections$' \
+  ./scripts/identity-vectors
+```
 
-1. **自动生成高熵恢复密码**：客户端自动生成一份 **20 位随机高熵恢复密码** 并封装好 `.chirpkey` 文件。
-2. **分开保存文件与密码**：引导用户分别导出 `.chirpkey` 恢复文件与对应的明文恢复密码 `.txt`（请将两者分别存放在不同安全位置，例如密码管理器与离线介质，切勿放在同一文件夹）。
-3. **回读解密校验 + 5 秒防误点倒计时**：用户必须通过系统选择器重新选中刚保存的 `.chirpkey` 完成逐字节回读解密校验，再经过 **5 秒倒计时** 确认已妥善保存，才允许正式提交注册申请。
-
-### 两种备份的明文载荷对比
-
-| 特性 | `.chirpkey`（`kind = "chirpkey"`） | `server-root.chirproot`（`kind = "chirproot"`） |
-| --- | --- | --- |
-| **保管人** | 个人账号持有者 | 站点运维者（离线介质） |
-| **明文布局（96B / 32B）** | `account_root_seed (32B) \|\| sync_key (32B) \|\| account_id (32B)`（加 16B 标签共 **`112 B`**） | `server_root_seed (32B)`（加 16B 标签共 **`48 B`**） |
-| **默认文件名** | `<昵称>_<平台>_YYYY-MM-DD.chirpkey`（暴露昵称，可自由改名） | `server-root.chirproot` |
-| **恢复能力** | 在原站点签发新设备证书并提交 `/recover` 审批、解密原信任库 | 在停机的原站点数据库上运行 `chirp rotate-online-key` 签发下一代在线证书 |
-| **额外前置条件** | 原站点存在已激活且未封禁/未删除的账号记录，且须**管理员批准**（独立 `--demo` 站点的 3 个演示号除外） | 历史连续的 `chirp.db`（`schema 102`）、`data/keys/` 与 `livekit.keys` |
-| **绝不包含的内容** | 原设备私钥、房间密钥、聊天历史、通话录音、本地防回退历史 | 在线代次、数据库、LiveKit 凭据、管理员审批权限 |
-
-## 换机优先选配对 vs 使用 `.chirpkey` 恢复
-
-| 对比项 | 本人已有设备配对（`chirp://pair`） | 使用 `.chirpkey` 恢复（`/recover`） |
-| --- | --- | --- |
-| **是否需要旧设备在线** | 是（旧机扫描新机配对码并核对三组数字） | 否（全部旧设备遗失或重装时使用） |
-| **是否需要管理员审批** | **否**（旧机直接签发子设备证书，链深 ≤ 8） | **是**（管理员核对 64 位申请号与 96 位指纹后批准） |
-| **是否传递账号根种子** | **否**（仅安全交付子证书与 32B 同步密钥） | 本地从 `.chirpkey` 临时解出根种子签发证书，绝不上传至站点 |
-| **后续入房体验** | 新机直接同步原信任库；好友首次遇到你的新机仍可自动入房，再随时在房内补做 PQ-SAS | 同左；但新机不含本地授权防回退历史 |
-
-::: warning 切勿用新注册的备份覆盖旧备份
-日常设备钥匙串**不保存账号根种子**，因此注册完成后无法从已登录设备重新导出 `.chirpkey`。退出注册流程再重新开始会生成全新账号——切勿把新生成的 `.chirpkey` 覆盖到已获批账号的旧备份上。
-:::
-
-## 常见故障排查
-
-| 现象 | 原因与处理 |
-| --- | --- |
-| **「无法读取文件」** | 确认文件已从网盘完整下载到本地且为 ≤ `4096 B` 的常规文件 |
-| **「文件与本次申请不符」** | 注册回读校验必须选中刚导出的那一份，哪怕同天同昵称的另一份备份也不匹配 |
-| **「无法校验恢复文件」** | 核对是否连错站点（例如重装到 `schema 102` 后的新站 `sid` 不同）、文件是否损坏或恢复密码原文是否多余空格/换行；改扩展名无法转换旧版 V5 格式 |
-| **注册已批却无法恢复** | 首次注册的审批与激活是两步；未激活的账号不能走恢复，请回原申请设备点「解锁并登录」完成激活 |
-| **文件与 20 位密码同时疑似泄露** | 持文件与密码者可离线签发合法证书并解开加密信任库；应立即通知管理员暂停审批可疑恢复，**因恢复不会更换账号根与同步密钥**，确认失陷后应封禁或删除旧账号并另行注册 |
-
----
-
-**参考源码**：[`internal/identity/recovery.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/recovery.go) · [`Client/apple/MLS/native/src/recovery.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/recovery.rs) · [`Client/apple/Shared/RecoveryFile.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RecoveryFile.swift) · [`scripts/identity-vectors/interop_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go)
+确认输出里有 `--- PASS: TestNativeInterop/RecoveryBothDirections`。

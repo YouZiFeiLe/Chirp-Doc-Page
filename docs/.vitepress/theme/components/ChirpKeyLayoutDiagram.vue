@@ -1,84 +1,96 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useData } from 'vitepress'
+import { Eye, Fingerprint, LockKeyhole, FileKey, KeyRound, Server, UserRound } from '@lucide/vue'
+import DiagramPanel from './DiagramPanel.vue'
 
 const { lang } = useData()
-const isEn = computed(() => lang.value.startsWith('en'))
-const kind = ref<'chirpkey' | 'chirproot'>('chirpkey')
+const en = computed(() => lang.value.startsWith('en'))
+const selected = ref(0)
+const root = computed(() => selected.value === 1)
+const size = computed(() => root.value ? 32 : 96)
+const blocks = computed(() => root.value
+  ? [[Server, en.value ? 'Site root seed' : '站点根种子']]
+  : [[KeyRound, en.value ? 'Account root seed' : '账号根种子'],
+     [FileKey, en.value ? 'Friend sync key' : '好友同步密钥'],
+     [UserRound, en.value ? 'Account ID' : '账号编号']])
+const explanation = computed(() => {
+  if (root.value) return en.value
+    ? 'The operator uses the root to issue a new online delegation. Recovering the site also takes its database and other operating records.'
+    : '站点负责人可以用根密钥签发新的在线委托。要恢复整座站点，还得有原站点数据库等运行资料。'
+  return en.value
+    ? 'The account owner can request approval for a new device and recover the key to the synced friends list. The list itself stays outside this file.'
+    : '账号本人可以为新设备申请审批，取回解开同步好友表的密钥。好友表本身不在这个文件里。'
+})
 </script>
 
 <template>
-  <figure class="diagram-card" :aria-label="isEn ? 'Chirp V6 Backup Format v2 (Deterministic CBOR)' : 'Chirp V6 恢复文件与站点根备份格式 v2（确定性 CBOR）'">
-    <div class="diagram-header">
-      <div class="diagram-title">{{ isEn ? 'Backup Format v2: Deterministic CBOR + Argon2id + AES-256-GCM' : 'V6 备份格式 v2：确定性 CBOR 数组 + Argon2id + AES-256-GCM' }}</div>
-      <div class="diagram-tabs" role="tablist">
-        <button type="button" role="tab" :aria-selected="kind === 'chirpkey'" :class="['diagram-tab', { active: kind === 'chirpkey' }]" @click="kind = 'chirpkey'">
-          {{ isEn ? 'Account (.chirpkey)' : '个人账号（.chirpkey）' }}
-        </button>
-        <button type="button" role="tab" :aria-selected="kind === 'chirproot'" :class="['diagram-tab', { active: kind === 'chirproot' }]" @click="kind = 'chirproot'">
-          {{ isEn ? 'Site Root (.chirproot)' : '站点根（.chirproot）' }}
-        </button>
+  <DiagramPanel v-model="selected" :title="en ? 'What can you open with each backup?' : '这份备份能帮你找回什么？'"
+    :choices="en ? ['Account · .chirpkey', 'Site · .chirproot'] : ['个人账号 · .chirpkey', '站点 · .chirproot']"
+    :note="explanation">
+    <div class="file">
+      <div class="label"><Eye :size="17" aria-hidden="true" />{{ en ? 'Visible header' : '不用解锁就能读到的文件头' }}</div>
+      <div class="chips">
+        <code>2</code>
+        <code>{{ root ? 'chirproot' : 'chirpkey' }}</code>
+        <code>sid</code><code>origin</code><code>salt</code><code>nonce</code>
+      </div>
+      <div class="sealed">
+        <div class="label"><LockKeyhole :size="17" aria-hidden="true" />
+          {{ en ? 'Last field' : '最后一个字段' }} · {{ size + 16 }} B
+        </div>
+        <div class="meter" aria-hidden="true">
+          <div :style="{ width: (size + 16) / 112 * 100 + '%' }">
+            <span :style="{ flexGrow: size }">{{ size }}</span>
+            <span class="tag">16</span>
+          </div>
+        </div>
+        <div class="legend">
+          <span>{{ size }} B {{ en ? 'ciphertext' : '密文' }}</span>
+          <span>{{ en ? '16 B authentication tag' : '16 B 认证标签' }}</span>
+        </div>
       </div>
     </div>
-
-    <div class="diagram-body">
-      <div class="binary-bar" role="img" :aria-label="isEn ? 'Deterministic CBOR 7-element array layout' : '确定性 CBOR 7 元素数组结构'">
-        <div class="bin-seg bin-header" style="flex: 5">
-          <div class="bin-title">{{ isEn ? 'CBOR Header Elements [0..5] (AAD = C(header))' : '明文头元素 [0..5]（C(header) 作为 AES-GCM AAD）' }}</div>
-          <div class="bin-sub">{{ isEn ? 'Plaintext metadata visible in file; never trusted for site root pinning' : '头字段明文可见但不含可独立信任的服务器根指纹' }}</div>
-          <div class="bin-fields">
-            <span><code>[0]</code> int 2</span>
-            <span><code>[1]</code> "{{ kind }}"</span>
-            <span><code>[2]</code> sid (32B)</span>
-            <span><code>[3]</code> origin (text)</span>
-            <span><code>[4]</code> salt (16B)</span>
-            <span><code>[5]</code> nonce (12B)</span>
-          </div>
-        </div>
-        <div class="bin-seg bin-cipher" style="flex: 3.4">
-          <div class="bin-title">
-            {{ kind === 'chirpkey' ? (isEn ? 'Element [6]: Ciphertext + Tag (112B)' : '元素 [6]：密文 + 标签（112 字节）') : (isEn ? 'Element [6]: Ciphertext + Tag (48B)' : '元素 [6]：密文 + 标签（48 字节）') }}
-          </div>
-          <div class="bin-sub" v-if="kind === 'chirpkey'">
-            {{ isEn ? 'Plaintext (96B) = Root Seed (32B) || Sync Key (32B) || Account ID (32B)' : '明文 96 字节 = 账号根种子 (32B) || 好友同步密钥 (32B) || 账号编号 (32B)' }}
-          </div>
-          <div class="bin-sub" v-else>
-            {{ isEn ? 'Plaintext (32B) = Offline Site Root ML-DSA-87 Seed (32B)' : '明文 32 字节 = 站点离线根 ML-DSA-87 种子 (32B)' }}
-          </div>
-        </div>
-        <div class="bin-seg bin-tag" style="flex: 1.6">
-          <div class="bin-title">{{ isEn ? 'GCM Tag' : '认证标签' }}</div>
-          <div class="bin-sub">16 Bytes</div>
-          <div class="bin-sub">{{ isEn ? 'Appended to [6]' : '紧附元素 [6] 末尾' }}</div>
-        </div>
-      </div>
-
-      <div class="binary-flow">
-        <span>{{ isEn ? 'Password (16–1024 UTF-8 bytes) + 16B Salt' : '恢复口令（16～1024 UTF-8 字节） + 16B Salt' }}</span>
-        <span class="flow-op">→ Argon2id (64 MiB, t=3, p=4) →</span>
-        <span>{{ isEn ? '32B Key + C(header) AAD + 12B Nonce' : '32B 密钥 + C(header) AAD + 12B Nonce' }}</span>
-        <span class="flow-op">→ AES-256-GCM →</span>
-        <span>{{ kind === 'chirpkey' ? '112B' : '48B' }}</span>
+    <div class="unlock"><Fingerprint :size="18" aria-hidden="true" />
+      {{ en ? 'After unlocking with the matching password' : '用对应的密码解锁后' }}
+    </div>
+    <div class="decoded" :class="{ account: !root }">
+      <div v-for="[icon, name] in blocks" :key="String(name)" class="block">
+        <component :is="icon" :size="18" aria-hidden="true" />
+        <span>{{ name }}</span><b>32 B</b>
       </div>
     </div>
-
-    <figcaption class="diagram-caption">
-      <template v-if="isEn">
-        <span v-if="kind === 'chirpkey'">
-          <strong>.chirpkey v2</strong> restores the ability to issue a new device cert (still requires admin approval!) and decrypt the synced friend table. Incompatible with V5 v1 files.
-        </span>
-        <span v-else>
-          <strong>server-root.chirproot v2</strong> is kept strictly offline and restores only root delegation signing (<code>rotate-online-key</code>); it cannot rebuild SQLite accounts, revocations, or published generation history.
-        </span>
-      </template>
-      <template v-else>
-        <span v-if="kind === 'chirpkey'">
-          <strong>.chirpkey v2</strong> 用于为已激活且未被封禁的原账号申请登记新设备（仍需管理员审批）并取回好友同步密钥，与 V5 v1 格式完全不兼容。
-        </span>
-        <span v-else>
-          <strong>server-root.chirproot v2</strong> 由站点负责人离线保管，仅用于停机轮换在线证书（<code>rotate-online-key</code>），无法重建数据库中的账号、撤销记录或已发布的最高代次。
-        </span>
-      </template>
-    </figcaption>
-  </figure>
+  </DiagramPanel>
 </template>
+
+<style scoped>
+.file, .decoded { border: 1px solid var(--doc-border); border-radius: 12px; background: var(--vp-c-bg); }
+.label, .chips, .legend, .unlock, .block { display: flex; align-items: center; gap: 7px; }
+.label { font-weight: 600; margin: 14px 14px 10px; }
+.label svg, .block svg { color: var(--vp-c-brand-1); flex-shrink: 0; }
+.chips { margin: 0 14px 15px; flex-wrap: wrap; }
+.chips code { padding: 3px 6px; font-size: 13px; color: var(--vp-c-text-1); background: var(--vp-c-bg-soft); }
+.sealed { border-top: 1px dashed var(--doc-border); }
+.meter { margin: 0 14px 9px; background: var(--vp-c-bg-soft); border-radius: 7px; }
+.meter > div { display: flex; background: #0d5eaf; border-radius: 7px; color: #fff; font: 600 13px/36px var(--vp-font-family-mono); }
+.meter span { flex-basis: 0; text-align: center; }
+.tag { flex-grow: 16; border-radius: 0 7px 7px 0; background: repeating-linear-gradient(120deg, #086253 0 4px, #107561 4px 8px); }
+.legend { margin: 0 14px 14px; flex-wrap: wrap; column-gap: 18px; color: var(--vp-c-text-2); font-size: 13px; }
+.legend span { display: flex; gap: 6px; align-items: center; }
+.legend span::before { content: ''; width: 10px; height: 10px; border-radius: 2px; background: #0d5eaf; }
+.legend span:last-child::before { background: repeating-linear-gradient(120deg, #086253 0 2px, #107561 2px 4px); }
+.unlock { margin: 12px 0; justify-content: center; text-align: center; color: var(--doc-success); font-size: 13px; }
+.unlock::before, .unlock::after { content: ''; flex: 1; border-top: 1px dashed var(--doc-border); }
+.decoded { display: grid; }
+.decoded.account { grid-template-columns: repeat(3, 1fr); }
+.block { min-width: 0; padding: 13px 8px; flex-direction: column; text-align: center; }
+.block + .block { border-inline-start: 1px solid var(--doc-border); }
+.block b { font-size: 12px; color: var(--vp-c-text-2); }
+@container (max-width: 450px) {
+  .decoded.account { grid-template-columns: 1fr; }
+  .block { flex-direction: row; padding: 11px; gap: 9px; text-align: start; }
+  .block + .block { border-inline-start: 0; border-top: 1px solid var(--doc-border); }
+  .block b { flex-shrink: 0; margin-inline-start: auto; }
+}
+@media (prefers-reduced-motion: no-preference) { .meter > div { transition: width .28s ease; } }
+</style>

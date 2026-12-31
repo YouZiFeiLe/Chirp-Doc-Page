@@ -1,102 +1,119 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: "Chirp V6 system architecture overview: single-host topology, nested post-quantum TLS 1.3 tunnel with mandatory chirp-room-security-v1 pinning, route boundaries, eligibility auto-admission, four event/query streams, SQLite schema 102, and restart semantics."
+updatedAt: '2027-01-01T02:06:39+08:00'
+description: "Follow a chat message through Nginx and Go. See why voice takes a separate route through LiveKit and how sign-in can work even when audio fails."
 ---
 
-# System Architecture & PQ Tunnel
+<script setup>
+import ArchitectureMap from '../../.vitepress/theme/components/ArchitectureMap.vue'
+</script>
 
-Chirp V6 is designed around three principles: **single-host operability, end-to-end post-quantum authentication, and strict client-side content encryption**. A standard self-hosted deployment runs the Go core server `app` (outer gateway, inner post-quantum TLS 1.3 tunnel, and a single [SQLite](https://en.wikipedia.org/wiki/SQLite) `schema 102` database) alongside LiveKit `v1.14.1` as a blind media [SFU](https://en.wikipedia.org/wiki/WebRTC), fronted by Nginx (or bundled SWAG) for public HTTPS.
+# From app to server
 
-<NetworkTopologyDiagram />
+You type **“Meet you at the door.”** Pip can read the message. Can the site administrator read it too?
 
-## Modules & Data Flows
+Yes, if the administrator is in the room and receives a copy. Running the server alone lets them see who is in the room and when traffic flows, but it doesn't reveal those words. Select each stop below to see what arrives there.
 
 <ArchitectureMap />
 
-## Nested Post-Quantum TLS 1.3 Tunnel & Profile Pinning {#pq-tunnel}
+The diagram leaves out the proxy on the return trip. Each device opens its own tunnel to the site. **The tunnel ends at Go. Room content stays encrypted all the way to the recipient's device.** That's how the server can check room passwords, review applications and enforce bans without keeping a database of readable conversations.
 
-When a client connects to a site, it establishes two nested layers: an **outer** HTTPS/WSS connection that traverses the reverse proxy, and an **inner** pure post-quantum [TLS 1.3 (RFC 8446)](https://datatracker.ietf.org/doc/html/rfc8446) handshake executed directly between the client’s `rustls 0.23` stack and Go’s `crypto/tls` over binary WebSocket frames, multiplexing [HTTP/2](https://en.wikipedia.org/wiki/HTTP/2) (`h2`) inside.
+## Why can I sign in but hear nothing? {#routes}
+
+Even a single host has several routes for traffic. This diagram uses the default ports with an existing Nginx proxy. Select **Voice** to see which path bypasses the proxy.
+
+<NetworkTopologyDiagram />
+
+- **Sign-in, chat and room signaling** share a tunnel over TCP 443. A host Nginx can forward it to Go at `127.0.0.1:18115`. The [bundled HTTPS container](/en/hosting/http-01) reaches `app:18115` over the container network.
+- **File transfers** start with a reservation and tickets in the tunnel. The server determines recipients from the full members at reservation time. The request has no recipient list. The app sends [encrypted chunks](/en/reference/attachments#path) over separate HTTPS requests, each carrying at most 1 MiB of ciphertext. The proxy sees paths, headers and transfer sizes. Keep headers that contain tickets out of logs.
+- **Voice** goes to LiveKit, a selective forwarding unit (SFU). It forwards encrypted audio to subscribers. In a five-person call, the speaker doesn't need four direct connections. The trade-off is that every participant must reach the SFU.
+
+The [default Compose file](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) uses UDP 7882 for LiveKit, with TCP fallback and TURN relay disabled. If everyone can sign in but nobody hears a sound, check the [media address, ports and firewall](/en/hosting/operations#ports). If it happens on just one network, try another and check [audio settings](/en/guide/audio-and-profile).
+
+## Why add a tunnel inside HTTPS? {#pq-tunnel}
+
+HTTPS helps a device check that it has reached the right domain. The app also has to ask **“Is the service behind this domain still the site that invited me?”** An operator can replace the proxy or renew the public certificate while devices continue to recognize the same site root.
 
 <PqTunnelDiagram />
 
-### Inner Handshake & Mandatory First-Request Rules
+1. **Start with the connection code.** It gives the app the public address `origin`, a 32-byte site ID `sid` and the SHA-384 fingerprint of the root public key `root`. The discovery request doesn't follow redirects. The response supplies the raw public key in `root`. The app checks the fingerprint and root certificate, the root's delegation, the manifest signed by the online key, expiry times and the minimum generation it remembers. [Site identity and renewal](/en/reference/identity-and-pki)
+2. **Upgrade to WebSocket.** The app sends `GET /v6/tunnel`. [Nginx](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml#L177) forwards the upgrade request. Once [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L231) accepts it, the peers can exchange binary messages.
+3. **Perform the inner handshake.** The [rustls client](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/tunnel.rs#L224) checks the certificate [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L87) actually presents during this handshake, including the hostname, delegated online key and signature. After the handshake both sides export 48 bytes with the label `EXPORTER-Chirp-v6-binding` and the deterministic CBOR encoding of `[sid, origin]`. Activation, login and account deletion proofs all use this value. Get a fresh challenge after reconnecting. [Channel binding](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L251) · [Login proofs](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/login.go)
+4. **Declare the application protocol.** The first request on every new tunnel must be `POST /session/profile`. The client sends the 32-byte CBOR declaration for `chirp-room-security-v1` and checks for an exact echo before continuing. For a `409` response, check the [first request and error cases](/en/reference/api#profile).
 
-1. **Connection Link & Discovery Verification**: After parsing `chirp://connect?v=6&origin=...&sid=...&root=...`, the client requests `GET /.well-known/chirp/v6` over outer HTTPS (rejecting all redirects) and passes the pinned root fingerprint, raw root public key, root cert, root-signed delegation, online-signed manifest, and locally persisted minimum generation floor to the Rust core for verification.
-2. **Singleton Post-Quantum Suite (Zero Downgrade)**: Inner TLS 1.3 accepts only one exact suite: **`TLS_AES_256_GCM_SHA384 (0x1302)`**, **[`ML-KEM-1024 (0x0202)`](https://csrc.nist.gov/pubs/fips/203/final)**, server **[`ML-DSA-87 (0x0906)`](https://csrc.nist.gov/pubs/fips/204/final)**, and ALPN **`h2`**. Session resumption and 0-RTT are disabled, and only the server presents a certificate (verified live during the handshake rather than trusting outer discovery’s `online_der`).
-3. **Mandatory Profile Declaration (`chirp-room-security-v1`)**: The very first HTTP/2 request on every new tunnel must be **`POST /session/profile`** carrying the exact 32-byte deterministic [CBOR (RFC 8949)](https://datatracker.ietf.org/doc/html/rfc8949) body `{"profile":"chirp-room-security-v1"}`, and the client verifies a byte-identical 32-byte echo. Calling any other route first fails with `409 PROFILE_REQUIRED`; any mismatch fails with `409 PROFILE_MISMATCH`. No fallback or protocol negotiation exists.
-4. **48-Byte Channel Binding**: Once authenticated, both sides derive a 48-byte exporter using label `EXPORTER-Chirp-v6-binding` and deterministic CBOR context `[sid, origin]`. Activation, login, and account-deletion HMACs all bind to this exporter—switching tunnels requires fresh discovery, handshake, profile pinning, and a new challenge.
-5. **Framing & Timeout Limits**: Outer WebSocket caps uplink at `256 KiB` and downlink at `64 KiB`; server inner handshake timeout is `10s`; HTTP/2 enforces max `32` concurrent streams, `256 KiB` max frame size, `ReadIdleTimeout 20s`, `PingTimeout 10s`, `WriteByteTimeout 15s`, and `5m` idle timeout.
+### Requirements for client implementations {#limits}
 
-::: tip Boundary Between Tunnel Encryption and E2EE
-The inner PQ tunnel terminates between **the client device and the Go server**, shielding `/login`, `/room/signal`, and `/admin/*` from reverse proxies and intermediate networks. Go still observes control-plane metadata at the tunnel endpoint, while room **voice, text, images, and attachments** are end-to-end encrypted on member devices before entering any transport.
-:::
+The inner connection accepts a single [TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) configuration. Offer exactly one version, group, signature scheme, cipher suite and application protocol. Even adding a fallback to the list causes rejection.
 
-## Inside vs. Outside the Tunnel
-
-| Plane | Inside Inner HTTP/2 (`POST` via `/v6/tunnel`) | Outside the Tunnel (Public HTTPS / UDP) |
-| --- | --- | --- |
-| **Profile & Identity** | `/session/profile`, `/register`, `/recover`, `/request`, activation & login, `/logout`, `/account/delete*`, `/me`, `/devices`, `/revoke`, `/status`, `/status/targets`, `/sas/*`, `/pair*`, `/sync/*`, `/profile*` | `GET /.well-known/chirp/v6`, `GET /v6/tunnel` (WSS upgrade), `GET /livez`, `GET /healthz`, static Coast homepage `/` & `/assets/*` |
-| **Rooms & Chat** | `/state`, `/events`, `/room/preflight`, `/room/reserve`, `/room/heartbeat`, `/room/leave`, `/room/events`, `/room/group/*` (eligibility, pairwise setup, rekeying, encrypted trust reports, permits, chat) | **None** (strictly confined inside the tunnel) |
-| **Voice Media** | `/room/signal` (bidirectional 4-byte length-prefixed protobuf with optional `Chirp-Media-SDK` header, proxied by Go to internal `ws://livekit:7880/rtc/v1`) | Direct client ↔ LiveKit `7882/UDP` WebRTC media (transport prefers **DTLS 1.3 + `X25519MLKEM768`**, content independently encrypted per frame with PQ-derived keys); `/rtc` is never publicly exposed |
-| **Attachments** | `/files/*` (reserve, catalog, tickets, progress, pause, complete, cancel, receipt, `/files/events`) plus encrypted descriptors & thumbnails inside chat | Client ↔ Nginx ↔ Go `PUT/GET /v6/transfers/{64-hex}/chunks/{index}` (single-use HMAC tickets, ≤ `1 MiB` ciphertext chunks, `Range 206`) |
-| **Administration** | `/admin/*` (4 read endpoints + 14 write endpoints with 428 confirmation) | Host-local CLI only (`chirp init`, `init-demo`, `invite`, `admin bootstrap`, `rotate-online-key`); outer `/admin` returns `404` |
-| **Clock Sync** | — | Direct [NTP](https://en.wikipedia.org/wiki/Network_Time_Protocol) `123/UDP` (drift > 2s blocks login and device pairing) |
-
-## WebRTC Media Transport & Hybrid PQ DTLS 1.3 {#media-dtls-pq}
-
-Alongside the pure post-quantum `ML-KEM-1024 + ML-DSA-87` inner control tunnel, Chirp also upgrades the direct `7882/UDP` WebRTC media hop between clients and the LiveKit SFU to **[DTLS 1.3 (RFC 9147)](https://www.rfc-editor.org/rfc/rfc9147.html)** with hybrid post-quantum **[`X25519MLKEM768` (RFC 10024)](https://www.rfc-editor.org/rfc/rfc10024.html)** key exchange ([IANA TLS Supported Groups](https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8) code point `0x11ec`):
-
-<MediaDtlsHybridDiagram />
-
-- **Strict SDK header mapping on `/room/signal`**: When opening `/room/signal`, clients may send an optional single lowercase header `Chirp-Media-SDK` (`swift`, `android`, or `windows`). Go gateway [`internal/httpapi/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go) maps it onto LiveKit’s `ClientInfo.SDK` enum (`SWIFT`, `ANDROID`, and `GO`, since Windows media runs on the LiveKit Go SDK). The raw header is never forwarded and never grants authorization; omitting it defaults to `UNKNOWN`, while empty, duplicate, or unknown values fail with `400`.
-- **LiveKit `1.14.1` hybrid PQ server answer**: Recognizing those SDKs, LiveKit `v1.14.1` answers as DTLS Server on `7882/UDP` and selects **`DTLS 1.3 (0xFEFC)`** plus **`X25519MLKEM768 (0x11ec)`** (sending a `1120`-byte hybrid server key share in `ServerHello`).
-- **Three-platform stacks & classical fallback**: Apple and Android rely on WebRTC `150.7871.10` default groups; Windows builds its private media engine via [`Client/windows/scripts/Prepare-LiveKit.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Prepare-LiveKit.py) with **Pion DTLS `v4.0.4`** preferring `X25519MLKEM768 → X25519 → P-256 → P-384`. All three platforms retain classical `X25519` fallback for interoperability.
-- **Strictly orthogonal to voice E2EE**: Hybrid PQ DTLS 1.3 protects the **client-to-SFU transport hop** (SRTP key establishment and harvest-now-decrypt-later mitigation). Every Opus voice frame is already independently encrypted end-to-end under **OpenMLS `0x0022` + the 16-level binary key tree** before leaving the device—LiveKit never sees plaintext audio, and DTLS group selection cannot weaken E2EE.
-
-## Eligibility Auto-Admission, Smooth Staging & Four Streams
-
-<AuthAndJoinSequence />
-
-Every room holds at most **`10` slots (including waiting newcomers)**. Under `chirp-room-security-v1`, **eligibility to communicate is decoupled from manual human verification**: legitimate devices verified against the site’s authorization directory with no ban or identity conflict report `eligible` and automatically queue for group staging, pinning new peers locally on first successful build (TOFU). Meanwhile, existing formal members keep talking, chatting, transferring files, and seamlessly rotating keys without interruption.
-
-<GroupStateMachineDiagram />
-
-### Four Concurrent Streams & Directory Queries
-
-The client drives multiple streams concurrently over one inner HTTP/2 connection (event streams and the authorization directory use unframed `application/cbor-seq`, split strictly on complete CBOR item boundaries):
-
-| Endpoint | Purpose | Key Constraints |
-| --- | --- | --- |
-| `/events` | Lobby snapshot stream (own profile, rooms, formal members, waiting counts, maintenance state, in-room SAS invites) | Display only; slot ownership is governed exclusively by `/room/reserve` write transactions |
-| `/room/events` | Ordered per-`entry_id` room stream (waiting, handshakes, staging, seamless `switch`, chat) | Exactly one active stream per `entry_id`; stream drop ends admission; snapshots alone never activate a round |
-| `/files/events` | Attachment catalog revision notifications | Triggers catalog/state refresh upon revision increment |
-| `/status/targets` & `/status` | `/status/targets` streams the bounded site-wide target list in finite CBOR-seq chunks; `/status` signs a 60-second challenged snapshot per device | `/status/targets` caps at `2304` parts, `8 MiB`, `12s` timeout; `/status` refreshes every 20s against local anti-rollback history |
-
-## Identifier System & Storage Semantics
-
-### Core Identifiers
-
-| Identifier | Shape & Lifecycle |
+| Setting | Requirement |
 | --- | --- |
-| `origin`, `sid`, `root` | Exact HTTPS origin, random 32B site ID, and offline root SHA-384 fingerprint—together pinning site identity |
-| `account_id`, `device_id` | Random 32B identifiers; peer trust also pins 48B account `root_hash` and 48B leaf COSE cert SHA-384 |
-| `room_id` | `1–64` case-sensitive ASCII `[A-Za-z0-9_-]` (default lobby `friends`); preserved across renames |
-| `session`, `entry_id` | Continuous visit shares `session`; each admission receives a fresh `entry_id` (rejoining mints a new one) |
-| `roster_revision` | Increments only when formal members are added, removed, or replaced; untouched by waiting, media aliases, or routine rotations |
-| `round`, `confirmation` | Each candidate round gets a fresh `round` ID; clients derive a 48B `confirmation` tying intent and epoch authenticator |
-| Media alias | Random LiveKit participant identity assigned by Go only to formal members; queued in `session_cleanup` via DB trigger on exit |
-| `file_id`, `transfer_id` | Sender-generated 32-hex lowercase UUID bound in AAD vs. server-assigned 64-hex outer transfer URL handle |
+| Key exchange and server signature | [ML-KEM-1024](https://csrc.nist.gov/pubs/fips/203/final) (`0x0202`) and [ML-DSA-87](https://csrc.nist.gov/pubs/fips/204/final) (`0x0906`) |
+| Cipher suite and ALPN | `TLS_AES_256_GCM_SHA384` (`0x1302`) and `h2` for [HTTP/2](https://www.rfc-editor.org/rfc/rfc9113.html) |
+| Identity | Send the site hostname as SNI. Omit SNI for an IP address. No client certificate, session resumption, pre-shared keys or 0-RTT |
+| WebSocket | Binary messages only. The server reads up to 256 KiB and writes up to 64 KiB per message. Boundaries are independent of TLS records and HTTP/2 frames |
+| [Go limits](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L161) | 10 seconds for the inner handshake. Up to 32 concurrent streams and 256 KiB per incoming frame. Ping after 20 seconds without reads, allow 10 seconds for a response and 15 seconds without write progress. Idle connection limit of 5 minutes |
 
-### Server Storage (SQLite `schema 102`) & Restart Semantics
+## Why wait when the lobby shows a free spot? {#streams}
 
-The server stores all persistent state in a single WAL-mode SQLite database with foreign keys enabled: **`chirp.db` (`PRAGMA user_version = 102`)**, with no in-place migration from `schema 101` or V5:
+The lobby is a snapshot. If you and Pip tap the last spot together, the server decides who gets it when it records the reservation. Each room has **10 places, including people waiting**. Reserving one doesn't give you the keys to the current conversation.
 
-- **Durable tables**: site identity & online generations, registration/maintenance settings, applications, member profiles & avatars, device certificate chains & global public-key uniqueness index, permanent bans & self-revocation statements, encrypted trust-store sync ciphertext & version, rooms & Argon2id room password hashes, deletion tombstones, and the new **`retired_identifiers`** table (populated by the `erase_member` trigger when a user self-deletes an account—wiping profile, devices, sync data, and uploaded records while keeping only unlinked 48B SHA-384 digests to block key/ID reuse).
-- **Independent Demo / App Review Mode**: `chirp init-demo` additionally signs a root-backed `data/keys/demo-recovery` manifest. Only when launched with `chirp serve --demo` does the server allow automatic recovery approval exclusively for the three pre-generated demo root keys (see [Independent Demo & App Review Site](/en/hosting/app-review)).
-- **Runtime & in-memory state**: active logins, pairing pickups, room reservations/admissions, `session_cleanup` media removal queue (drained in batches of up to 128 with ≥ 5s retry backoff), and attachment metadata live in SQLite; login/deletion challenges, 428 intents, SAS relays, eligibility reports, group candidates, encrypted trust-report caches, event queues, and single-use transfer tickets **exist only in Go RAM**. No chat history is ever persisted on disk.
-- **Startup reset (`ResetRuntime`)**: After acquiring an exclusive lock on the data directory and before listening publicly, `chirp serve` resets all stale logins, uncollected pairings, and in-flight transfers in one transaction (`expired` if past TTL, `delivered` if already completed, otherwise `cancelled`). Restarting never resumes prior calls, and sharing a database file cannot let a second process take over live rooms.
+Devices check authorization and the identities they already know. An eligible newcomer can queue automatically, without first comparing short codes with everyone. Existing participants can keep talking while their current permits remain valid. Newcomers get content sent after the switch. If a permit lapses, the app pauses the affected traffic. [Room key rotation](/en/reference/e2ee-v6#rotation)
 
----
+| Request on the same tunnel | What the app uses it for |
+| --- | --- |
+| `/events` | Replace the lobby view with the new profiles, members, waiting counts, maintenance and invitations. Only `/room/reserve` reserves a spot |
+| `/room/events` | One ordered stream per entry. Process group setup, `switch` and chat in order. A snapshot can't substitute for a switch event |
+| `/files/events` | A new revision means it's time to check the directory and transfer state again. Counting notifications won't measure bytes transferred |
+| `/status/targets` and `/status` | Read a complete, finite directory, then request signed authorization for each device with a fresh challenge. Revoked devices can still appear in the directory |
+| `/room/signal` | A two-way stream for media negotiation after admission. Audio travels separately over UDP |
 
-**Source references**: [`internal/httpserver/tunnel.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go) · [`internal/httpapi/server.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) · [`internal/httpapi/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go) · [`internal/httpapi/directory.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/directory.go) · [`internal/store/schema.sql`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) · [`internal/store/account_deletion.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/account_deletion.go) · [`internal/group/hub.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go)
+See [event sequences and signaling formats](/en/reference/api#streams) and the [room coordinator](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go).
+
+### Which ID belongs to which part of a call? {#ids}
+
+| Identifier | When it changes |
+| --- | --- |
+| Account and device | [`/me`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) returns `account` and `device`, each 32 bytes. A new device on the same account has its own ID and certificate fingerprint |
+| Room | The lobby lists `room_id`. [Admission requests](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sessions.go) use `room`. Renaming a room preserves the ID. The default lobby uses `friends`. IDs contain 1–64 case-sensitive ASCII letters, digits, underscores or hyphens |
+| `session`, `entry_id` | Leave and return while Pip stays in the room. You get a new entry in the same session. A new session starts after the last admitted member leaves |
+| `roster_revision`, `round` | The first tracks changes in admitted members. The second identifies a proposed group. Routine key rotation gets a new round even with the same participants |
+| Media alias | Go assigns a temporary LiveKit identity after admission and queues it for cleanup on departure |
+| `file_id`, `transfer_id` | Send the device-generated file ID as `id` in `/files/ticket`. Use the server’s `transfer_id` in the chunk URL. You still need the ticket to fetch a chunk |
+
+## Two layers of protection for voice {#media-dtls-pq}
+
+After admission, the [Go gateway](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go#L85) issues a [one-minute join token](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/room/service.go#L58) for a temporary alias and connects to `ws://livekit:7880/rtc/v1` on the private network. The app never needs that token or a public `/rtc` endpoint. The minute limits how long the token can be used to join. A call can last much longer.
+
+**Between a device and LiveKit**, WebRTC uses DTLS to establish SRTP keys. On supported connections the peers can negotiate [DTLS 1.3](https://www.rfc-editor.org/rfc/rfc9147.html) and the hybrid group `X25519MLKEM768`. When LiveKit 1.14.1 [recognizes the SDK](https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/clientinfo.go#L128-L131), it can [answer as the DTLS server](https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L465-L467) and [prefer the hybrid group](https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L397-L409) if that feature is enabled.
+
+| App | `Chirp-Media-SDK` mapping | Media stack |
+| --- | --- | --- |
+| [Apple](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/prepare-livekit-swift.py) | `swift` → `SWIFT` | LiveKit Swift 2.21.0, WebRTC 150.7871.10 |
+| [Android](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/gradle/libs.versions.toml) | `android` → `ANDROID` | LiveKit Android 2.32.0, WebRTC 150.7871.10 |
+| [Windows](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Prepare-LiveKit.py) | `windows` → `GO` | LiveKit Go 2.20.1, Pion DTLS 4.0.4 |
+
+This optional header identifies the SDK. It grants no permissions and can't tell you which group was actually negotiated. All three clients allow plain `X25519`. See the [WebRTC defaults](https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/rtc_base/ssl_stream_adapter.cc#L151-L179) and the [Windows compatibility test](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/rtc_test.go#L150).
+
+**Between the speaker and the listener**, a separate layer protects each frame after encoding. The recipient checks it before decoding and playing the audio. LiveKit can see packet lengths and [the first byte of the Opus packet](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/frame.rs#L28). That byte is authenticated, while the voice payload stays encrypted. [How per-frame protection works](/en/reference/e2ee-v6#per-frame-voice)
+
+## What survives a restart? {#storage}
+
+Remind everyone to save files they need before a restart. Members and rooms will still be there, but calls, unclaimed pairings and in-progress transfers can't resume where they left off. Registered devices remain on the account. If a restart interrupted pairing, [check the new device first](/en/guide/devices#interrupted).
+
+| Location | Contents |
+| --- | --- |
+| [`data/chirp.db`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql) | Site and generation, applications, accounts, avatars, devices, bans, revocations, encrypted trust stores, rooms and password verifiers. Also tracks logins, reservations, pairing deliveries, media cleanup and file delivery |
+| `data/keys/` | Certificates, delegations, manifests, online key material and media credentials. Mounted read-only for the running app. Keep the root backup separately |
+| `data/attachments/` | Temporary ciphertext in the top-level Compose setup. The source build uses its own volume. Keep unrelated files out |
+| `log/` | Go logs sit beside the data directory. The default keeps today and the previous six days. Proxy and host logs have their own policies |
+| Go process memory | Login challenges, admin confirmations, verification relay, group state, short-lived event queues and single-use tickets. The site has no persistent chat history |
+
+[SQLite](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/store.go) uses WAL, foreign keys and `secure_delete`. Only an empty database or a matching `user_version = 102` schema is accepted. Copying just the live database file can miss writes in the WAL. Deleting an account doesn't erase old backups. [Stopping and backing up](/en/hosting/maintenance#backup-and-check) · [Directory layout](/en/hosting/operations#paths)
+
+The service holds an exclusive lock on the data directory. Before serving requests, [`ResetRuntime`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go) clears old logins, pairing deliveries and active transfers in one transaction. Copying the database to another host can't hand over a call held in memory. Generating an invitation doesn't run this reset.
+
+## What else connects outside the site? {#other-connections}
+
+[Apple](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/NetworkClock.swift), [Android](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/NetworkClock.kt) and [Windows](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/network_time.go) check the time against `time.windows.com`, `ntp.aliyun.com` and `time.cloudflare.com` on UDP 123. The app doesn’t adjust the system clock. If the difference exceeds two seconds or the check fails, inspect the device clock and network.
+
+The direct Mac download, Windows and Android apps can check for updates over a separate HTTPS request to `getchirp.youzifeile.com/api/releases`. Apple store builds use the App Store. [Update checks and privacy](/en/privacy#updates)

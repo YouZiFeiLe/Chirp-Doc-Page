@@ -1,0 +1,6 @@
+# Keep examples, generated data and the downloadable renewal tool byte-identical.
+*.md text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+docs/.vitepress/snippets/* text eol=lf
+docs/public/tools/*.py text eol=lf

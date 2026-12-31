@@ -1,11 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
 import { defineConfig, type DefaultTheme, type HeadConfig } from 'vitepress'
-import { enSidebar, zhSidebar } from './navigation'
+import { enNav, enSidebar, zhNav, zhSidebar } from './navigation'
 import upstream from '../../upstream.json'
+import bookmarks from './data/bookmarks.json'
+import { indexOptions } from './search'
 
-const siteUrl = 'https://chirp.youzifeile.com'
-const socialImage = `${siteUrl}/social-preview.png`
+import { siteUrl } from './assistant'
+import { referenceFiles } from './knowledge'
+
 const sourceUrl = 'https://github.com/' + upstream.repository + '/'
 const pageLastMod = new Map<string, string>()
 
@@ -152,6 +156,46 @@ function findBreadcrumbs(
 export default defineConfig({
   title: 'Chirp Docs',
   cleanUrls: true,
+  async buildEnd({ outDir }) {
+    await Promise.all(Object.entries(referenceFiles()).map(([name, data]) => writeFile(join(outDir, name), data)))
+  },
+  vite: {
+    plugins: [{
+      // These two built-in menus otherwise send a missing path to a second 404.
+      name: 'chirp:locale-menus',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!/\/theme-default\/components\/VPNavBar(?:Extra|Translations)\.vue$/.test(id)) return
+        return code
+          .replace('const { localeLinks, currentLang }', 'const { page, lang } = useData()\nconst { localeLinks, currentLang }')
+          .replace(':item="locale"', `:item="page.isNotFound ? { ...locale, link: lang.startsWith('en') ? '/' : '/en/' } : locale"`)
+          .replace('label="extra navigation"', `:label="lang.startsWith('en') ? 'More options' : '更多选项'"`)
+      },
+    }, {
+      name: 'chirp:reference-files',
+      configureServer(server) {
+        const files = new Map(Object.entries(referenceFiles()))
+        server.middlewares.use((req, res, next) => {
+          const name = req.url?.split('?')[0].slice(1) ?? ''
+          const body = files.get(name)
+          if (!body) return next()
+          res.setHeader('Content-Type', (name.endsWith('.txt') ? 'text/plain' : 'application/json') + '; charset=utf-8')
+          res.end(body)
+        })
+      },
+    }],
+    resolve: {
+      alias: [
+        // Keep the VitePress layout and use a single native button for each
+        // disclosure. VitePress 1.6 nests two keyboard targets in each group.
+        { find: './VPSidebarGroup.vue', replacement: join(process.cwd(), 'docs/.vitepress/theme/components/SidebarGroups.vue') },
+        { find: './VPLocalNavOutlineDropdown.vue', replacement: join(process.cwd(), 'docs/.vitepress/theme/components/LocalOutline.vue') },
+        { find: './VPNavBarHamburger.vue', replacement: join(process.cwd(), 'docs/.vitepress/theme/components/MobileMenu.vue') },
+        { find: './VPNavScreenTranslations.vue', replacement: join(process.cwd(), 'docs/.vitepress/theme/components/MobileLanguage.vue') },
+        { find: './VPNavBarSearch.vue', replacement: join(process.cwd(), 'docs/.vitepress/theme/components/SearchButton.vue') },
+      ],
+    },
+  },
   lastUpdated: false,
   sitemap: {
     hostname: siteUrl,
@@ -201,9 +245,10 @@ export default defineConfig({
 
     const isHome = pageData.relativePath === 'index.md' || pageData.relativePath === 'en/index.md'
     const siteName = isEn ? 'Chirp Docs' : 'Chirp 文档'
+    const socialImage = siteUrl + (isEn ? '/social-preview-en.png' : '/social-preview.png')
     const imageAlt = isEn
-      ? 'Chirp V6 — Self-hosted post-quantum end-to-end encrypted voice rooms'
-      : 'Chirp V6 — 自托管后量子端到端加密语音房间文档'
+      ? 'Chirp V6 Documentation. A gull glides over a wave beside three animal avatars. Make your first call or host your own site.'
+      : 'Chirp V6 知识库。海鸥飞过浪花，左下角是狐狸、企鹅和小猫的头像。从第一次语音通话，到搭建自己的站点。'
 
     const tags: HeadConfig[] = [
       ['link', { rel: 'canonical', href: canonicalUrl }],
@@ -304,6 +349,35 @@ export default defineConfig({
   },
   markdown: {
     config(md) {
+      // Keep title permalinks valid when the reader changes language.
+      md.core.ruler.before('anchor', 'page-top', ({ tokens }) => {
+        const title = tokens.find(t => t.type === 'heading_open' && t.tag === 'h1')
+        title?.attrSet('id', 'top')
+        // The original byline prints the author's name beside the same avatar.
+        // Keep the manuscript intact and announce the name just once.
+        const byline = tokens.find(t => t.type === 'html_block' && t.content.includes('class="coast-note-author"'))
+        if (byline) byline.content = byline.content.replace('alt="YouZiFeiLe"', 'alt=""')
+      })
+
+      // Keep old fragments in the HTML so bookmarks work without JavaScript.
+      // For topics moved to a separate guide, "section>/path#id" names the
+      // nearby fallback on this page and the exact section in the new guide.
+      const aliases: Record<string, Record<string, string[]>> = bookmarks
+      md.renderer.rules.heading_open = (tokens, i, options, env, renderer) => {
+        const heading = tokens[i].attrGet('id')
+        const path = toCleanPath((env.relativePath || '').replace(/^en\//, ''))
+        let html = renderer.renderToken(tokens, i, options)
+        for (const [target, ids] of Object.entries(aliases[path] ?? {})) {
+          const [here, moved] = target.split('>')
+          if (here !== heading) continue
+          const jump = moved ? ' data-moved="' + md.utils.escapeHtml(moved) + '"' : ''
+          for (const id of ids) {
+            html += '<span class="old-bookmark" aria-hidden="true" id="' + md.utils.escapeHtml(id) + '"' + jump + '></span>'
+          }
+        }
+        return html
+      }
+
       md.core.ruler.push('inject-doc-updated-meta', (state) => {
         const tokens = state.tokens
         for (let i = 0; i < tokens.length; i++) {
@@ -316,9 +390,45 @@ export default defineConfig({
         }
       })
 
+      // Keep the native header cells. At narrow widths each value can also show
+      // its column label without an extra copy of the table in the search index.
+      md.core.ruler.push('responsive-tables', ({ tokens }) => {
+        let headings: string[] = []
+        let column = 0
+        tokens.forEach((token, i) => {
+          if (token.type === 'table_open') {
+            headings = []
+            token.attrJoin('class', 'doc-grid')
+          } else if (token.type === 'th_open') {
+            token.attrSet('scope', 'col')
+            const inline = tokens[i + 1]
+            headings.push(inline?.children?.map(({ content }) => content).join('') || inline?.content || '')
+          } else if (token.type === 'tr_open') {
+            column = 0
+          } else if (token.type === 'td_open') {
+            token.attrSet('data-label', headings[column++] ?? '')
+          }
+        })
+      })
+
+      md.renderer.rules.table_open = (tokens, index, options, _, renderer) =>
+        renderer.renderToken(tokens, index, options)
+
+      const renderFence = md.renderer.rules.fence!
+      md.renderer.rules.fence = (...args) =>
+        renderFence(...args).replace('<button title="Copy Code" class="copy"></button>', '<CodeCopy />')
+
       const renderLink = md.renderer.rules.link_open
       md.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
         const token = tokens[index]
+        if (token.attrGet('class') === 'header-anchor') {
+          const title = token.attrGet('aria-label')?.match(/^Permalink to "(.+)"$/)?.[1]
+          if (title) {
+            const label = title.replace(/\s*\{#[^}]+\}$/, '').replace(/`/g, '')
+            token.attrSet('aria-label', env.relativePath?.startsWith('en/')
+              ? 'Permalink to “' + label + '”' : '链接到「' + label + '」')
+          }
+        }
         const href = token.attrGet('href')
         if (href?.startsWith(sourceUrl)) {
           const path = href.slice(sourceUrl.length)
@@ -339,9 +449,11 @@ export default defineConfig({
       lang: 'zh-Hans',
       title: 'Chirp 文档',
       titleTemplate: ':title · Chirp 文档',
-      description: 'Chirp V6 自托管后量子端到端加密语音房间的成员指南、部署手册、客户端架构、可否认性与协议参考。',
+      description: '使用 Chirp V6 和朋友通话、聊天、传文件。学习安装客户端、搭建自己的站点，以及端到端加密的工作原理。',
       themeConfig: {
         sidebar: zhSidebar,
+        socialLinks: [{ icon: 'github', link: 'https://github.com/YouZiFeiLe/Chirp', ariaLabel: 'Chirp 在 GitHub 上的源码' }],
+        nav: zhNav,
         outline: { label: '本页目录', level: [2, 3] },
         docFooter: { prev: '上一篇', next: '下一篇' },
         lastUpdated: {
@@ -378,9 +490,10 @@ export default defineConfig({
       title: 'Chirp Docs',
       titleTemplate: ':title · Chirp Docs',
       description:
-        'Member guides, self-hosting manuals, cross-platform client architecture, post-quantum E2EE, and cryptographic deniability references for Chirp V6.',
+        'Install Chirp V6, join a friend’s room or host your own site. See how end-to-end encryption protects calls, messages and files.',
       themeConfig: {
         sidebar: enSidebar,
+        nav: enNav,
         outline: { label: 'On this page', level: [2, 3] },
         docFooter: { prev: 'Previous', next: 'Next' },
         lastUpdated: {
@@ -395,7 +508,7 @@ export default defineConfig({
             timeZone: 'UTC',
           },
         },
-        sidebarMenuLabel: 'Navigation',
+        sidebarMenuLabel: 'Docs menu',
         returnToTopLabel: 'Back to top',
         langMenuLabel: 'Language',
         darkModeSwitchLabel: 'Appearance',
@@ -414,60 +527,16 @@ export default defineConfig({
     search: {
       provider: 'local',
       options: {
-        miniSearch: {
-          options: {
-            tokenize: (text: string) => {
-              const words =
-                text.match(/[\p{Script=Han}]+|[\p{Script=Latin}\p{N}_]+|[\p{L}]+/gu) ?? []
-              return words.flatMap((word) => {
-                if (!/^\p{Script=Han}/u.test(word) || word.length < 2) return [word]
-                return Array.from(word.slice(1), (_, i) => word.slice(i, i + 2))
-              })
-            },
-          },
-          searchOptions: { prefix: true, combineWith: 'AND' },
-        },
-        locales: {
-          root: {
-            translations: {
-              button: { buttonText: '搜索文档', buttonAriaLabel: '搜索文档' },
-              modal: {
-                displayDetails: '显示正文摘要',
-                resetButtonTitle: '清空搜索',
-                backButtonTitle: '关闭搜索',
-                noResultsText: '没有找到相关文档',
-                footer: {
-                  selectText: '打开',
-                  selectKeyAriaLabel: '回车',
-                  navigateText: '切换',
-                  navigateUpKeyAriaLabel: '上箭头',
-                  navigateDownKeyAriaLabel: '下箭头',
-                  closeText: '关闭',
-                  closeKeyAriaLabel: 'Esc',
-                },
-              },
-            },
-          },
-          en: {
-            translations: {
-              button: { buttonText: 'Search docs', buttonAriaLabel: 'Search docs' },
-              modal: {
-                displayDetails: 'Display detailed list',
-                resetButtonTitle: 'Reset query',
-                backButtonTitle: 'Close search',
-                noResultsText: 'No results found',
-                footer: {
-                  selectText: 'to select',
-                  selectKeyAriaLabel: 'Enter',
-                  navigateText: 'to navigate',
-                  navigateUpKeyAriaLabel: 'Arrow Up',
-                  navigateDownKeyAriaLabel: 'Arrow Down',
-                  closeText: 'to close',
-                  closeKeyAriaLabel: 'Escape',
-                },
-              },
-            },
-          },
+        miniSearch: { options: indexOptions },
+        // The local indexer strips tags. Keep paragraph boundaries so a result
+        // never starts with a toolbar, a table header or a shell command.
+        _render(source, env, md) {
+          const html = md.render(source, env)
+          if (env.frontmatter?.search === false) return ''
+          return html.replace(/<p>([\s\S]*?)<\/p>/g, (_, body: string) => {
+            const prose = body.replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, '').replace(/[\s·|]/g, '')
+            return prose ? '\x1e' + body + '\x1f\n' : body + '\n'
+          })
         },
       },
     },

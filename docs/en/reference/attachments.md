@@ -1,69 +1,145 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: "Chirp V6 room attachment transfer specification: dual-path delivery, roster-bound CBOR descriptors & AAD formulas, 256 KiB encrypted records vs. 1 MiB outer chunks, quotas, voice-first throttling, and 15-minute lifecycle."
+updatedAt: '2027-01-01T02:06:39+08:00'
+description: "Follow a file from the room to a recipient, try different file sizes and see when a transfer can resume or end early."
 ---
 
-# Room Attachment Specification
+<script setup>
+import AttachmentChunks from '../../.vitepress/theme/components/AttachmentChunks.vue'
+</script>
+# How a file reaches each device
 
-Chirp V6 sends room files and images strictly to **the formal member roster present at reservation time** across **two separated paths**: decryption keys, filename, MIME, full ciphertext digest, and optional thumbnail travel inside **encrypted room chat (type `1`)**, while ciphertext payloads move in `1 MiB` chunks over **outer HTTPS with single-use HMAC tickets**. Having only the chat card or only the ciphertext chunks never recovers the original file.
+Pip sees your photo in the chat but has to wait to open it. The **name, preview and key** can get there first. The encrypted original travels separately. That leaves room for your next message, “Look at the cat in the bottom left,” while the photo uploads.
 
-Under `chirp-room-security-v1`, **all admitted formal members—including devices not yet manually verified via PQ-SAS—are included in the reservation roster**. If a room currently shows “Security Level Restricted,” review the member list or run in-room PQ-SAS before sharing sensitive files.
+Looking for a button? See [send a file](/en/guide/chat#send), [save a copy](/en/guide/chat#save) or [troubleshoot a transfer](/en/guide/chat#transfer). Save anything you want to keep before you leave or clear the cache.
+
+## Who can get the file? {#audience}
+
+When the site reserves space, it takes a snapshot of the **devices admitted to the room**. That includes members whose short codes you haven’t checked. People waiting to join are outside that group. Check the room before choosing a file.
 
 <AttachmentLifecycleDiagram />
 
-## Keyed Descriptors, Thumbnails & Record AAD Formulas
+Each admission gets an entry ID. Even the same person on the same phone gets a new ID on rejoining. The site checks the original account, login and entry. A brief interruption can allow a transfer to resume if that entry survives.
 
-Each file generates a fresh random 32-byte `key` and a 32-char lowercase hex UUID `file_id`. Letting `C(x)` denote deterministic CBOR and `++` array concatenation, for zero-based record index `i`:
+| When the group changes | What happens |
+| --- | --- |
+| You’re choosing a file | A new arrival in the waiting area doesn’t change the group. If admitted members change, check the list and choose the file again when prompted |
+| Space reserved, description still pending | The Apple client checks the list again. If it changed, the client tries to cancel before sharing the key with a different group |
+| The description went out but the result is uncertain | Someone may already have the key. The Apple client tries to cancel the upload and won’t send the key again in a different round |
+| The description is confirmed | Even if someone joins or the room [rotates keys](/en/reference/e2ee-v6#rotation), eligible recipients can resume the same transfer until it ends |
+
+The site can stop serving bytes. **It can’t take a key back.** A recipient with both the description and the ciphertext can keep that copy even after leaving, a key change or expiry.
+
+[Checks before sending](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RoomAttachmentController.swift) · [Reservation transaction](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachments.go) · [Test with a new arrival](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_content_test.go)
+
+## From selection to receipt {#path}
+
+1. **Prepare the file.** The sender creates a new file ID and random key for this send, encrypts the file locally and computes a digest of the ciphertext.
+2. **Reserve space.** Inside the tunnel, `/files/reserve` checks the current round and roster. It returns a transfer ID, deadline and upload ticket for the next chunk. The first reservation gives you the ticket for chunk 0.
+3. **Share the key in chat.** An encrypted chat message of type `1` carries the description. Recipients check the room, sender, roster and optional thumbnail, then try to reserve local space for the entire ciphertext.
+4. **Upload and publish.** The sender uploads full chunks in order with `PUT`, then calls `/files/complete`. The site notifies recipients of a change in the file catalog.
+5. **Download and acknowledge.** Recipients check the catalog, get tickets and fetch the file with `GET`. Apple clients try `/files/received` only after verifying and caching the file. A file may open locally even if the receipt never arrived.
+
+### Does a broken connection mean starting over? {#resume}
+
+Each request to the outer HTTPS path `/v6/transfers/{transfer_id}/chunks/{index}` needs a matching single-use ticket. **Use the file ID for tickets and the site’s transfer ID for chunk URLs.** After the ticket supplied by the reservation, request more through `/files/ticket`. A different method, chunk or byte range needs a new ticket. A match consumes the ticket.
+
+For the same transfer, room entry, method and chunk index, [a new ticket invalidates the previous one](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go), even if the byte range changes. For a single chunk, request and use one range ticket at a time.
+
+On Apple devices, the client chooses where to resume.
+
+- **Before publishing the description**, the client checks the roster, reserves again with the same file ID and then checks status. If the description went out but the result is uncertain, see [who can get the file](#audience).
+- **After publication is confirmed**, the client checks `/files/state` for progress when resuming an upload or download. A single request retry can go straight to a fresh ticket.
+
+The client checks the bytes already on the device before continuing.
+
+- **Upload.** The client checks the original ciphertext and the digests of committed chunks, then resumes at the first uncommitted chunk. Retries send identical ciphertext. Choosing the file again starts a new transfer.
+- **Download on Apple devices.** The client rechecks full chunks. It can keep a partial chunk up to a 64 KiB boundary. It still needs to verify the chunk digest, the whole ciphertext digest and each record’s tag. Those fragments are useful only for this entry.
+
+**Missing the description?** The catalog can’t restore the key. Ask the sender to check who’s in the room before sharing another copy.
+
+If the reservation reply is lost, [Windows](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/file_storage.go#L138) checks status first and can try the same ID again after a 404. [Android](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomAttachments.kt#L436) only checks status. After a 404, choose the file again.
+
+[Control requests and tickets](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go) · [Server reads and writes](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/attachments.go) · [Resume on Apple](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentTransport.swift)
+
+## Why does 1 MiB take two chunks? {#chunks}
+
+A device encrypts up to **256 KiB of plaintext** at a time. Each record adds a 16-byte tag. The network carries **1 MiB of ciphertext** per full chunk and can split a record. A file exactly 1 MiB long produces four records. The extra 64 bytes need another chunk. Try making the file 64 bytes smaller.
+
+<AttachmentChunks />
+
+| Stage | What gets checked |
+| --- | --- |
+| Encryption | AES-256-GCM authenticates each record independently. Even an empty file has one record |
+| Network | Split the concatenated records into chunks. Compute SHA-384 for each chunk and for the full ciphertext |
+| Apple downloads | Fetch up to 128 KiB per request, or 64 KiB when constrained. Check HTTP `206`, the returned range and its length |
+| Go server | Read or write up to 64 KiB at a time. Recheck eligibility during upload and between reading and writing on download. Bytes already released or in flight can still arrive |
+
+**The site knows the exact size.** There’s no padding. For `L` bytes of ciphertext, the record count is `ceil(L / 262160)` and the original size is `L − 16 × records`. The site also knows the participants, timing and receipt status. The name, type, thumbnail and key stay in the encrypted description. If the original includes location data, the people who receive it can see that too.
+
+## Why can someone be skipped after upload? {#receipts}
+
+**Upload and download share a 15-minute window** from the first reservation. Pausing, resuming or finishing the upload never extends it. Distribution can end sooner.
+
+| Server state | Meaning |
+| --- | --- |
+| `reserved`, `uploading`, `paused` | Waiting, uploading or paused. About 30 seconds with no update can trigger a pause. An in-flight chunk may still commit |
+| `completed` | All ciphertext has arrived. Recipients can still download if they kept their original room entry and haven’t been skipped. The sender can no longer recall the file by canceling or leaving |
+| `delivered` | No recipients are pending. Some may have been skipped. Distribution ends |
+| `cancelled`, `expired` | Cancelled or past the deadline. If the sender loses admission before upload finishes, the unfinished upload is cancelled |
+
+A recipient who never connected to `/room/events` is marked `skipped` at reservation time. An interrupted stream usually has about six seconds to recover. Outstanding deliveries are skipped if it stays disconnected. Losing room admission can end that chance sooner. **Once skipped, a recipient can’t resume this transfer by reconnecting.** If there’s no usable local copy, ask the sender to [check the current roster and resend](/en/guide/chat#transfer). On cancellation or expiry, the summary also counts outstanding recipients as skipped. Only the sender’s original room entry can see the summary. The counts for received, pending and skipped exclude the sender.
+
+**`received` is a device report.** The server checks eligibility, state and digest. It can’t tell from a receipt whether someone downloaded, decrypted or opened the file. A missing receipt doesn’t rule out delivery either. To find out whether Pip spotted the cat, ask.
+
+[Stream interruptions](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/attachment_state.go) · [State and cleanup](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachment_state.go)
+
+## Space, voice priority and cleanup {#limits}
+
+| Item | Limit |
+| --- | --- |
+| Original | 0 to 100 MiB. Names take 1–255 UTF-8 bytes and exclude `.`, `..`, path separators and line breaks, among others. MIME types take up to 100 UTF-8 bytes |
+| Images | JPEG, PNG, HEIC, HEIF, WebP and GIF. Previews allow up to 20 MiB and 60 million pixels. For images over 20 MiB and up to 100 MiB, use the file picker to send them as regular files. Pasting an image on Windows has no such fallback |
+| Encrypted thumbnail | Optional in the file description, up to 6 KiB. The entire chat packet can take up to 16 KiB |
+| Apple cache | 512 MiB and 1,000 items per entry, sends and downloads combined. Pending downloads reserve space for the entire ciphertext |
+| Apple transfers | One active send, up to 16 pending send records. Up to two concurrent downloads, only one of them automatic |
+| Site capacity | Active ciphertext up to 512 MiB per room and 4 GiB per site. Up to 256 metadata rows per room and 4,096 per site including terminal rows awaiting cleanup. Actual storage may run out sooner |
+| Go process | Up to 16 simultaneous chunk transfers and 4,096 tickets in memory |
+
+**A failed preview can stop a send.** On Apple devices and Android, once the app recognizes an image that needs a preview, it must be able to generate one. Check that you can open the original. For pictures over 60 million pixels, try a lower-resolution copy.
+
+**Calls come first.** Apple clients allow 8 MiB/s each way. If any subscribed, unmuted track has poor quality or jitter of at least 40 ms, both limits drop to 512 KiB/s. Retries count too. Transfers pause if quality is `lost` or the call isn’t `active`.
+
+**The cache may look emptier than it is.** On Apple devices, check both actual usage and the size and count under “Reserved in this room” in the attachment cache. Pending downloads take up slots and space. A Mac with several rooms open may only show total usage. If there’s no room when a description arrives, the client reports a missed attachment and discards the key. Chat and voice can continue.
+
+**Each side cleans up independently.** The server removes tickets and temporary ciphertext after distribution ends, deferring deletion for active reads and writes. Terminal records usually remain for five minutes. A restart ends old transfers. Apple stores ciphertext, partial chunks and encrypted thumbnails in the `ChirpRoomAttachments` cache, excluded from backups. The key lives in memory for this entry. Leaving clears those keys and attempts to delete the cache. Clearing it manually stops transfers in all rooms on this device. Copies you saved separately remain.
+
+[Bandwidth policy](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentBandwidth.swift) · [Local cache](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCache.swift) · [Image checks](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentImages.swift)
+
+## Implementation notes on the file description {#format}
+
+`C` means [deterministic CBOR](https://www.rfc-editor.org/rfc/rfc8949.html#section-4.2), `++` joins arrays and `||` joins bytes. Record index `i` starts at 0.
 
 ```text
-roster     = SHA-384(C([[entry_id, account_id, device_id], ...]))  // includes sender, sorted by entry_id ascending
-prefix     = [6, sid(32B), session(32B), room_id, sender(64-hex), roster(48B), file_id(32-hex)]
-descriptor = C(prefix ++ [name, mime, plaintext_size, ciphertext_sha384(48B), key(32B), thumbnail])
-aad(i)     = C(prefix ++ [plaintext_size, i])
+prefix     = [6, sid, session, room_id,
+              sender, roster, file_id]
+descriptor = C(prefix ++ [name, mime, size,
+                          digest, key, thumbnail])
+aad(i)     = C(prefix ++ [size, i])
 nonce(i)   = 0x00000000 || uint64_be(i)
 ```
 
-- **Optional Encrypted Thumbnail**: Derives an independent 32B subkey via `HKDF-SHA384(salt=UTF8(file_id), ikm=key, info="chirp-v6-attachment-thumbnail", len=32)` and encrypts with AES-256-GCM using a random 12B nonce and AAD replacing `i` with `"thumbnail"` (`nonce || ct || tag` ≤ `6 KiB`, riding in the ≤ `16 KiB` type-`1` chat packet; `null` if omitted).
-- **Survives Seamless Rotation**: Record AAD binds site, session, room, sender entry, original roster digest, `file_id`, plaintext size, and index—**not round ID**. In-flight large transfers survive 60s rotations without re-encrypting, while latecomers never receive the original key or download permission.
-- **Unpadded Lengths & EXIF**: Lengths are unpadded (`records = ceil(L / 262160)`, `plaintext = L - 16 × records`), and original photos keep any embedded EXIF metadata unless stripped before sending.
-
-## Dual Chunking: 256 KiB Records vs. 1 MiB Outer Chunks
-
-| Layer | Unit Size | Integrity & Verification |
-| --- | --- | --- |
-| **Encrypted Records** | Up to **`256 KiB` (262,144 B) plaintext** (0B empty file still yields one 16B tag record) | AES-256-GCM + 16B tag (max 262,160 B ciphertext per record) |
-| **Outer HTTPS Chunks** | Concatenated records split into **`1 MiB` (1,048,576 B) chunks** | Per-chunk SHA-384 plus full-ciphertext SHA-384 |
-| **Client Range Reads** | Apple requests **`128 KiB`** normally, dropping to **`64 KiB`** when voice is stressed | Verifies HTTP `206` range; checks chunk SHA-384 once complete, then every record GCM tag |
-| **Server Mid-Stream Recheck** | Go re-checks admission, recipient eligibility, and online state every **`64 KiB`** | Aborts promptly if a device leaves, deletes its account, or is revoked |
-
-### Example Size Conversions
-
-| Plaintext Size | 256 KiB Records | GCM Tags | Total Ciphertext | 1 MiB Outer Chunks |
-| --- | ---: | ---: | ---: | ---: |
-| `0 B` (empty) | `1` | `16 B` | `16 B` | `1` chunk (16 B) |
-| `1 MiB` (1,048,576 B) | `4` | `64 B` | `1,048,640 B` | **`2` chunks** (1 MiB + 64 B) |
-| `100 MiB` (cap) | `400` | `6,400 B` | `104,864,000 B` | **`101` chunks** |
-
-## Quotas & Voice-First Bandwidth Controls
-
-| Dimension | Locked V6 Limit |
+| Field | Contents |
 | --- | --- |
-| **Single File** | `0–100 MiB`; filename `1–255` UTF-8 bytes (no `.`, `..`, slashes, or newlines); MIME ≤ `100` UTF-8 bytes |
-| **Image Preview** | JPEG / PNG / HEIC / HEIF / WebP / GIF, ≤ `20 MiB` and ≤ `60 MP` (larger images up to 100 MiB transfer as regular files; animated previews decode frame 0 only) |
-| **Client Local Cache** | Per-visit cap of **`512 MiB` / `1,000` items** by ciphertext size; exceeding cap drops the file key without breaking chat sequence or voice |
-| **Client Concurrency** | Max `1` active upload (`16` queued); max `2` concurrent downloads (`1` auto-download slot) |
-| **Send UX** | **Unified across all four platforms (macOS, iOS/iPadOS, Windows, Android)**: selecting a photo or file in the system picker immediately starts encrypted upload without an extra recipient-review sheet; if the formal roster changes mid-pick, the send stops and asks you to pick again |
-| **Server Quotas** | Active ciphertext ≤ **`512 MiB`/room**, ≤ **`4 GiB`/site**; metadata ≤ `256`/room, ≤ `4,096`/site; max `16` concurrent chunk transfers and `4,096` in-memory tickets |
-| **Voice-First Throttling (Apple)** | Normally `8 MiB/s` up & down; throttles to **`512 KiB/s`** when any unmuted subscribed track shows poor quality or jitter `≥ 40 ms`; pauses automatically on `lost` quality or non-`active` calls |
+| `sid`, `session` | Site and room session, 32 bytes each |
+| `room_id`, `sender`, `file_id` | Text. The sender entry and file ID are 64 and 32 lowercase hexadecimal characters respectively |
+| `roster` | Sort all admitted members, including the sender, by raw entry ID in ascending order. Take SHA-384 of `C([[entry, account, device], …])`, with all three IDs encoded as byte strings |
+| `name`, `mime` | File name and MIME type as text |
+| `size`, `digest` | Plaintext byte count and the 48-byte digest of the full ciphertext. The control API separately carries ciphertext size and a hexadecimal digest |
+| `key`, `thumbnail` | A 32-byte file key. Without a thumbnail, use `null` for the latter. Otherwise concatenate a random 12-byte nonce, ciphertext and tag |
 
-## Single-Use Tickets, 15-Minute TTL & Cleanup
+The thumbnail uses AES-256-GCM separately. HKDF-SHA384 derives a 32-byte subkey from the file key. The salt is the UTF-8 file ID and `info` is `chirp-v6-attachment-thumbnail`. Replace `i` in the associated data with the text `thumbnail`.
 
-- **Single-Use HMAC Tickets**: Every `PUT` or `GET` to `/v6/transfers/{transfer_id}/chunks/{index}` requires a fresh ticket from `/files/ticket`; retries check `/files/state` and request a new ticket.
-- **Fixed 15-Minute TTL**: Starts at initial `/files/reserve` and never extends on pause, resume, or completion.
-- **Lifecycle**: `reserved` → `uploading` / `paused` (~30s idle) → `completed` (irrevocable once uploaded, even if sender leaves) → `delivered` (zero `pending` recipients) or `cancelled` / `expired`. Offline recipients past the ~6s stream grace are marked `skipped`.
-- **Independent Cleanup**: Go removes tickets and chunks once terminal with zero in-flight I/O (retaining terminal metadata ~5m), cleans up uploads/recipient rows on self-service account deletion, and terminates in-flight transfers on restart. Apple stores cache in backup-excluded `ChirpRoomAttachments` and wipes keys/cache on room exit—always export files you want to keep before leaving.
+Record authentication omits the round number, so the original ciphertext remains verifiable across key rotations. Chat protects the name, type and full digest in the round that carried the description. All recipients of that description have the file key. The file and tags alone can’t prove authorship to a third party. See [deniability](/en/reference/deniability).
 
----
-
-**Source references**: [`internal/store/attachments.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachments.go) · [`internal/httpapi/attachments.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/attachments.go) · [`internal/httpapi/transfers.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go) · [`Client/apple/Shared/AttachmentCrypto.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCrypto.swift) · [`Client/apple/Shared/AttachmentBandwidth.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentBandwidth.swift)
+[Roster digest](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RoomIdentity.swift) · [Description and records](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCrypto.swift) · [Shared test vector](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor)

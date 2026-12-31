@@ -5,6 +5,18 @@
 **版本：1.0**
 **最后更新：2026-11-26**
 
+> **知识库编者注（不属于下方 1.0 版声明）**
+>
+> 第 3 节的密文描述只适用于受保护的房间内容。站点仍处理昵称、设备资料、房间成员关系和部分网络信息。[数据流向](https://chirp.youzifeile.com/privacy#visibility) · [部署和分发前核对](https://chirp.youzifeile.com/compliance)
+>
+> 第 2 节记录作者当时的说明。公开加密源代码有专门规定，请另查 [15 CFR 742.15(b)](https://www.ecfr.gov/current/title-15/subtitle-B/chapter-VII/subchapter-C/part-742/section-742.15#p-742.15%28b%29) 和适用地区现行规则，[分别判断源码、安装包与服务](https://chirp.youzifeile.com/compliance#distribution)。
+>
+> **Editorial note from the documentation team, separate from the version 1.0 notice**
+>
+> The ciphertext description in section 3 concerns protected room content. Sites also handle nicknames, device details, room membership and network information. [Data handling](https://chirp.youzifeile.com/en/privacy#visibility) · [Hosting and distribution](https://chirp.youzifeile.com/en/compliance)
+>
+> Section 2 records the author’s original statement. For publicly available encryption source code, check [15 CFR 742.15(b)](https://www.ecfr.gov/current/title-15/subtitle-B/chapter-VII/subchapter-C/part-742/section-742.15#p-742.15%28b%29) and the current rules in your jurisdiction. [Assess source, installers and services separately](https://chirp.youzifeile.com/en/compliance#distribution).
+
 本文件应与仓库中的 `LICENSE`、`README.md` 和 `README.en.md` 一并阅读。使用、复制、分发、修改或部署本项目，即表示你已阅读并理解本文件全部内容。本文件不构成法律意见。
 
 This document should be read together with `LICENSE`, `README.md`, and `README.en.md` in this repository. By using, copying, distributing, modifying, or deploying this project, you acknowledge that you have read and understood this document in its entirety. This document does not constitute legal advice.

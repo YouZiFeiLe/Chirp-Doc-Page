@@ -1,150 +1,138 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: 在一台 Linux x86_64 主机上自托管 Chirp V6：双路径网络架构、三种 HTTPS 接入方式对比、自动初始化与手工离线建站流程。
+updatedAt: '2027-01-01T02:03:42+08:00'
+description: "在 Linux 上用预构建镜像建站。下载三个文件，生成配置，拉取并启动服务，再保存站点根备份、生成邀请和开通首位管理员。"
 ---
 
-# 从零部署 Chirp V6
+<script setup>
+import DeploymentPicker from '../.vitepress/theme/components/DeploymentPicker.vue'
+</script>
 
-Chirp V6 运行在一台 **Linux x86_64** 主机上，由 Go 编写的核心服务端 `app`（内含外层网关、内层 ML-KEM-1024 / ML-DSA-87 TLS 1.3 隧道与 SQLite 单库 `chirp.db`）、语音媒体转发器 `livekit`（`v1.14.1`，支持与三端协商 DTLS 1.3 `X25519MLKEM768`）以及前端 HTTPS 反向代理（可选内置 SWAG / Nginx 或接入已有 Nginx）组成。
+# 在自己的服务器上搭建 Chirp
 
-从空主机到第一通加密语音只需三步：**建站并启动服务 → 客户端提交注册并导出恢复文件 → 主机批准首位管理员**。完成后，成员管理、房间配置与维护窗口全部移交到客户端内的「空间管理」，不再暴露任何公网网页管理后台。
+[生成邀请](/hosting/verification#invite)　[批准首位管理员](/hosting/verification#bootstrap)　[每年换证](/hosting/renewal)　[更新已有站点](/hosting/maintenance)
 
-::: danger V5 / 旧版 schema 101 无就地升级路径
-Chirp V6 最新版使用 SQLite `schema 102` 单库结构与强制应用协议锁定 `chirp-room-security-v1`（不再兼容 V5、独立 `authorization.db` 或早期 `schema 100 / 101` 数据库）。
+第一次建站，最省事的办法是用 GitHub 仓库里的三个文件和 Docker Hub 上的成品镜像。填好域名、邮箱和公网 IP，运行一次 `sh deploy/start.sh`，脚本就会在服务器上建库、生成站点密钥并启动服务。
 
-- **严禁覆盖旧库、手动修改 `PRAGMA user_version` 或复用旧授权密钥。**
-- 若需保留旧站，请先隔离备份旧目录，再在全新的目录、Compose 项目名、数据卷与不会与客户端旧站点记录冲突的新地址上部署。
-- 所有成员需升级至配套客户端、使用新连接码重新注册、保存新的 `.chirpkey` 与 20 位恢复密码，并按需在房内完成短码核验。
-:::
+这条路线适合**你信任的空服务器**。如果已经有站点，哪怕刚换了硬盘，也请先看[迁机与恢复](/hosting/maintenance#restore)。想让站点根密钥从一开始就留在自己的电脑上，可以选[安全建议方案](/hosting/manual#offline)。
 
-## 双路径网络与组件拓扑
+## 1. 选好域名和入口 {#prepare}
 
-V6 彻底收紧了公网暴露面：**一切账号、审批、好友、房间、聊天、文件控制、空间管理与 WebRTC 信令全部跑在内层后量子 TLS 1.3 隧道里**，不再向公网暴露 `/rtc` 或 `/admin`。
+准备一台 Linux x86_64 主机。默认只用一台服务器。把一个长期使用的域名指向它的公网 IPv4，确认数据盘已挂载，服务器和客户端都能校时。建站后，站点会记住完整的 HTTPS 地址。
 
-<NetworkTopologyDiagram />
+- **空服务器**　放行 TCP 80、443 和 UDP 7882。下文用内置 Nginx 自动申请 HTTPS 证书。[了解 HTTP-01](/hosting/http-01)
+- **公网不能开 80**　放行 TCP 443 和 UDP 7882。完成第 2 步后按 [DNS-01](/hosting/dns-01) 配置。
+- **已有 Nginx 和证书**　Chirp 默认需要 TCP 443 和 UDP 7882。原证书靠 HTTP-01 续期时，请保留 TCP 80。完成第 2 步后接入[现有 Nginx](/hosting/existing-nginx)。
 
-部署前请先确认两个地址与四个端口：
+TCP 443 负责登录和建立连接，UDP 7882 单独传送语音。若主机在路由器后，转发这两个端口。选 HTTP-01 时，把 TCP 80 转发给处理证书验证的 Nginx，之后续期还要用。如果反代和媒体服务分开部署，域名指向反代，UDP 7882 指向媒体主机。`18115` 和 `7880` 只供内部使用。
 
-| 端口 | 方向 | 说明与要求 |
-| --- | --- | --- |
-| `443/TCP` | 客户端 → Nginx | 站点域名解析到此入口，使用系统受信任的公开 HTTPS 证书。若用非 443 端口，须同步写入 Origin、监听配置与防火墙 |
-| `7882/UDP` | 客户端 ↔ LiveKit | 语音加密帧直达通道。安全组、主机防火墙与 NAT 须双向放行，且**内外端口保持一致**；默认模板关闭 TCP 媒体回退、内置 TURN 与外部 STUN 自动探测，仅凭「登录成功」无法证明此路通畅 |
-| `18115/TCP` | Nginx → `app` | 明文上游，仅允许反向代理访问。内置 Nginx 通过 Compose 内网直连 `app:18115`；同机原生 Nginx 使用 `127.0.0.1:18115` |
-| `7880/TCP` | `app` → LiveKit | 仅在受控 Compose 内部网络中使用。Go 固定连接 `livekit:7880` 代理信令（`protocol 16`）并携带短期内部令牌，严禁向公网暴露 |
+## 2. 从 GitHub 取三个文件 {#files}
 
-::: tip 站点地址（Origin）格式要求
-`CHIRP_PUBLIC_ORIGIN` 必须以小写 `https://` 开头，使用 ASCII 主机名或 IP（IPv6 加方括号），可选端口 `1~65535`，**禁止**包含路径、尾斜杠、查询串或用户信息。地址原文直接参与站点绑定与根证书签发（显式写 `:443` 也会改变绑定值），初始化后不可更改。
+先安装 [Docker Engine](https://docs.docker.com/engine/install/) 和 [Compose 插件](https://docs.docker.com/compose/install/linux/)。用支持[内嵌配置](https://docs.docker.com/reference/compose-file/configs/)的新版 Compose（至少 2.23.1），在服务器的 root 终端中检查环境。除第 5 步取回备份外，都在服务器上操作。手机上可以横滑查看长命令，点「复制」会复制整段。
 
-此外，媒体配置中的 `CHIRP_RTC_NODE_IP` / `rtc.node_ip` 须填写 LiveKit 主机可达的**公网 IPv4** 地址。
-:::
+```sh
+uname -m
+docker context inspect -f '{{.Endpoints.docker.Host}}'
+env | sed -nE 's/^((DOCKER|COMPOSE|CHIRP)_[[:alnum:]_]+)=.*/\1/p'
+```
 
-## 选择 HTTPS 接入方式
+确认架构是 `x86_64`，Docker 指向本机（通常是 `unix:///var/run/docker.sock`）。如果列出了环境变量名，先检查它们是否会改变目标主机、项目或站点地址。用干净的 root 终端检查版本和工具。
 
-点击下方任一方案可预览对应的 `.env` 模板并跳转到完整步骤：
+```sh
+docker info >/dev/null && docker compose version
+for tool in python3 flock curl sha256sum sha384sum openssl; do
+  command -v "$tool" || echo "缺少 $tool"
+done
+```
+
+确认 Docker 可用、Compose 版本符合要求、工具都有路径。
+
+下一段命令会新建 `/data/chirp`，下载[本版编排](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml)、[启动脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/start.sh)和[初始化脚本](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh)。目录已存在时会停下。
+
+<<< @/.vitepress/snippets/get-site.sh
+
+**三项校验都通过才继续。** 下载中断后，先检查目录。只有确认里面全是这次没下完的文件、还没初始化过，才能把目录改名留存，再从头下载。有 `data`、`root-backup` 或 `.initializing` 时，先看[初始化中断怎么办](/hosting/maintenance#interrupted)。
+
+运行 `cd /data/chirp`。从其他部署页来的读者可以回到原页继续。需要 [DNS 验证](/hosting/dns-01)或[已有 Nginx](/hosting/existing-nginx) 时，从这里转到对应页面。DNS 示例要能调用服务商 API，且本机回环端口 8080 需空闲。
+
+## 3. 填好 .env {#config}
+
+下面用内置 HTTPS。首次启动时，脚本会生成站点根密钥和随机备份口令。你只需要准备配置文件。用熟悉的文本编辑器就好，下面以 `vi` 为例。
+
+1. 在服务器运行 `cd /data/chirp && vi .env`，按 `i` 进入插入模式。
+2. 填好下方表单，点「复制 .env」，回到编辑器粘贴。
+3. 按 Esc，输入 `:wq` 并回车保存。
 
 <DeploymentPicker />
 
-## 发布方式对比：快速预构建镜像 vs 源码手工建站
+域名只写主机名，例如 `voice.example.org`，站点地址会自动拼成 `https://voice.example.org`。语音 IP 填朋友从外网能访问的地址。核对解析、云安全组与防火墙后再启动。
 
-[GitHub 仓库](https://github.com/YouZiFeiLe/Chirp)提供两套 Compose 编排，按你的运维习惯二选一即可：
+## 4. 拉镜像，然后一键启动 {#start}
 
-| 维度 | 预构建镜像 + `sh deploy/start.sh`（推荐） | 源码构建 + 离线介质手工建站 |
-| --- | --- | --- |
-| 编排文件 | 仓库根目录 [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) | [`deploy/compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/compose.yaml) |
-| 服务端镜像 | `docker.io/youzifeile/chirp-server:latest` | 本机构建 `chirp-server:0.14.0`（[`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile)） |
-| LiveKit 配置 | 通过 `CHIRP_RTC_NODE_IP` 内联传入，无需手写 `livekit.yaml` | 复制 `deploy/livekit.yaml.example` 并以 `0400` 只读挂载 |
-| 首次初始化 | 检测到空站点时自动在 `--network none` 临时容器中初始化，根备份与随机 64 位十六进制口令暂存至 `root-backup/` | 先接入离线介质（如 `/mnt/chirp-offline`），在交互终端手工执行 `chirp init` 并自定义 16～1024 字节口令 |
-| 内置 SWAG 选项 | 支持通过 `COMPOSE_PROFILES=https` 一键启用内置 SWAG / Nginx | 专注同机或独立 Nginx 上游，支持独立的 `attachments` 命名卷或 `tmpfs` 内存盘 |
-| 默认首页暴露 | 内置 SWAG 配置仅开放 V6 必要路由（`/` 返回 404） | 配合 [`deploy/nginx-upstreams.example.conf`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/nginx-upstreams.example.conf) 可同时提供双语静态落地页 |
+这一步会拉取启用的服务，并核对 Chirp 镜像摘要。使用本页配置时应当看到 `app` 对应的版本、LiveKit `v1.14.1` 和内置 HTTPS 用的 SWAG 镜像。根目录的编排默认使用 `latest`，这里特意把版本固定下来。
 
-### 部署前的主机准备
+<<< @/.vitepress/snippets/pull.sh
 
-- **系统与架构**：Linux `x86_64`（`amd64`），已同步 NTP 时钟。
-- **工具链**：Docker Engine、支持 `--wait` 与多 `--env-file` 的 Docker Compose v2、`python3`（`deploy/start.sh` 用于解析 `docker compose config --format json`，日常运维也用于只读检查数据库）、`curl`、`flock`。
-- **安全约束**：部署路径（`data`、`data/keys`、`log`、`root-backup`、`.initializing`）**不得为符号链接**；`app` 与 `livekit` 均以非特权 UID/GID `65532:65532`、只读根文件系统（`read_only: true`）、全删 capabilities（`cap_drop: [ALL]`）运行。
+**看到最后一行版本信息再启动。** 应包含 `2027.1.1.B1-beta`、`"protocol":6`、`"schema":102` 和 `chirp-room-security-v1`。
 
-### 关键动作：自动初始化后立即取回并销毁 `root-backup/`
+没有版本信息？先停下来。核对 `.env`、[镜像标签和摘要](https://hub.docker.com/r/youzifeile/chirp-server/tags)以及 [GitHub 发版记录](https://github.com/YouZiFeiLe/Chirp/releases)。镜像和 Release 可能不在同一天上线。拉不到这一版或摘要不符时，别换成 `latest`，也别跳过校验。
 
-使用 `sh deploy/start.sh` 首次初始化空站点时，脚本会通过 [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh) 在私有暂存目录 `.initializing/` 中生成 32 字节随机熵（64 位十六进制口令），在 `--network none` 的一次性容器中执行 `chirp init`，并将结果搬移至部署目录下的 `root-backup/`（属主 `0:0`，目录 `0700`，文件 `0600`）：
+<<< @/.vitepress/snippets/start.sh
 
-- `root-backup/server-root.chirproot`：使用 Argon2id + AES-256-GCM 封装的站点离线根密钥备份（Format v2，48 字节密文载荷）。
-- `root-backup/root-password.txt`：解锁该备份的 64 位随机口令。
+等待 `app`、`livekit` 和 `nginx` 显示 `healthy`。Compose 在最后一步会等服务就绪，最长 600 秒。**看到「请立即备份」就先做第 5 步。** 启动失败或超时也可能已经建好站，先检查备份，再看[启动排错](/hosting/troubleshooting#startup)。
 
-::: warning 务必在首次启动后立即完成根备份交接
-同时持有 `server-root.chirproot` 与 `root-password.txt` 即可签发新的在线证书。首次运行结束后请立刻：
-1. 在受控信道下把两个文件下载到离线介质并**分开保管**（例如备份文件放加密 U 盘、口令放离线密码管理器或纸质备份），核对本地与服务器的 SHA-256 摘要一致。
-2. 确认无误后，**删除部署机上的两份文件及空目录 `root-backup/`**。
-3. 即使首次启动时健康检查或证书申请失败，也要先检查 `root-backup/` 或 `.initializing/` 是否已生成有效根备份，切勿直接删除整个目录重试。
-:::
+## 5. 先取走根备份 {#backup}
 
-## 源码构建与离线介质手工建站（进阶）
-
-若你希望完全离线保存根密钥（不在部署机上落盘任何明文口令文件）并从源码自建镜像，可按以下步骤在仓库根目录执行：
-
-```sh
-# 1. 构建 linux/amd64 服务端镜像并核对协议与 schema 版本
-docker build --platform linux/amd64 -f deploy/Dockerfile --target app -t chirp-server:0.14.0 .
-docker pull --platform linux/amd64 livekit/livekit-server:v1.14.1
-docker run --rm --network none chirp-server:0.14.0 version
-# 应包含 "protocol":6、"profile":"chirp-room-security-v1" 与 "schema":102
-
-# 2. 在仓库外准备部署目录（以 /data/chirp 为例）
-(
-  set -eu
-  umask 077
-  install -d -m 0710 -o root -g 65532 /data/chirp
-  install -m 0600 deploy/compose.yaml /data/chirp/compose.yaml
-  install -m 0600 deploy/.env.example /data/chirp/.env
-  install -m 0600 deploy/livekit.yaml.example /data/chirp/livekit.yaml
-)
-```
-
-编辑 `/data/chirp/.env`（填入真实的 `CHIRP_PUBLIC_ORIGIN` 与 `CHIRP_HTTP_PUBLISH_IP`）以及 `/data/chirp/livekit.yaml`（把 `REPLACE_WITH_YOUR_PUBLIC_IP` 换成媒体主机公网 IPv4），挂载支持 Unix 权限的离线介质到 `/mnt/chirp-offline` 后执行初始化：
+站点根密钥用来签发在线证书，明年换证还要用到它。新站的两个文件暂时在同一台主机上。谁同时拿到它们，谁就能用这把钥匙。先在**服务器**上记下两行校验值。看到 `.initializing` 就先按[初始化中断](/hosting/maintenance#interrupted)处理。
 
 ```sh
 (
   set -eu
   cd /data/chirp
-  umask 077
-  media=/mnt/chirp-offline
-  image=chirp-server:0.14.0
-  origin=$(sed -n 's/^CHIRP_PUBLIC_ORIGIN=//p' .env)
-  mountpoint -q "$media"
-  install -d -m 0700 -o 65532 -g 65532 data log "$media/site"
-  chown 65532:65532 livekit.yaml && chmod 0400 livekit.yaml
-  docker run --rm -it --pull never --user 65532:65532 \
-    --read-only --network none --log-driver none \
-    --cap-drop ALL --security-opt no-new-privileges \
-    -e CHIRP_DATABASE_PATH=/data/chirp.db \
-    --mount "type=bind,src=$PWD/data,dst=/data" \
-    --mount "type=bind,src=$media/site,dst=/offline" \
-    "$image" init --origin "$origin" --root /offline/server-root.chirproot
+  if [ -e .initializing ] || [ -L .initializing ]; then
+    echo 'STOP · .initializing'
+    exit 1
+  fi
+  cd root-backup
+  sha256sum server-root.chirproot root-password.txt
 )
-# 无论成败，确认进程退出后再卸载离线介质
-umount /mnt/chirp-offline
 ```
 
-交互终端会提示输入并确认 **16～1024 字节** 的离线根口令（不回显）。成功后可见 `Initialized /data/chirp.db.`，接着核对第一代材料并启动容器：
+通过已有的安全管理通道，把 `/data/chirp/root-backup/` 下的 `server-root.chirproot` 和 `root-password.txt` 取回可信电脑。目录只允许 root 访问，普通账号直接用 SFTP 看不到是正常的。
+
+::: details 平时用普通账号登录，再用 sudo，怎么取回备份？
+如果你已核实 SSH 主机指纹，而且该账号**已有权限**用 `sudo -n` 读取这两个文件，可以在**自己电脑**的 macOS 或 Linux 终端运行下面一段。把 `admin@voice.example.org` 换成平时登录用的账号和主机，或 SSH 别名。确认自己的主目录没有自动同步到云盘。
+
+<<< @/.vitepress/snippets/fetch-backup.sh
+
+文件会落在本机新建的 `~/chirp-handoff/`，仅本人可读。目录已存在时命令会停止。如果上次传输失败，先保留服务器原件。确认本机目录只含那次的临时文件后，在原处给目录改名，保持私有，再重试。验证成功后，一并清理失败时留下的副本。
+
+如果 sudo 需要交互输入密码，请用已有的、支持管理员权限的文件传输工具。不要开放远程 root 登录、放宽文件权限或把口令粘到命令里。
+:::
+1. **逐行核对。** 两个文件的 SHA-256 都要和服务器上一致。上例会显示结果。手动检查时，Linux 用 `sha256sum`，macOS 用 `shasum -a 256`。传输失败或校验值不同，保留服务器原件，查明原因后再取。
+2. **分开保管。** 把加密的根备份放在离线介质，把口令存入另一处密码保管库，确认日后能单独取回两者。
+3. **核对成功后**，手动移除服务器上这两个临时文件和空的 `root-backup` 目录，并处理电脑上的临时副本。保留 `data/keys`。如果主机有快照，检查快照里是否也保留了这两个文件。
+
+回到**服务器的 root 终端**。记录本次签发的代次、到期日和委托摘要，单独保存在服务器之外。新站从第 1 代开始。建议在到期前一个月设置日历提醒。
 
 ```sh
-cd /data/chirp
-stat -c '%u:%g %a %n' data log data/chirp.db data/keys data/keys/livekit.keys data/keys/1 data/keys/1/*
-sha384sum data/keys/1/delegation.cose
-docker compose up -d --no-build --wait --wait-timeout 90
-docker compose exec app chirp healthcheck
+cd /data/chirp && openssl x509 -inform DER -in data/keys/1/online.der -noout -dates
+cd /data/chirp && sha384sum data/keys/1/delegation.cose
 ```
 
-## 下一步
+**先确认入口可用，再发邀请。** 如果用的是自己的 Nginx，回到[检查两个服务](/hosting/existing-nginx#ready)，接好代理。内置 HTTPS 还没就绪，按选用的方式检查 [HTTP-01](/hosting/http-01#renew) 或 [DNS-01](/hosting/dns-01#ready)。三项都已健康，可以继续第 6 步。
 
-选好入口方式并完成配置：
-- [接入已有 Nginx 和证书](/hosting/existing-nginx)
-- [使用内置 Nginx · HTTP-01 自动签发证书](/hosting/http-01)
-- [使用内置 Nginx · DNS-01 自动签发证书](/hosting/dns-01)
-- 若需为商店审核或功能试玩搭建完全隔离的演示站点，请参阅[独立体验与送审站点](/hosting/app-review)
+## 6. 拿到邀请，开通管理员 {#next}
 
-服务跑通后，进入 [上线验收与首位管理员引导](/hosting/verification) 获取连接码并激活你的空间管理权限。
+```sh
+cd /data/chirp &&
+  docker compose exec app /usr/local/bin/chirp invite
+```
 
----
+第一行是连接码，下面是二维码。先留给自己用，另存一份作为站点身份记录。接下来[从外网检查入口、注册并批准第一个账号](/hosting/verification)。能用管理员账号登录后，再把同一份邀请发给朋友。
 
-**参考源码**：[`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [`deploy/compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/compose.yaml) · [`deploy/start.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/start.sh) · [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh) · [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile)
+::: tip 为什么还要每年换证？
+自动续期的是域名的 HTTPS 证书。Chirp 自己另有一张在线证书，用来让设备认出你的站点。它要用上面那份根备份来签发。[收藏每年换证的命令](/hosting/renewal)
+:::
+
+想看部署细节，可以继续读[网络与命令速查](/hosting/operations)或[从源码构建](/hosting/manual#build)。

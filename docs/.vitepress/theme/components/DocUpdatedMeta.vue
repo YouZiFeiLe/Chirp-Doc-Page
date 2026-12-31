@@ -6,8 +6,8 @@ import { CalendarPlus, Clock } from '@lucide/vue'
 const { frontmatter, page, lang } = useData()
 
 const isEn = computed(() => lang.value.startsWith('en'))
-const createdLabel = computed(() => (isEn.value ? 'Created' : '首次添加于'))
-const updatedLabel = computed(() => (isEn.value ? 'Last updated' : '最后修改于'))
+const createdLabel = computed(() => (isEn.value ? 'Created' : '收录'))
+const updatedLabel = computed(() => (isEn.value ? 'Updated' : '更新'))
 
 function parseTimestamp(value: unknown): number | undefined {
   if (value instanceof Date) {
@@ -65,13 +65,13 @@ const updatedText = computed(() => formatDatetime(updatedMs.value, isEn.value))
     <span v-if="createdText" class="meta-item">
       <CalendarPlus class="meta-icon" :size="14" aria-hidden="true" />
       <span>{{ createdLabel }}</span>
-      <time :datetime="createdIso">{{ createdText }}</time>
+      <time :datetime="createdIso" :title="createdText">{{ createdText.slice(0, 10) }}</time>
     </span>
     <span v-if="createdText && updatedText" class="meta-sep" aria-hidden="true">·</span>
     <span v-if="updatedText" class="meta-item">
       <Clock class="meta-icon" :size="14" aria-hidden="true" />
       <span>{{ updatedLabel }}</span>
-      <time :datetime="updatedIso">{{ updatedText }}</time>
+      <time :datetime="updatedIso" :title="updatedText">{{ updatedText.slice(0, 10) }}</time>
     </span>
   </p>
 </template>

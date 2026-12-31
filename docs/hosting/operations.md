@@ -1,111 +1,183 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Chirp V6 服务端 CLI 命令全集、直接运行二进制指南、进程与 Compose 环境变量对照表以及宿主机持久化目录与权限规范。
+updatedAt: '2027-01-01T02:17:33+08:00'
+description: "查邀请和换证命令、端口用途、环境变量、备份目录。分清根目录编排、源码编排和直接运行服务三种情况。"
 ---
 
-# 命令、配置与数据目录
+# 命令、配置与端口
 
-Chirp V6 服务端镜像基于 `scratch` 构建（[`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile)），**镜像内不含 shell**，入口点为 `/usr/local/bin/chirp`，运行身份 `65532:65532`，默认时区 `TZ=Asia/Hong_Kong`。
+[生成邀请](/hosting/verification#invite) · [开通首位管理员](/hosting/verification#bootstrap) · [每年换证](/hosting/renewal) · [备份原站](/hosting/maintenance#backup-and-check) · [找日志](/hosting/troubleshooting#logs)
 
-- 使用 `docker run ... <镜像> <子命令>` 时直接写子命令（如 `version`、`init`）。
-- 使用 `docker compose exec app chirp <子命令>` 时需显式写出可执行程序名 `chirp`。
+快速部署请使用建站时的服务器 root 终端。普通账号可能无权进入 `/data/chirp`，不用改目录权限。先确认 Docker 连接的是自己的那台服务器。**如果从源码部署，请先把下面命令块中的 `cd /data/chirp` 改成实际路径**，例如 `cd /srv/Chirp/deploy`。确认目录里是当初使用的 `deploy/compose.yaml`。两套编排默认项目名都叫 `chirp`，不要在同一台机器上交替启动。
 
-## `chirp` CLI 命令速查
+## 常用命令 {#commands}
 
-| 命令 | 作用 | 使用前提与说明 |
-| --- | --- | --- |
-| `chirp help` / `-h` / `--help` | 输出顶层帮助 | 不打开数据库 |
-| `chirp version` | 输出服务名、构建版本、协议版本（`6`）、应用协议（`chirp-room-security-v1`）、SQLite 版本与目标 schema（`102`）的 JSON | 输出程序内置目标版本，不读取现场库 |
-| `chirp healthcheck` | 最多等待 2 秒，向 `http://127.0.0.1:18115/healthz` 发起 `GET`，成功时安静退出 | 需在服务所在网络命名空间执行；修改监听地址不会改变此命令的目标地址 |
-| `chirp init --origin URL --root FILE` | 初始化站点身份、SQLite `schema 102`、第一代在线密钥、`livekit.keys` 与加密根备份 | **仅限全新站点**；未传 `--root` 时默认写入当前工作目录的 `server-root.chirproot` |
-| `chirp init-demo --origin URL --out DIR` | 在空数据目录初始化**独立体验/送审站点**，生成 `Robin` / `Wren` / `Finch` 演示包与根签 `demo-recovery` 清单 | **仅限独立空白体验主机**；详见[独立体验与送审站点](/hosting/app-review) |
-| `chirp serve [--demo]` | 加载站点与当前代在线密钥，获取数据目录独占文件锁并启动网关 | 无参数运行 `chirp` 默认执行 `serve`；`--demo` 仅配合 `init-demo` 站点使用，严禁用于生产站点 |
-| `chirp invite` | 输出 `chirp://connect?...` 连接码与终端二维码 | 读取已初始化站点，可在服务运行期间重复调用 |
-| `chirp admin bootstrap --request ID` | 交互核对申请设备的 96 位证书 SHA-384 指纹，批准首位管理员 | **全站仅成功一次**，仅接受待审的新注册申请 |
-| `chirp rotate-online-key --root FILE` | 解锁离线根备份，签发 `generation + 1` 在线证书与密钥并清空旧登录 | 执行前必须停掉 `app` 并核对历史连续性；未传 `--root` 默认读取当前目录 `server-root.chirproot` |
-
-::: tip 离线根口令输入规则
-`init` 与 `rotate-online-key` 均按 **UTF-8 字节长度**校验离线根口令，允许范围 **`16～1024` 字节**：
-- 交互终端（Docker 须带 `-it`）下不回显；`init` 要求确认输入两次，`rotate-online-key` 仅输入一次。
-- 自动化脚本（Docker 仅用 `-i`）从受控标准输入读取一行直至换行或 EOF，依次剥离尾部 `LF` / `CR`，不要求二次确认。**严禁将口令写入命令行参数、环境变量、仓库或日志**。
-:::
-
-## 环境变量对照表
-
-**Go 二进制只读取自身进程环境**；Docker Compose 负责解析 `.env`（及可选 `.image.env`）并把指定键注入容器。注意仓库示例将 `CHIRP_DATABASE_PATH`（和 `deploy/compose.yaml` 的 `CHIRP_LISTEN_ADDR`）写死在 `compose.yaml` 中，仅修改 `.env` 同名键不会覆盖已硬编码的项。
-
-### Go 服务端进程变量
-
-| 变量名 | 直接运行默认值 | Compose 中的值与约束 |
-| --- | --- | --- |
-| `CHIRP_DATABASE_PATH` | `data/chirp.db`（相对当前工作目录） | `/data/chirp.db`。仅接受本地文件路径，**明确拒绝 `file:` URI 与 `:memory:`** |
-| `CHIRP_LISTEN_ADDR` | `127.0.0.1:18115` | 容器内为 `0.0.0.0:18115` |
-| `CHIRP_PUBLIC_ORIGIN` | 空（`init` 需传 `--origin`） | 根目录 Compose 默认 `https://${CHIRP_DOMAIN:-}`；显式 `--origin` 优先。初始化后服务与轮换始终以库内记录为准 |
-| `CHIRP_LOG_LEVEL` | `info` | 可选 `debug`、`info`、`warn`、`error`；无效值将阻止启动 |
-| `CHIRP_ROOM_WAIT_IDLE` | `5m` | 候场等待成员回报通信资格（`eligible`）的无进展超时（Go 时长格式，最短 `2s`） |
-| `CHIRP_ROOM_WAIT_BUILD` | `3m` | 满足准入条件后排队等待建组的无进展超时（Go 时长格式，最短 `2s`） |
-
-::: tip 环境变量生效方式
-修改 `.env` 后，对已有容器执行 `docker compose restart` **不会**注入新环境变量，必须按 [升级流程](/hosting/maintenance) 重新创建容器。
-:::
-
-### Compose 编排专用变量
-
-| 变量名 | 默认值 | 适用编排与用途 |
-| --- | --- | --- |
-| `CHIRP_IMAGE` | 根：`docker.io/youzifeile/chirp-server:latest`<br/>源码：`chirp-server:0.14.0` | `app` 镜像引用或固定摘要 |
-| `CHIRP_LIVEKIT_IMAGE` | `livekit/livekit-server:v1.14.1` | `deploy/compose.yaml` 中的 LiveKit 镜像引用 |
-| `CHIRP_HTTP_PUBLISH_IP` | `127.0.0.1` | 宿主机发布 `18115/TCP` 的绑定接口；同机 Nginx 应保留 `127.0.0.1` |
-| `CHIRP_RTC_NODE_IP` | 空 | 根目录 `compose.yaml` 内联 `LIVEKIT_CONFIG` 的公网 IPv4（`rtc.node_ip`） |
-| `COMPOSE_PROFILES` | 空 | 根目录 `compose.yaml` 设为 `https` 时启用内置 SWAG / Nginx |
-| `CHIRP_DOMAIN` | 空 | 根目录 `compose.yaml` 内置 SWAG 域名，同时参与拼装 `CHIRP_PUBLIC_ORIGIN` |
-| `CHIRP_ACME_EMAIL` | 空 | 内置 SWAG Let's Encrypt 通知邮箱 |
-| `CHIRP_ACME_METHOD` | `http` | 内置 SWAG 验证方式：`http`（HTTP-01）或 `dns`（DNS-01） |
-| `CHIRP_DNS_PLUGIN` | `cloudflare` | DNS-01 模式下的 SWAG DNS 插件名 |
-| `CHIRP_NGINX_HTTP_BIND` | `0.0.0.0:80` | 宿主机映射到 SWAG 80 端口的地址；DNS-01 下建议设为 `127.0.0.1:8080` |
-
-## 宿主机目录结构与权限规范
-
-所有持久化目录与数据文件**均不得为符号链接**，默认运行 UID/GID 为 `65532:65532`：
-
-| 宿主机路径 | 容器挂载路径 | 权限与保留策略 |
-| --- | --- | --- |
-| `data/` | `app:/data` | 目录 `0700`，`chirp.db` 为 `0600`；同目录伴生 `-wal` / `-shm`，备份时须保持整套一致 |
-| `data/keys/` | `app:/data/keys:ro` | 每代子目录（如 `1/`）含 `root.der`、`online.der`、`delegation.cose`、`manifest.cose`；**仅当前活跃代次应包含 `online.key`（`0600`）** |
-| `data/keys/livekit.keys` | `livekit:/etc/livekit.keys:ro` | 初始化时生成（`0600`），`app` 与 `livekit` 只读加载同一份凭据 |
-| `livekit.yaml` | `livekit:/etc/livekit.yaml:ro` | 仅 `deploy/compose.yaml` 使用，权限 `0400`，属主 `65532:65532` |
-| `attachments` 卷 / `/data/attachments` | `app:/data/attachments` | 仅存放临时密文附件块，应用会主动清扫整个目录——**禁止混放数据库、备份或其他文件** |
-| `log/` | `app:/app/log` | 目录 `0700`，按香港时区日期滚动写入 `chirp-YYYY-MM-DD.log`（JSONL，保留当天及前 6 天共 7 天） |
-| `secrets/swag/` | `nginx:/config` | 仅启用根目录 `COMPOSE_PROFILES=https` 时使用，保存 SWAG 证书与 `dns-conf/` 凭据 |
-| `root-backup/` | 不挂载至任何常驻容器 | 自动初始化首次交接专用（属主 `0:0`，目录 `0700`，文件 `0600`）；**下载并离线分开保管后立即删除** |
-
-::: tip 将附件目录切换至 `tmpfs` 内存盘
-在 `deploy/compose.yaml` 中可取消 `attachments` 命名卷，启用注释中的 `tmpfs` 挂载（保留 `uid=65532,gid=65532,mode=0700`）。注意示例中的 `size=2g` 小于服务端默认全站 `4 GiB` 活动密文配额，并发高时内存盘会先耗尽空间；此外，内存盘和文件删除本身无法消除宿主机交换区或传输途中产生的副本。
-:::
-
-## 直接运行二进制（无 Docker 场景）
-
-若需在主机直接运行编译好的 `chirp` 二进制（假定已放入 `PATH` 并由同一专用系统账号运行，且该主机已另行配置可达 `livekit:7880` 的 LiveKit 实例与共享的 `livekit.keys`）：
+整段运行会列出容器、程序版本，最后打印邀请。健康检查成功时不输出文字，失败时这段命令会停下。手机上可以横滑查看。**邀请只私下发送**，别把整屏终端截图贴进公开的求助帖。
 
 ```sh
-# 1. 新站初始化（交互输入离线口令两次）
-export CHIRP_DATABASE_PATH=/data/chirp/data/chirp.db
-chirp init --origin https://voice.example.org --root /mnt/chirp-offline/site/server-root.chirproot
-
-# 2. 启动核心服务（默认监听 127.0.0.1:18115，日志写入工作目录下的 log/）
-cd /data/chirp
-export CHIRP_DATABASE_PATH=/data/chirp/data/chirp.db
-chirp serve
-
-# 3. 另开同一运行账号的终端取连接码与批准首位管理员
-export CHIRP_DATABASE_PATH=/data/chirp/data/chirp.db
-chirp invite
-chirp admin bootstrap --request '替换为64位申请编号'
+(
+  set -eu
+  cd /data/chirp
+  docker compose ps -a
+  docker compose exec -T app \
+    /usr/local/bin/chirp version
+  docker compose exec -T app \
+    /usr/local/bin/chirp healthcheck
+  docker compose exec app \
+    /usr/local/bin/chirp invite
+)
 ```
 
-除了 `help`、`version`、`healthcheck` 外，所有子命令走同一套数据库打开与 schema 校验流程，因此即使运行 `chirp invite` 也必须使用对 `chirp.db` 和 WAL 具备读写权限的系统账号。
+服务启动后，你看到的 `app` 和容器里的 `chirp` 是两层。`docker compose exec app` 负责进入已经运行的应用容器，后面的命令由 Chirp 执行。
 
----
+| 程序命令 | 什么时候用 |
+| --- | --- |
+| `chirp help`、`chirp version` | 查看用法、版本、协议、程序要求的数据库格式和 SQLite 目标版本。查现有数据库须先[停写并只读核对](/hosting/maintenance#readonly-db-check)。能看版本不代表服务已经启动 |
+| `chirp healthcheck` | 用 2 秒超时请求本机 `127.0.0.1:18115/healthz`。不会随自定义监听端口改变，也不测试外网语音 |
+| `chirp invite` | 重新显示同一条连接码和二维码。需要访问本站数据库 |
+| `chirp admin bootstrap --request ID` | 只接受待审的注册申请。按[首次批准](/hosting/verification#bootstrap)从申请设备核对并输入完整指纹。成功后改用客户端审批 |
+| `chirp init`、`chirp serve` | [手动建站](/hosting/manual#offline)与启动服务。无参数也执行 `serve`。自动部署已经代办这两步 |
+| `chirp rotate-online-key --root FILE` | 先停应用并核对历史。[签发下一代](/hosting/renewal#manual)后保留站点身份，原会话失效 |
+| `chirp init-demo`、`chirp serve --demo` | 仅用于[独立审核站](/hosting/app-review)，建站时必须显式传入 `--origin` 和 `--out` |
 
-**参考源码**：[`cmd/chirp/main.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) · [`internal/config/config.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/config.go) · [`internal/config/database.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/database.go) · [`internal/config/room.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/config/room.go) · [`internal/store/attachments.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachments.go) · [`internal/room/service.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/room/service.go)
+::: details 根备份口令怎样输入
+`init`、`init-demo` 和 `rotate-online-key` 都接受 16 到 1024 字节。中文和表情可能占多个字节。终端输入不回显，前两个命令输入两次，换证只输一次。`init` 和换证省略 `--root` 时，使用当前目录里的 `server-root.chirproot`。
+
+非终端输入只读一行，去掉行尾的换行符和回车，不要求再次确认。仅在能控制标准输入来源时使用。不要把口令放在命令行参数、环境变量、脚本或日志里。
+:::
+
+## 哪些端口要对外开放 {#ports}
+
+<NetworkTopologyDiagram />
+
+| 端口 | 谁要连到哪里 |
+| --- | --- |
+| TCP 443 | 客户端连接 HTTPS 反代。承载发现、隧道和文件块。用非标准端口时，建站地址也要带端口 |
+| UDP 7882 | 客户端直连 **LiveKit 所在的服务器**。有公网地址转换时，转发到这台主机的同一 UDP 端口。默认未启用 TCP 媒体回退和 TURN |
+| TCP 80 | [HTTP-01](/hosting/http-01) 验证和续期需要公网可达。[DNS-01](/hosting/dns-01) 可以只在本机映射 `127.0.0.1:8080`。已有 Nginx 则看原证书的验证方式 |
+| TCP 18115 | Nginx 到应用。默认宿主机只监听回环地址。内置 Nginx 走 `app:18115`。[外置代理如何选上游](/hosting/existing-nginx#upstream) |
+| TCP 7880 | 应用到 `livekit:7880` 的管理和信令接口，只走内网。不要把 `/rtc` 或 `/admin` 代理到公网 |
+
+## 改了 .env，为什么没生效 {#config}
+
+Compose 只把编排里写明的值传进容器。普通启动脚本不额外读取 `.image.env`。重启旧容器也不会更新环境。**站点地址已经记在数据库里，改域名变量无法迁站。**
+
+**只改配置，继续用原来的版本**，可以按下面几步做。若还要换版本，请从[升级前的准备](/hosting/maintenance#upgrade)开始。
+
+在原部署目录[核对项目、镜像和挂载](/hosting/verification#mounts)。运行 `docker compose config --services`，记下原服务组合，保留一份原配置。先比对镜像，再安排停机。
+
+### 同一个标签，还是原来的镜像吗？ {#same-images}
+
+`config --images` 只能列出名称。重建前，在有原容器的部署目录用下面的只读命令比较镜像 ID。容器已经停止也能查。它会逐一核对 `app`、`livekit` 和当前配置里启用的 `nginx`。
+
+<<< @/.vitepress/snippets/check-images.sh
+
+确认每个预期服务都有一行，最后显示 `OK`。如果缺了容器、本地没有对应镜像或 ID 不同，先停下，找回原配置和原镜像。准备换版时请看[升级步骤](/hosting/maintenance#upgrade)。
+
+**只来查镜像 ID？** 查完就回到原步骤。正在[切换外置代理](/hosting/existing-nginx#start)的站点，请展开「已有站点从内置 HTTPS 改用自己的 Nginx」，继续第 4 项。只需修复内置代理，请看下一节。更改应用或媒体配置，请看[重建整套服务](#recreate)。
+
+### 只重试内置 HTTPS 代理 {#proxy-only}
+
+先用 `docker compose ps -a` 确认三个原容器都在，`app` 和 `livekit` 健康，目录里没有[初始化或换证中断标记](/hosting/troubleshooting#startup)。新站从未创建过 `nginx`，请看[补建代理](/hosting/troubleshooting#add-proxy)。原有容器缺失或上游也异常，先[排查启动问题](/hosting/troubleshooting#startup)。已有用户的站点，请先通知成员，约好中断时间，等通话和传输结束再操作。
+
+- **只改了 DNS 解析、外部端口放行规则或插件凭据文件**　入口已恢复就不用操作。仍需重试时运行 `cd /data/chirp && docker compose restart nginx`。
+- **只改了代理在 `.env` 里的验证选项**　保留原站地址和服务组合。保存后再次[比对镜像 ID](#same-images)。看到 `OK` 后，执行下面的命令，只重建 `nginx`。
+- **还改了媒体 IP 或应用配置**　跳过下面这条命令，按[整套服务的步骤](#recreate)操作。
+
+```sh
+cd /data/chirp &&
+  docker compose up -d --no-deps --no-build --pull never \
+    --force-recreate --wait --wait-timeout 600 nginx
+```
+
+运行 `docker compose ps -a`，确认三项都健康，再做[外网验收](/hosting/verification#compare-discovery)。未通过时回到 [HTTP-01](/hosting/http-01#renew) 或 [DNS-01](/hosting/dns-01#ready) 查日志。不要重新初始化。
+
+### 使用原镜像重建整套服务 {#recreate}
+
+只适用于原项目、原编排和原服务组合。**只改代理就停在上一节。**
+
+1. 已经有成员使用，先[开启维护](/hosting/admin-console#maintenance)，通知大家另存文件、结束配对再离房。应用重启会中断登录和传输。首次建站还没有管理员时，限制外部访问，跳过客户端维护开关。
+2. [停写并备份](/hosting/maintenance#stop)。[源码部署要调整路径和文件列表](/hosting/manual#source-compose)。确认站点可恢复，再编辑并保存 `.env`，不要更改原站地址。
+3. 核对 `docker compose config --services` 与原来一致，重新[比对镜像 ID](#same-images)。全部通过并看到 `OK` 后才执行下面的命令。若未通过，先恢复旧配置，核对原容器和挂载，再[按备份后的步骤恢复运行](/hosting/maintenance#readonly-db-check)。
+
+```sh
+docker compose up -d --no-build --pull never \
+  --force-recreate --wait --wait-timeout 600
+```
+
+核对版本和[公网入口](/hosting/verification#compare-discovery)。如果容器里的代理按服务名转发，确认它解析到了新地址。已有站点用原账号登录，手动结束维护，[测试通话和附件后再开放访问](/hosting/maintenance#reopen)。新站请先[开通首位管理员](/hosting/verification#bootstrap)。失败时先看[启动排错](/hosting/troubleshooting#startup)，别重新初始化。
+
+### 应用实际读取的值 {#app-env}
+
+| 变量 | 直接运行时的默认值与含义 |
+| --- | --- |
+| `CHIRP_DATABASE_PATH` | `data/chirp.db`，相对工作目录的本机文件。不接受 `file:` 或 `:memory:`。两份编排都固定用 `/data/chirp.db` |
+| `CHIRP_LISTEN_ADDR` | `127.0.0.1:18115`。镜像内为 `0.0.0.0:18115`，宿主机映射另外设置 |
+| `CHIRP_PUBLIC_ORIGIN` | 默认空。普通 `init` 优先用 `--origin`。根编排可从 `CHIRP_DOMAIN` 拼出 HTTPS 地址，源码编排中的示例地址必须替换 |
+| `CHIRP_LOG_LEVEL` | `info`。排查时可短暂用 `debug`，也可选 `warn` 或 `error`。无法解析的级别会阻止启动 |
+| `CHIRP_ROOM_WAIT_IDLE` | `5m`。候场时等待双方报告进展的时限 |
+| `CHIRP_ROOM_WAIT_BUILD` | `3m`。排队或准备加入时的无进展时限。首位候选者还受预留期限约束 |
+
+候场两项用 Go 时长格式，最短 `2s`。**只有源码编排把这两项从环境传入容器**。快速部署只改 `.env` 里的同名值不会生效。详见[候场状态与计时](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/waiting.go)。
+
+### 交给 Compose 的值 {#compose-env}
+
+| 适用范围 | 变量和作用 |
+| --- | --- |
+| 快速部署 | `CHIRP_IMAGE` 默认指向 `latest`。本指南的[快速部署示例](/hosting/#start)使用指定版本标签，拉取后另行核对摘要。直接填 `@sha256:…` 会让示例的标签检查失败 |
+| 源码编排 | `CHIRP_IMAGE` 是[本地构建](/hosting/manual#source-compose)的镜像标签，默认 `chirp-server:0.14.0`。源码提交和构建参数决定实际版本 |
+| 两套编排 | `CHIRP_HTTP_PUBLISH_IP` 默认 `127.0.0.1` |
+| 根目录 | `CHIRP_RTC_NODE_IP` 填媒体服务器的公网 IPv4。LiveKit 固定 `v1.14.1` |
+| 根目录的内置 HTTPS | `COMPOSE_PROFILES=https` 启用 SWAG。`CHIRP_DOMAIN` 填域名，`CHIRP_ACME_EMAIL` 填联系邮箱。`CHIRP_ACME_METHOD` 默认 `http`。选 `dns` 时，`CHIRP_DNS_PLUGIN` 默认 `cloudflare` |
+| 根目录的 HTTP 监听 | `CHIRP_NGINX_HTTP_BIND` 默认 `0.0.0.0:80`。即使改用 DNS 验证也要单独改这个映射才能让出 80 |
+| 源码编排 | `CHIRP_LIVEKIT_IMAGE` 默认 `livekit/livekit-server:v1.14.1`。在 `livekit.yaml` 的 `rtc.node_ip` 填公网 IPv4 |
+
+## 文件在哪里 {#paths}
+
+路径从所用的 `compose.yaml` 旁边算起。标准部署中应用和媒体进程用 `65532:65532`，持久化目录不要用符号链接。遇到权限错误时先确认属主和挂载，别把整个目录开放给所有人。
+
+| 位置 | 用途与保管 |
+| --- | --- |
+| `data/` | 映射到 `/data`。目录 `0700`，`chirp.db` 为 `0600`。数据库与同一时刻的 WAL、密钥一起备份 |
+| `data/keys/` | 应用只读。各代有 `root.der`、`online.der`、`delegation.cose` 和 `manifest.cose`。正常状态下仅当前代保留 `online.key` |
+| `data/keys/livekit.keys` | 应用与 LiveKit 共享的私密凭据。媒体进程只读挂载到 `/etc/livekit.keys` |
+| `data/attachments/` | 根编排里的临时密文。源码编排另用 `attachments` 卷，容器里都是 `/data/attachments`。**这里会自动清理，不能存其他文件** |
+| `log/` | 应用写入 `/app/log`。官方镜像按香港日期生成 `chirp-YYYY-MM-DD.log`，保留当天和前六天的日志 |
+| `secrets/swag/` | 内置 HTTPS 的证书和 DNS 凭据，需另行保护和备份 |
+| `root-backup/` | 自动初始化时临时存放根备份与口令。由 root 保管。按[交接步骤](/hosting/#backup)核对后分开保存，移除服务器上的交接副本 |
+
+源码编排示例中注释掉的 `tmpfs` 大小为 2 GiB。若启用它，可能先用光内存盘，早于全站 4 GiB 的活动附件密文上限。
+
+## 直接运行二进制 {#binary}
+
+仅在已有独立服务管理、反代和 LiveKit 配置时选这条路。需要能访问内网的 `livekit:7880`。按下面三步分别运行，使用同一个专用系统账号。先把 `chirp` 放到 `PATH`，准备该账号独占的空目录 `/srv/chirp`，在 `/mnt/chirp-offline` 挂载单独的可写介质。
+
+**1. 只在新站初始化一次。** 输入最终 HTTPS 地址和两遍口令。成功后核对根备份、单独保管口令、卸载介质。
+
+<<< @/.vitepress/snippets/binary-init.sh
+
+命令中断时，保留 `/srv/chirp/data` 和 `/mnt/chirp-offline/site`，先确认进程都已停写。已有数据库时，把[只读检查命令](/hosting/maintenance#readonly-db-check)中的 `cd /data/chirp` 换成 `cd /srv/chirp`。如果已有站点记录，不要再次初始化。检查时发生报错，也不能据此认定站点为空。请保留两处原件，查清中断位置和缺少的材料。
+
+**2. 先启动 LiveKit，再启动应用。** [媒体模板](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/livekit.yaml.example)原本给容器使用，直接运行时要改下面三处。
+
+- `rtc.node_ip` 填媒体主机的真实公网 IPv4，让客户端能直连它的 UDP 7882。
+- 模板监听所有 IPv4 地址。**先限制 TCP 7880 只允许 Chirp 应用访问**，不要暴露给公网。让应用所在环境的 `livekit` 主机名[解析到私网地址](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go)。同机部署时也可以使用回环地址。
+- `key_file` 填 LiveKit 实际能读到的路径。保留 `data/keys/livekit.keys` 原件的 `0600` 权限。如果两个进程分属不同账号，单独为 LiveKit 准备一份仅其账号可读的相同文件，启动时只读提供。LiveKit 只需要这一个文件。Chirp 需要只读访问整份 `data/keys`，并能写入数据库和日志目录。
+
+确认 LiveKit 已启动，在第一个终端运行 Chirp。
+
+```sh
+cd /srv/chirp && CHIRP_DATABASE_PATH=/srv/chirp/data/chirp.db chirp serve
+```
+
+**3. 另开一个终端。** 用同一账号检查服务并获取邀请。取邀请也要打开数据库，账号必须能写数据库和 WAL。
+
+```sh
+chirp healthcheck && CHIRP_DATABASE_PATH=/srv/chirp/data/chirp.db chirp invite
+```
+
+完成[代理配置](/hosting/existing-nginx#proxy)和[外网检查](/hosting/verification#compare-discovery)。在申请设备上[保存并核对恢复文件和密码](/guide/first-call#backup)，再提交注册申请。拿到回执后在服务器终端输入以下命令。先粘贴 64 位申请编号，核对申请人，再从申请设备复制 96 位完整指纹。批准后回原设备[激活并登录](/hosting/verification#activate)。
+
+<<< @/.vitepress/snippets/binary-bootstrap.sh
+
+[命令实现](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) · [根目录编排](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [源码编排](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/compose.yaml)

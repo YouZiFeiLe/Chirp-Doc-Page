@@ -1,122 +1,101 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: "Operate Chirp V6 In-App Space Management: 428 two-step intent confirmation, approvals, passworded rooms, permanent bans, maintenance windows, and 30-day cert alerts."
+updatedAt: '2027-01-01T01:24:04+08:00'
+description: "Approve registrations and recovery, set room passwords, handle lost devices and start and end maintenance in the Chirp apps."
 ---
 
-# In-App Space Management
+# Approvals, rooms and maintenance
 
-Chirp V6 **removes the web admin panel completely** (outer `/admin` always returns `404`). All day-to-day governance takes place inside the native client over the inner post-quantum TLS 1.3 tunnel:
+[Get an invite](/en/hosting/verification#invite) · [Approve a friend](#approval) · [Set a room password](#password) · [Lost device](#lost-device) · [Plan downtime](#maintenance)
 
-- **macOS / Windows**: Sidebar → **Space Management**
-- **iOS / iPadOS / Android**: Tab bar → **Admin**
-- On Apple platforms, high-risk administrative write actions (bans, kicks, room deletion) also prompt for local biometric or OS passcode unlock before submitting.
+Use the Chirp app for administration. A browser request to `/admin` normally returns 404. On a new site, [approve the first admin on the server](/en/hosting/verification#bootstrap), then [pair a spare device](/en/guide/devices#pair). Save your files and finish any call before signing in on the spare to check admin access. **Only one device can be online per account.** Signing in on the spare ends the original session and call.
 
-<figure class="compact-figure">
-  <img src="/images/mac-admin.png" alt="macOS Space Management showing approvals, rooms, members and devices, and maintenance controls" />
-  <figcaption>Native Space Management on macOS: all 4 read endpoints and 14 write endpoints run exclusively inside the inner PQ TLS 1.3 tunnel</figcaption>
-</figure>
+| Where to start | Sections to look for |
+| --- | --- |
+| Manage Space on Mac or Admin on iPhone and iPad | Approvals, Rooms, Members, Maintenance |
+| Administration on Android | Requests, Members, Rooms, Server |
+| Administration on Windows | Applications, Rooms, People & devices, Maintenance |
 
-## Two-Step Intent Confirmation (`428 Chirp-Intent`)
+## Invite and approve a friend {#approval}
 
-Every one of the **14 administrative write operations** (approvals, registration toggle, room edits, passwords, kicks, deletes, nickname resets, bans, maintenance windows) uses a protocol-level two-step confirmation:
+1. Open **Approvals** on Apple devices, **Requests** on Android or **Applications** on Windows. Check that registration is open above the list. New sites open it by default. Send the [site invite](/en/hosting/verification#invite) privately and ask your friend to [apply in the app](/en/guide/first-call).
+2. Find the request in the pending list. Refresh if needed. **Expand the request.** On Windows, choose **Review**. Check whether it’s registration or recovery, then compare the entire request ID and full device fingerprint with your friend over another trusted channel. A name, avatar or short prefix won’t identify the device. Keep recovery files and passwords with their owner.
+3. Choose **Approve Request** (**Approve** on Windows). Check the site, request type and both values again and **check the box or turn on the switch** to confirm you verified the request ID and full fingerprint with the applicant. On Windows, finish with **Approve registration** or **Approve recovery**. On other devices, confirm approval. The request should disappear from the pending list. Ask your friend to check status on the original device. If you opened registration just for this group, you can close it once everyone has applied.
 
-1. **First click**: The client sends the full request payload (including a room password when setting one) through the tunnel. After checking permissions and syntax, the server does not commit yet — it responds with HTTP **`428 Precondition Required`** carrying a **60-second** challenge (`challenge`, `operation`, and SHA-384 `digest`).
-2. **Review sheet & second click**: The client renders a confirmation sheet showing the site, target IDs, and full fingerprint. Pressing the matching action button resubmits with the `Chirp-Intent` header; the server verifies challenge integrity and expiry before committing.
+<ClientShot screen="mac-admin-review" alt="An expanded Mac registration request with approval and rejection buttons, followed by a recovery request" caption="Demo site. Compare Request ID and Full fingerprint. Account ID is a separate field." />
 
-::: tip Confirmation Boundaries
-- Only **one** pending intent challenge is held per tunnel at a time. Waiting longer than 60 seconds, modifying any field, or switching logins requires restarting from step 1.
-- Pressing **Cancel** closes the sheet locally without submitting step 2, but does not issue a separate cancel RPC or retract fields already seen in step 1.
-- If the network drops during step 2, always refresh and inspect state before retrying — especially for creating rooms, resetting nicknames, or permanent bans.
+- **Approve registration** to create a regular account and register its first device. The server assigns the nickname at approval. If taken, it picks a random eight-character name. The applicant selects **Activate and sign in** on the original device.
+- **Approve recovery** to add a device to the existing account. Ask the owner to save any files on the original device, sign in on the new one and [check the device list](/en/guide/devices#revoke). A missing phone can still have access.
+- **Reject** to close this request. Your friend would have to apply again. If you can’t reach them yet, leave it pending.
+
+Closing registration leaves pending requests, pairing between eligible devices and recovery for active, unbanned accounts available. **Exchange the full request ID privately.** Anyone able to reach the site with that ID can look up the name, account ID, fingerprint and status before signing in.
+
+### Why confirm twice? {#confirm}
+
+By the time the final confirmation appears, the server has received the details, including a password if you’re setting one for a room. The server returns a confirmation tied to that exact action. This gives you one more chance to check which row you picked.
+
+You have **60 seconds** from when the site issues the challenge. Each connection retains only the latest challenge. Watch the countdown in the app. Local verification takes time too. Cancel and try again if you need longer to check. Start again if it expires, you change a value or you switch logins. Canceling closes the confirmation screen. The site has already seen the submitted details. Apple devices also require local verification to approve requests, ban devices or accounts, or delete rooms. Windows asks for verification too if you enabled Windows Hello in Chirp.
+
+If you lose the connection after confirming, **refresh and check the result before retrying**, especially after creating rooms, resetting names or issuing bans. If the change succeeded but the list didn’t update, just refresh. [How the server matches the two requests](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/adminhttp/admin.go)
+
+## Create a password-protected room {#password}
+
+A new room appears in the lobby immediately, with no password. **If nobody should enter during setup, warn members and [start maintenance](#maintenance) first.** This pauses new joins across the site.
+
+1. In Rooms, create a room and confirm its name. On Windows, click **Create Room** to get the name field. Different rooms can share a name. Check the room ID in its details.
+2. Open the password editor (**Room password** on Android). Enter the new password twice, then select **Set Password** or, on Windows, **Continue**. On Apple devices, **Set Password** opens the editor and a second button with the same label submits the change. Confirm, then refresh to check that the room requires a password.
+3. Check who’s already in the room. Setting a password leaves existing callers in place. Remove anyone who shouldn’t stay. End maintenance if you started it, then share the password privately.
+
+<ClientShot screen="mac-admin-rooms" alt="Rooms on Mac with the create button, a default room label and the password status for each room" caption="Beach House is the renamed default room. Sunset Cinema already requires a password." />
+
+The site checks the password against a salted Argon2id verifier. Use a different password from the one for account recovery. The devices still check eligibility and agree on room keys automatically. You can [verify a friend](/en/guide/rooms-and-friends#verify) during the call.
+
+::: details Names, descriptions and password limits
+- Names allow 1 to 80 Unicode code points after trimming. Descriptions allow up to 280 and can include line breaks. Save an empty description to restore the default. Signed-in members can see both fields, so keep passwords out of them.
+- Passwords allow 8 to 128 code points. Spaces at both ends count. Some emoji take several code points. Names and passwords reject control characters. Descriptions allow line breaks only.
+- Renaming preserves the ID. You can rename or protect the default room (`friends`), but cannot delete it. Deleting another room ends its calls and reservations and clears the password. The site keeps a deletion marker. A replacement with the same name gets a new ID.
+- Setting, changing or clearing a password cancels existing reservations. People waiting to enter will need to try again.
 :::
 
-## Cascade Effects Matrix
+## Who should lose access, and for how long? {#ban}
+
+To end one visit, choose **Remove from room** in the room’s member list (on Windows, choose **Remove** first). Check the room, nickname and current entry ID before confirming. **Device and account bans are permanent.** Try the options below to see what happens on a second device.
 
 <AdminSessionCascadeDiagram />
 
-## Registrations & Recovery Approvals
+### A mistaken approval or a lost phone {#lost-device}
 
-Under **Registrations & Approvals**:
+**Has the new account completed its first activation?** Banning its only device before that point blocks both activation and recovery. Check what happened first.
 
-- **New Registration Toggle**: Enabled by default on a fresh site. Toggle off after inviting someone to block new account registrations while still allowing pending approvals, peer device pairing between valid devices, and recovery requests from active unbanned accounts.
-- **Full Receipt Check**: The queue previews only the first 12 characters of each ID. Expand the row to compare request type (registration vs recovery), the **full 64-hex Request ID**, and the **full 96-hex device certificate SHA-384 fingerprint** over a trusted out-of-band channel.
+- **Approved the wrong registration?** Verify the request, account and device. Only consider an account ban if you intend to disable the entire account permanently.
+- **Approved the wrong recovery?** Identify and ban the device added by mistake. Preserve the owner’s existing devices, then look for other unfamiliar ones.
 
-| Decision | Effect |
-| --- | --- |
-| **Approve Registration** | Creates a standard account and registers its first device. Nickname is finalized at approval (if already taken, a random 8-char alphanumeric name is assigned). First activation still requires the original applicant device |
-| **Approve Recovery** | Adds a new device to the existing account. **Does not auto-revoke old devices** — remind the user to open **My Devices** and permanently revoke any lost device |
-| **Reject Request** | Closes the request; the user must submit a new one. Processed rows remain in the site database |
+1. A member with another working device can [revoke the lost one](/en/guide/devices#revoke). To intervene as admin, expand the device under **Members** (**People & devices** on Windows). Check the full fingerprint, device ID and account ID.
+   - Mac — Open **Check device and account details**.
+   - Android — Open **Account and device IDs**.
+   - Windows — Open **Check fingerprint and IDs**.
+2. **To block just this device, choose Ban Device.** If the device already shows as revoked, go to step 3. Other active devices can still sign in.
+3. Refresh and review other devices and pending requests. Revoking one device leaves devices it previously paired intact. It cannot take back files, keys or recordings already received.
 
-::: warning Keep Request IDs Private
-Anyone who can connect to the site and holds a complete 64-hex Request ID can query that request's account ID, nickname, fingerprint, and approval status without signing in ([`internal/httpapi/server.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go)). Never post real Request IDs publicly.
-:::
+**When would I use Ban Account?** An activated account can request recovery even if all devices have been revoked. Choose **Ban Account** only to disable the entire account permanently and prevent recovery. This button may appear next to a revoked device.
 
-## Rooms & Directory Governance
+The site rejects actions that would remove the last usable admin. Its records can tell which devices are eligible, but can’t tell whether you still have one in your hand.
 
-- The default lobby room has fixed ID `friends` — it can be renamed and password-protected, **never deleted**.
-- **Duplicate room names are allowed**: always check the room ID at the bottom of the detail pane or confirmation sheet before kicking or deleting.
-- **Room password vs E2EE**: Room passwords are verified server-side using salted Argon2id solely as an admission gate (never reuse a `.chirpkey` password). Room members still must mutually verify devices and negotiate post-quantum room keys.
+**Just want to remove a friend’s verification?** Remove trust under Friends. This leaves their login and call intact. To [delete your own account](/en/guide/devices#delete-account), use your personal settings.
 
-### Creating a Password-Protected Room
+### Reset a member’s nickname {#nickname}
 
-Newly created rooms appear immediately without a password. If you want to prevent anyone from joining before the password is set, enable a brief maintenance window first:
+In Members, expand one of the account’s devices and choose the nickname reset. Check the **account ID** before confirming. The server picks an unused eight-character name containing letters and digits. An admin can’t choose a replacement. The member can still [rename themselves](/en/guide/audio-and-profile#profile). Verifications and private notes stay in place. Banned accounts still hold names. A reset frees the old name and leaves the ban active.
 
-1. Enter a name → **Create Room** and confirm via 428 challenge.
-2. Open the new room → expand **Set Password**, enter an **8–128 Unicode code-point** password twice (no control characters; leading/trailing spaces count; some emojis span multiple code points) → submit and confirm.
-3. Verify the room displays **Password Protected**, inspect members if needed, end maintenance, and share the room password privately.
+## End maintenance by hand {#maintenance}
 
-### Room Validation Rules
+1. Give people time to save files and finish pairing and calls. Open **Maintenance** on Apple devices and Windows, or **Server → Maintenance window** on Android. Enter an estimated duration of 1 to 1440 minutes. Select **Start Maintenance** and confirm. **It starts immediately.**
+2. The site clears waiting reservations and pauses new joins and reservations for new attachments. People in the room can still talk, chat and change keys. Existing file reservations keep their original deadlines. Sign-in, registration and administration continue under their usual rules.
+3. Once everyone is done, [stop the services for an upgrade](/en/hosting/maintenance#stop) or [renew the certificate](/en/hosting/renewal). The estimate is a reminder. Neither the deadline nor a restart reopens the site.
+4. After service returns, sign back in as admin and check site identity and health. Choose **End Maintenance**, confirm and [test a call with two accounts](/en/hosting/verification#first-room).
 
-| Action | Rules & Scope |
-| --- | --- |
-| **Save Name** | `1–80` Unicode code points after trimming leading/trailing whitespace, no control chars; keeps existing room ID |
-| **Save Description** | Up to `280` code points, newlines allowed (CRLF normalized to LF), no other control chars; empty restores default. Broadcast to the lobby — **never store secrets here** |
-| **Set / Clear Password** | Clears all pending **waiting-room reservations** immediately; admitted callers remain connected |
-| **Remove from Room** | Verify nickname and `entry_id`; ends only the current visit and queues LiveKit cleanup (the member may reapply) |
-| **Delete Room** | Ends all calls and waiting reservations, clears password, leaves tombstone; recreating with the same name produces a new room ID |
+<ClientShot screen="mac-maintenance" alt="Mac maintenance settings with maintenance off, an estimate of 30 minutes, Start Maintenance and server details" caption="30 means half an hour from now. Apple and Android also let you update the remaining estimate during maintenance." />
 
-## Resetting Member Nicknames
+This view also shows the server address and certificate status. On Windows, open **Identity and server details** to check the site ID and root fingerprint. When the online certificate approaches expiry, [plan the annual renewal](/en/hosting/renewal#prepare). The public HTTPS certificate has a separate renewal schedule.
 
-In **Members & Devices**, search by nickname, account ID, device ID, or fingerprint (press `⌘F` on macOS to focus search immediately), expand any device of the account, and choose **Reset Nickname** (verify Account ID before confirming):
-
-- Assigns an unused **8-character alphanumeric** random nickname across the whole account (admins cannot pick a custom name).
-- Sessions stay alive, users can rename themselves afterward, and friends' device trust and private notes remain untouched.
-- Banned accounts still hold their last nickname until reset; resetting releases the name while keeping the ban intact.
-
-## Permanent Revocation & Bans
-
-Distinguish temporary removal from irreversible revocation — **there is no unban endpoint**:
-
-| Goal | Where | Effect |
-| --- | --- | --- |
-| End one call | Space Management → Rooms → Remove from Room | Ends current visit only; member can rejoin |
-| Untrust a peer’s device locally | Room peer card / trust list → Remove Trust | **Local device only** (no server sync); hides private note and lowers room to Restricted **without dropping the call** |
-| Member self-deletes account | Account & Settings → Delete Account (macOS / iOS / iPadOS / Windows / Android) | 60s ML-KEM challenge wipes profile/devices/sync/files and frees nickname; server returns exact CBOR `null` (`0xf6`) receipt (`409 LAST_ADMIN` protects final admin) |
-| Ban one device | Space Management → Members & Devices → Ban Device | Permanently disables that device & lists it in the read-only Blacklist; sibling devices keep working |
-| Ban entire account | Space Management → Members & Devices → Ban Account | Permanently disables every device on the account, lists it in the read-only Blacklist, and blocks `.chirpkey` recovery forever |
-
-::: danger Two Critical Ban Rules
-1. **Banning devices individually ≠ banning the account**: An activated, unbanned account whose devices were all disabled one by one can still submit a `.chirpkey` recovery request. Always choose **Ban Account** to ban a person permanently. If an account already has zero active device rows, the Apple UI hides the per-device button; the backend still exposes [`/admin/ban-account`](/en/reference/api) directly.
-2. **Last-Admin Guard**: The server refuses any revocation/ban that would leave zero activated, unbanned administrators with at least one unrevoked device. However, the server cannot know whether your backup device still holds intact local keys — always test signing in with a second admin device before retiring your primary one.
-:::
-
-Bans terminate active logins and room entries immediately and queue LiveKit cleanup while remaining room members rekey without the removed peer. Admin privileges **never grant access to E2EE room keys**, and previously delivered ciphertexts or recordings cannot be recalled.
-
-## Maintenance Window & 30-Day Certificate Alerts
-
-### Planned Maintenance
-
-1. Notify members in advance to finish transfers, pairing, and calls.
-2. Under **Maintenance Window**, enter estimated duration (**`1–1440` minutes**) and start maintenance:
-   - Displays a lobby banner, cancels all **waiting-room reservations**, and blocks new room admission checks, joins, and attachment reservations.
-   - **Admitted callers can continue speaking, rotating keys, and chatting**, and already-reserved files can finish within their original 15-minute window. Restrict Nginx if full external isolation is required.
-3. Stop or upgrade the server once active sessions drain.
-4. After recovery, **manually press End Maintenance** — **neither timer expiration nor server restart clears maintenance automatically**.
-
-### 30-Day Online Certificate Alert
-
-Whenever an administrator signs in and the active inner online certificate has `0 < remaining ≤ 30 days`, the client displays a localized warning banner. Track the exact 1-year expiry separately: within the **final 60 seconds**, the online signer stops issuing full-TTL device authorization snapshots even if `/healthz` still reports `200`. Schedule offline rotation via [Upgrades, Rotation & Recovery](/en/hosting/maintenance) well before expiry (remember public Nginx HTTPS certificates renew independently).
-
----
-
-**Source references**: [`internal/adminhttp/admin.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/adminhttp/admin.go) · [`internal/store/rooms.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/rooms.go) · [`internal/store/devices.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/devices.go) · [`internal/store/maintenance_window.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/maintenance_window.go) · [`Client/apple/Shared/NativeAdministration.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/NativeAdministration.swift)
+[Approvals](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/registration.go) · [Rooms](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/rooms.go) · [Revocations and bans](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/devices.go) · [Maintenance](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/maintenance_window.go)

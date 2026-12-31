@@ -1,143 +1,58 @@
-<div align="center">
+[![Chirp V6 知识库。海鸥飞过浪花，从第一次语音通话，到搭建自己的站点。](docs/public/social-preview.png)](https://chirp.youzifeile.com/)
 
-<a href="https://chirp.youzifeile.com">
-  <img src="docs/public/chirp.png" alt="Chirp V6 Sea-Salt Seagull Logo" width="80" height="80">
-</a>
+简体中文 · [English](README.en.md)　｜　[打开知识库](https://chirp.youzifeile.com/) · [Chirp 产品源码](https://github.com/YouZiFeiLe/Chirp)
 
-# Chirp-Doc-Page
+# Chirp 知识库
 
-**Chirp V6 官方知识库文档站 · 全站中英双语 · 后量子 E2EE、可否认性与自托管运维全解**
+想和朋友聊一会儿？先[看看 Mac 和 iPhone 上的房间](https://chirp.youzifeile.com/guide/gallery)。如果已经收到邀请，可以直接从[第一通电话](https://chirp.youzifeile.com/guide/first-call)开始。
 
-<p>
-  <strong>简体中文</strong>
-  &nbsp;|&nbsp;
-  <a href="README.en.md"><strong>English</strong></a>
-</p>
+| 我想…… | 从这里开始 |
+| --- | --- |
+| 自己开一个站点 | [用 Docker 建站](https://chirp.youzifeile.com/hosting/) · [开通首位管理员](https://chirp.youzifeile.com/hosting/verification#bootstrap) |
+| 邀请朋友 | [取邀请链接和二维码](https://chirp.youzifeile.com/hosting/verification#invite) · [批准注册](https://chirp.youzifeile.com/hosting/admin-console#approval) |
+| 维护已有站点 | [每年换证](https://chirp.youzifeile.com/hosting/renewal) · [升级与备份](https://chirp.youzifeile.com/hosting/maintenance) · [排错](https://chirp.youzifeile.com/hosting/troubleshooting) |
+| 看懂一个设计 | [语音、文字和文件走哪条路](https://chirp.youzifeile.com/#inside) · [设计选择与取舍](https://chirp.youzifeile.com/reference/decisions) |
+| 让自己的 AI 帮忙查 | [复制首页提示词](https://chirp.youzifeile.com/#ask-ai) · [纯文本目录](https://chirp.youzifeile.com/llms.txt) |
 
-<p>
-  <a href="https://chirp.youzifeile.com"><img src="https://img.shields.io/badge/Docs-chirp.youzifeile.com-095EB5?style=for-the-badge&logo=vitepress&logoColor=white" alt="Live Site"></a>
-  <a href="upstream.json"><img src="https://img.shields.io/badge/Protocol-V6%20Post--Quantum-1559AC?style=for-the-badge" alt="Protocol V6 Post-Quantum"></a>
-  <a href="https://github.com/YouZiFeiLe/Chirp-Doc-Page/commits/main"><img src="https://img.shields.io/github/last-commit/YouZiFeiLe/Chirp-Doc-Page?style=for-the-badge&color=086787&label=Last%20Commit" alt="Last Commit"></a>
-  <a href="https://github.com/YouZiFeiLe/Chirp-Doc-Page/stargazers"><img src="https://img.shields.io/github/stars/YouZiFeiLe/Chirp-Doc-Page?style=for-the-badge&color=10634D&label=Stars" alt="GitHub Stars"></a>
-  <a href="wrangler.jsonc"><img src="https://img.shields.io/badge/Deploy-Cloudflare_Pages-F38020?style=for-the-badge&logo=cloudflarepages&logoColor=white" alt="Cloudflare Pages"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-B0233F?style=for-the-badge" alt="AGPL-3.0-only"></a>
-</p>
+## 在本机预览知识库
 
-<p>
-  <a href="https://chirp.youzifeile.com"><strong>📖 在线阅读中文站</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://chirp.youzifeile.com/en/"><strong>🌐 Read English Edition</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/YouZiFeiLe/Chirp"><strong>📦 Chirp 产品源码仓库</strong></a>
-</p>
+这里存放中英文文档、截图和交互图解。要运行 Chirp 服务器，请用上方的建站指南。
 
-</div>
-
----
-
-## ✨ V6 知识库核心特性
-
-本项目是 **[Chirp V6](https://github.com/YouZiFeiLe/Chirp)** 的独立双语知识库文档站，全面覆盖 **海盐 Salt v1.0.1 视觉系统、全链路后量子端到端加密（ML-KEM-1024 / ML-DSA-87 / OpenMLS `0x0022` / 65,536 槽二叉树每帧语音棘轮）、消息来源可否认性、Docker Compose 一键自托管与离线换证、Apple / Android / Windows 三端原生架构**以及源码核对的协议与 ABI 参考：
-
-- **🌐 完整中英双语 + 浏览器自适应**：收录 **45 篇简体中文 + 45 篇英文** 对等文档（共 **90 篇**正文），首次访问自动按浏览器语言引导至 `/en/` 或中文站，并记忆导航栏手动切换偏好。
-- **🎨 海盐 / 海岸（Salt / Coast）视觉与首页架构图集成**：整站视觉对齐 Chirp V6 海盐浅/深海蓝配色（`#095EB5` / `#91CAFF`），首页集成来自产品首页的 3 标签交互式架构原理图（语音加密 / 密钥树 / 后量子隧道），设有独立[开发者留言](docs/developer-note.md)页面，并配有 **23 张**最新 macOS / iOS V6 界面截图。
-- **📊 24 个双语交互图解与工具组件**：内置随语言自动切换的 Vue + SVG 原理图（含最新 **WebRTC DTLS 1.3 `X25519MLKEM768`** 三端混合后量子协商原理图、房间安全等级与同名单无感换轮图解、双路径拓扑、后量子 TLS 1.3 隧道、三层可否认性、站点/账号 PKI 信任树、房内 PQ-SAS、60 秒换轮 × 每帧语音棘轮、房间状态机、428 空间管理与四端自助删号级联、双层附件、Format v2 备份、12 表 `.chirplog`、六层安全审查链路等），附部署路线选择器与 **102 项** V6 错误码即时筛选器。
-- **🕒 落盘双时间戳与源码快照锚定**：每篇 `.md` 文档头部均在 YAML frontmatter 中持久化记录 `createdAt`（首次添加时间）与 `updatedAt`（最后修改时间），脱离浅克隆 git 历史与构建机文件时间干扰；页面标题下方与 JSON-LD 自动渲染双时间，所有指向 `YouZiFeiLe/Chirp` 的源码链接在构建时自动锚定至 [upstream.json](upstream.json) 指定的精确 V6 提交（`4dfd4ab`，`2026.12.29.B1-alpha`）。
-- **🔗 严格构建期断链与时间戳校验**：每次 `npm run build` 自动调用 [check-links.mjs](scripts/check-links.mjs) 全量核验每一张 HTML 页面、标题锚点、静态资源以及全部 90 篇 `.md` 的 `createdAt` / `updatedAt`（修改任意文档时顺手更新该文件的 `updatedAt` 即可）。
-
----
-
-## 🛠️ 构建与发布流向
-
-```mermaid
-flowchart LR
-    Src["✍️ Markdown (docs/ + docs/en/, 90 篇)<br/>+ 24 个 Vue 交互图解与工具组件"] --> VP["⚡ VitePress 1.6.4 + Vue 3.5<br/>锚定 upstream.json V6 源码快照"]
-    VP --> Check["🔎 scripts/check-links.mjs<br/>全量核验 HTML · 锚点 · 静态资源"]
-    Check --> Dist["📦 docs/.vitepress/dist<br/>预渲染静态站 · 本地搜索 · 404"]
-    Dist --> CF["☁️ Cloudflare Pages<br/>chirp.youzifeile.com"]
-```
-
----
-
-## 💻 本地开发与预览
-
-在仓库根目录使用 **Node.js 22**（见 [.nvmrc](.nvmrc)）与 `npm`：
+在仓库根目录使用 [Node.js 22](.nvmrc) 和 npm。第一次先装依赖，再启动 VitePress，打开终端显示的地址。
 
 ```sh
 npm ci
 npm run dev
 ```
 
-执行完整生产构建与全站断链/锚点校验：
+提交前构建一次。构建会检查站内链接、锚点、时间、搜索结果和部署示例。通过后可以预览生成的静态站。
 
 ```sh
 npm run build
 npm run preview
 ```
 
----
+[Cloudflare Pages 配置](wrangler.jsonc)使用仓库根目录，构建命令为 `npm run build`，输出目录为 `docs/.vitepress/dist`。
 
-## 📁 目录结构与上游同步
+## 修改一页文档
 
-<details>
-<summary>展开查看完整目录结构与错误码同步命令</summary>
+1. 一起改 [中文](docs/) 和 [英文](docs/en/) 的对应页面。两边的小节用同一个标识，例如 `{#invite}`，这样切换语言后还能读到同一段。保留 `createdAt`，把 `updatedAt` 更新为带时区的实际修改时间。
+2. 新增页面时更新[双语导航](docs/.vitepress/navigation.ts)。首页、搜索和[纯文本目录](docs/.vitepress/knowledge.ts)共用[常用操作链接](docs/.vitepress/shortcuts.mjs)。
+3. 两种语言共用的命令放在 [snippets](docs/.vitepress/snippets/)。[交互组件](docs/.vitepress/theme/components/)也共用一份。请同时查看宽屏和手机上的浅色、深色效果。
 
-| 内容域 | 中文路径 | 英文路径 |
-| :--- | :--- | :--- |
-| 首页、留言、隐私与合规（4 篇） | [`docs/index.md`](docs/index.md) · [`developer-note.md`](docs/developer-note.md) · [`privacy.md`](docs/privacy.md) · [`compliance.md`](docs/compliance.md) | [`docs/en/index.md`](docs/en/index.md) · [`developer-note.md`](docs/en/developer-note.md) · [`privacy.md`](docs/en/privacy.md) · [`compliance.md`](docs/en/compliance.md) |
-| 成员使用指南（5 篇） | [`docs/guide/`](docs/guide/) | [`docs/en/guide/`](docs/en/guide/) |
-| 自托管、运维与送审站（10 篇） | [`docs/hosting/`](docs/hosting/) | [`docs/en/hosting/`](docs/en/hosting/) |
-| 客户端实现与海盐设计（4 篇） | [`docs/clients/`](docs/clients/) | [`docs/en/clients/`](docs/en/clients/) |
-| 架构、后量子 E2EE、可否认性与参考（11 篇） | [`docs/reference/`](docs/reference/) | [`docs/en/reference/`](docs/en/reference/) |
-| 参与开发与跨端验收（3 篇） | [`docs/development/`](docs/development/) | [`docs/en/development/`](docs/en/development/) |
-| 更新日志与历史归档（8 篇） | [`docs/changelog/`](docs/changelog/) | [`docs/en/changelog/`](docs/en/changelog/) |
-| 站点配置与双语导航 | [`docs/.vitepress/config.ts`](docs/.vitepress/config.ts) · [`navigation.ts`](docs/.vitepress/navigation.ts) | 共用配置 |
-| 共享 `.env` 模板与 102 项 V6 错误码 | [`docs/.vitepress/snippets/`](docs/.vitepress/snippets/) · [`apple-errors.inc.md`](docs/.vitepress/data/apple-errors.inc.md) | 共用数据 |
-| 海盐主题样式与 24 个 Vue 组件 | [`docs/.vitepress/theme/`](docs/.vitepress/theme/) | 响应 `lang` 自动切换 |
-| 校验与上游错误码同步脚本 | [`scripts/check-links.mjs`](scripts/check-links.mjs) · [`scripts/sync-errors.mjs`](scripts/sync-errors.mjs) | — |
+## 核对产品版本
 
-更新 [upstream.json](upstream.json) 中的上游提交后，执行以下命令重新拉取 V6 错误码并校验构建：
+[upstream.json](upstream.json) 把文档依据的源码提交 `revision`、该提交的 `snapshot` 版本和最近核实的 GitHub Release `release` 分开记录。准备新版说明时先更新源码、核对日期、镜像摘要和[更新日志](docs/changelog/)。等 [GitHub 确实发布](https://github.com/YouZiFeiLe/Chirp/releases)后再改 `release`。
 
 ```sh
-npm run sync:errors
-npm run build
+npm run check:source
+npm run check:registry
 ```
 
-</details>
+- `check:source` 从 GitHub 读取指定提交，核对各端错误提示、接口路径与大小限制、部署文件和示例。已有这份源码时，可用 `CHIRP_SOURCE_DIR=/path/to/Chirp npm run check:source` 离线检查。请使用原始文件，换行符转换也会改变校验值。
+- `check:registry` 单独访问 Docker Hub，比较镜像标签、平台和摘要。如果不一致，先查明镜像来源及变更原因。
+- 更新错误提示时，运行 `npm run sync:errors`，检查[错误提示表](docs/.vitepress/data/errors.json)的差异。再跑一次 `npm run check:source`，以免首次检查在错误表处提前中止，漏掉后面的接口和部署文件。接口字段、操作顺序和截图仍需对照代码与实际客户端逐项复核。最后重新构建。
 
----
+首页使用的 [OpenAI 标志](https://openai.com/brand/)归 OpenAI 所有。
 
-## ☁️ Cloudflare Pages 部署配置
-
-仓库根目录已附带 Pages 配置文件 [wrangler.jsonc](wrangler.jsonc)：
-
-| 配置项 | 推荐值 |
-| :--- | :--- |
-| **生产分支** | `main` |
-| **根目录** | `/`（仓库根目录） |
-| **构建命令** | `npm run build` |
-| **输出目录** | `docs/.vitepress/dist` |
-| **Node.js** | `22`（自动读取 `.nvmrc`） |
-
-> [!IMPORTANT]
-> 本项目面向 **Cloudflare Pages** 部署；切勿在 [wrangler.jsonc](wrangler.jsonc) 中添加 Workers 专属字段（例如 `"observability"`），否则 Pages 校验阶段会报错退出。
-
----
-
-## 📈 仓库动态与授权许可
-
-<div align="center">
-
-<a href="https://star-history.com/#YouZiFeiLe/Chirp-Doc-Page&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=YouZiFeiLe/Chirp-Doc-Page&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=YouZiFeiLe/Chirp-Doc-Page&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=YouZiFeiLe/Chirp-Doc-Page&type=Date" width="660" />
-  </picture>
-</a>
-
-</div>
-
-<p align="center">
-  站内沿用的 Chirp V6 文案、海盐图标与客户端截图来自 <a href="https://github.com/YouZiFeiLe/Chirp">Chirp 产品仓库</a>，遵循 <a href="LICENSE"><strong>GNU Affero General Public License v3.0（AGPL-3.0-only）</strong></a>；使用或部署前请阅读 <a href="COMPLIANCE.md"><strong>COMPLIANCE.md 合规与法律声明</strong></a>。
-</p>
+[仓库动态](https://github.com/YouZiFeiLe/Chirp-Doc-Page/commits/main) · [Star 历史](https://star-history.com/#YouZiFeiLe/Chirp-Doc-Page&Date) · [AGPL-3.0-only](LICENSE) · [合规与法律声明](COMPLIANCE.md)

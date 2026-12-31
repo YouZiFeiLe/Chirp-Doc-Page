@@ -1,202 +1,192 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: "Deep specification of Chirp V6 post-quantum E2EE: OpenMLS 0x0022, chirp-room-security-v1 encrypted trust reports, chirp-voice-tree-v2 seamless same-roster rotation, 16-level per-frame voice ratchet, bandwidth math, and comparison with Signal."
+updatedAt: '2027-01-01T02:24:27+08:00'
+description: "Follow a three-person call through group setup, key changes, late voice packets and chat. Explore the key tree and estimate extra bandwidth."
 ---
 
-# V6 Post-Quantum E2EE
+# End-to-end encryption in a room
 
-Chirp V6 encrypts all room content using **NIST-standardized post-quantum primitives ([ML-KEM-1024](https://csrc.nist.gov/pubs/fips/203/final) and [ML-DSA-87](https://csrc.nist.gov/pubs/fips/204/final))** paired with **256-bit symmetric cryptography ([AES-256-GCM](https://datatracker.ietf.org/doc/html/rfc5116), SHA-384, [HKDF-SHA384](https://datatracker.ietf.org/doc/html/rfc5869), and HMAC-SHA384)**. Two recent protocol milestones round out the design for real-time small-group voice rooms:
+You’re talking with two friends. A couple of voice packets arrive out of order and the call carries on. If the middle of three chat messages goes missing, why can’t the app just show the third one?
 
-- **`chirp-room-security-v1`**: Replaces pre-call friend-add gates with blind-relayed, fixed-length encrypted verification reports—letting eligible members enter end-to-end encrypted rooms immediately while transparently surfacing Restricted vs. Fully Verified status.
-- **`chirp-voice-tree-v2`**: Keeps fresh independent [OpenMLS (RFC 9420)](https://datatracker.ietf.org/doc/html/rfc9420) group creation every ~60 seconds and per-frame binary voice key trees, while making routine same-roster rotations completely seamless for both audio and UI indicators.
+Voice has a playback deadline. Chat needs to stay in order. Chirp uses a different way of moving from one key to the next for each of them.
 
-::: info Three Independent Post-Quantum Layers
-Chirp V6 separates post-quantum protection into three orthogonal layers:
-1. **Inner Control Tunnel (Client ↔ Go)**: Pure post-quantum TLS 1.3 pinned strictly to `ML-KEM-1024 + ML-DSA-87` with zero classical fallback.
-2. **WebRTC Media Transport Hop (Client ↔ LiveKit `1.14.1`)**: `7882/UDP` prefers **DTLS 1.3 + `X25519MLKEM768`** hybrid key agreement (with `X25519` fallback), detailed in [WebRTC Media Transport & Hybrid PQ DTLS 1.3](/en/reference/architecture#media-dtls-pq).
-3. **End-to-End Room Content (Peer ↔ Peer)**: Provided by **OpenMLS `0x0022` + `pqKK` + the 16-level binary voice tree** documented on this page—completely decoupled from DTLS group selection, so voice, chat, and attachments stay pure-PQ end-to-end encrypted regardless of transport fallback.
+| In the room | On your device |
+| --- | --- |
+| [Say something](#per-frame-voice) | Each encoded Opus packet gets its own key. The speaker uploads one copy and LiveKit forwards it to subscribers |
+| [Send a message](#chat) | Each sender has a message chain. The device encrypts the body once and adds a separate authentication tag for each recipient |
+| [Share a photo or file](/en/reference/attachments#path) | A random file key travels in the encrypted description to the recipients at that moment. The original travels in chunks. The thumbnail uses a separate derived key |
+| [Verify a friend](#reports) | Each device sends its own verification results in a separate encrypted report to each peer. The short code stays on the two devices doing the comparison |
+
+[Group setup](#group) · [Key rotation](#rotation) · [Explore the tree](#binary-key-tree) · [Bandwidth](#bandwidth)
+
+## Who gets the keys for this round? {#group}
+
+The room can keep its name all year while the people in it come and go. **A round has a fixed list of devices and a freshly created group.** You cannot hear a call while waiting to join. Even if your app is preparing the next round, it still needs a decision confirming your admission.
+
+1. **Check the list.** Devices check [certificates and current authorization](/en/reference/identity-and-pki#directory), remembered identities and permanent denials. Two authorized devices can meet for the first time. The Go server assembles the candidate list using entry IDs and each side’s eligibility to communicate.
+2. **Connect each pair.** Three people make three pairs. Each pair without a usable channel exchanges three `pqKK` messages via Go. They use ML-KEM-1024, peer keys and temporary keys to establish a secret for each direction. A pair can reuse its channel in the same call while both entry IDs and full identities stay the same.
+3. **Agree on the group.** Each device creates a fresh challenge and temporary signing key. The first device in entry ID order creates the group. Everyone else contributes a one-time KeyPackage. Pairs compare consent tags to check they saw the same proposal.
+4. **Build locally.** The creator adds members using OpenMLS. Go relays the encrypted Welcome. Each device checks the group ID, cipher suite, tree position, entry IDs and temporary public keys, then derives the round material. Go coordinates the steps and stays outside the group.
+5. **Wait for the decision.** After local checks and [recording new identities](/en/reference/identity-and-pki#sync), devices submit `ready`. Once Go sets `verify_ready`, each device checks incoming tags and individual reports, then submits `accept`. Go collects every confirmation, rechecks the roster and sends `switch` through `/room/events`. Each device checks the decision before activating the round. First-time entrants also need a media permit.
+
+A candidate device may already hold new material at step 4. Canceling a candidate tells the clients to discard their preparation. It cannot recall copies already delivered to other devices.
+
+::: details Implementation notes · Group context and directional tags
+
+Chirp creates a fresh group for every round. The shared core uses `0x0022` (ML-KEM-1024, AES-256-GCM, SHA-384, ML-DSA-87). The BasicCredential identifies an entry. A solo group starts at epoch 0. A multi-member group adds the other members in one commit and reaches epoch 1. The round counter in the app is separate.
+
+`C` means deterministic CBOR, `H` is SHA-384 and `M` takes the first 32 bytes of HMAC-SHA384. `||` joins raw bytes. `s` and `r` are sender and recipient entry IDs. `pair(s,r)` is their directional key.
+
+```text
+S = ["chirp-room-security-v1", sid, origin, room_id, session]
+R = [[entry, account, device_id, cert_hash], ...]
+T = [kind, base, roster_revision]
+J = H(C(["chirp-voice-tree-v2", sid, origin, room_id,
+         session, candidate_id, [[entry, device_id, cert_hash], ...]]))
+B = H(C(["round", S, candidate_id, T, R, J]))
+
+intent = H("chirp-room-security-v1/intent" || B
+           || creator_entry || C(fingerprints) || C(offers))
+confirmation = H("chirp-v6-confirmation" || intent || epoch_authenticator)
+consent(s,r) = M(pair(s,r), "round_consent" || intent || s || r)
+ready(s,r) = M(pair(s,r), "round_ready" || confirmation || s || r)
+```
+
+- `origin` and `room_id` use the original text. Session IDs, device IDs, entry IDs and digests use raw bytes. Decode the hexadecimal candidate ID to 32 bytes. `pqKK` uses the raw `session`.
+- Only `rotate` includes the current round as `base` in `T`. Other kinds encode `null`. The target revision is the snapshot revision plus one for `first` and `add`, or the snapshot value for `rotate` and `rebuild`. Addition still requires a separate check against the actual base round.
+- `fingerprints` contains digests of complete certificates in entry ID order. Each item of `offers` in the same order is `[entry, challenge, leaf_public_key, package_reference]`. The creator uses an empty byte string for the reference. `intent` doubles as the group ID. KeyPackages are limited to 32 KiB and Welcome to 256 KiB.
 :::
 
-## Four Encrypted Content Types
+[Pairwise handshake](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/security.rs) · [OpenMLS setup](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) · [Group requests](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/round.go) · [Apple room session](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/GroupSession.swift)
 
-| Content | Cipher & Key Source | Transport Path | Receiver Verification Checks |
-| --- | --- | --- | --- |
-| **Real-time Voice** | One 16-level binary key tree (65,536 leaves) per speaker; **fresh 32B AES-256-GCM leaf key per frame** | Client ↔ LiveKit `7882/UDP` (1B [Opus](https://datatracker.ietf.org/doc/html/rfc6716) TOC stays visible and AAD-authenticated) | Track binding, unique round match, `chirp_voice_valid_source` deadline, non-replay frame index, 115B AAD, 16B GCM tag |
-| **Room Text** | Per-sender one-way HKDF-SHA384 chain (**unique key per message**) + **per-recipient 32B HMAC-SHA384** | Relayed by Go inside `/room/group/chat` | Sender match, round confirmation, strict sequence, recipient-specific MAC, GCM tag |
-| **Image Thumbnails** | Independent 32B key derived via HKDF-SHA384 from the random 32B file key (AES-256-GCM, ≤ 6 KiB) | Carried inside the type-`1` chat file descriptor | Full chat verification + dedicated thumbnail GCM check (AAD binds `"thumbnail"`) |
-| **Files & Originals** | Fresh random 32B AES-256-GCM key per file, encrypted in `256 KiB` plaintext records | Key & full ciphertext SHA-384 ride in type-`1` chat; `1 MiB` ciphertext chunks use ticketed outer HTTPS | Fixed reservation roster digest, per-chunk SHA-384, full ciphertext SHA-384, every record’s 16B GCM tag |
+## Why is verification incomplete? {#reports}
 
-## Room Security Levels & Seamless Rotation
+Say you and Pip have verified each other and Sal joins. Only 1 of 3 pairs is complete. After you verify Sal, Pip and Sal still need to verify each other for the room to reach 3/3. [Try changing the pairs](/en/guide/rooms-and-friends#pairs) or [check the status labels on your platform](/en/guide/rooms-and-friends#status).
+
+Each device reports only what it has recorded itself. Every pair needs **current, positive reports in both directions**. One explicit negative leaves a pair incomplete. A missing or expired report cannot establish verification either. Connecting, being alone, waiting for reports and conflicting reports have distinct states. A permit governs audio. Verification tells you whose identity still needs checking.
+
+| When sent | What each peer receives | Size |
+| --- | --- | ---: |
+| Group `ready` | Verification report for the proposed roster | 26 B |
+| Same-roster `accept` | Verification and audio supplement bound to the recipient’s new challenge | 35 B |
+| Permit request | Verification report, starting with the first request | 42 B |
+| Renewal with a permit | Audio state, send progress, this report’s sequence number and the highest audio report number verified from that peer | 37 B |
+
+These sizes measure **encrypted packets**, not keys. Go sorts the packets by recipient, skipping the sender. An ordinary first request without a permit has `null` in each audio slot. A solo device sends two empty arrays, `[]`.
+
+[Report format](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/reports.rs) · [Rotation supplement](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/reports/rotation.rs) · [Room state](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RoomSecurity.swift)
+
+## Will the call stop after 60 seconds? {#rotation}
+
+**Usually you can keep talking.** With the same members, Go starts preparing a new group about 12 seconds early. The target for starting final checks is 60 seconds. Once everyone is ready, devices still need to exchange fresh challenges, check reports and collect all confirmations. A slow network or someone leaving can still cause an audible pause.
 
 <RoomSecurityAndRotationDiagram />
 
-## Dual-Scale Key Hierarchy & Ratcheting {#dual-scale-ratchet}
+Routine rotation counts from **the last switch**. Recovery and the hard stop count from **creation of the round**. Each client also keeps its own clock from the start of local preparation. After a long setup, the recovery deadline at 90 seconds can arrive before the routine target. Someone joining can start a new round sooner. Someone leaving requires a rebuild for the remaining members.
+
+### The first permit in a new round {#permit}
+
+A permit lasts up to three seconds and normally renews every second. On a scheduled rotation with the same roster, the switch can carry a first permit to save a round trip. Go includes it only if at least one whole millisecond remains. The receiving device checks the previous round, roster, identities, uninterrupted authorization and old permit. For an immediate handoff, the shared core needs **more than 1,000 whole milliseconds** left on the new permit by its own clock.
+
+A late permit can be unusable even when the switch is valid. A recovery round still exchanges supplemental reports but carries no first permit. The client then needs an ordinary permit before sending new audio.
+
+| At the switch | What can still happen in the old round? |
+| --- | --- |
+| Same members or a new arrival | Sending stops on local switch. Existing members may receive late audio from the immediately preceding round for up to one second. An earlier permit, authorization or hard deadline cuts this short |
+| Departure, revocation or a changed identity | The affected round has no such grace period |
+| Chat and files | No late chat from the old round. Messages already on screen remain. An eligible original recipient can finish transferring the same file ciphertext before it expires |
+
+[Scheduler](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [Switch decision](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [First permit](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/rotation.go) · [Client checks](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [Read the counter](/en/guide/chat#rotation)
+
+## Voice changes keys inside a round too {#dual-scale-ratchet}
+
+A rotation refreshes material for the whole roster. Within each round, each sender has a voice key tree and a separate chat chain. In a three-person room, your device maintains one send tree and two receive trees. Resubscribing to the same member’s track does not reset the count.
+
+::: details Implementation notes · Group and pairwise keys
+
+`Export` obtains 32 bytes from this round’s OpenMLS group. `K` is HKDF-SHA384 with arguments in the order salt, input key material, context and output length.
+
+```text
+voice(s) = Export("chirp-v6-voice-tree-v1", confirmation || s)
+root(s)  = K(confirmation, voice(s), "chirp-voice-init-v1" || s, 32)
+chain(s) = Export("chirp-v6-chat-chain", s)
+
+auth   = Export("chirp-v6-chat-auth", confirmation)
+audio  = Export("chirp-v6-audio-status-v2", confirmation)
+mac(s,r) = K(auth, pair(s,r),
+             "chirp-v6-chat-mac" || confirmation || s || r, 32)
+status(s,r) = K(audio, pair(s,r),
+                "chirp-v6-audio-direction-v2" || confirmation || s || r, 32)
+```
+
+All group members can derive each sender’s voice material and initial chat chain key. Computing a recipient’s chat tag or audio status key also requires the corresponding directional key. Verification and rotation use `chirp-room-security-v1/trust` and `chirp-voice-tree-v2/rotate`. The voice profile is `chirp-voice-tree-v2` while its export label remains `chirp-v6-voice-tree-v1`.
+:::
+
+### Why keep just a handful of keys? {#binary-key-tree}
+
+One tree covers frame numbers 0 through 65,535. Each split assigns half the range to each child. After 16 splits you reach one leaf, the 32-byte key for that frame. Choose a frame below to see the first eight positions up close.
 
 <KeyHierarchyAndRotation />
 
-## From `pqKK` to OpenMLS `0x0022`: Exact Formulas
+Assigning a frame number spends its position, even if sending fails. Once the sender assigns frame number 65,535, all 65,536 numbers are spent. That direction must wait for a new round. The implementation clears split parents, spent leaves and temporary paths on this device. Each recipient manages its own state.
 
-Let `C(x)` denote deterministic CBOR encoding, `H(x)` SHA-384 (48 bytes), `M(k, m)` the **first 32 bytes** of HMAC-SHA384, `K(salt, ikm, info, n)` HKDF-SHA384 producing `n` bytes, `Export(label, context)` an OpenMLS 32-byte exporter, and `||` raw byte concatenation (integers are big-endian unsigned).
+::: details Implementation notes · Splitting a node
 
-### 1. Pairwise `pqKK` Channels & Round Binding
-
-Whenever a pair of devices in a room lacks a reusable pairwise channel for the current visit, the lexicographically smaller device ID initiates a 3-flight **`pqKK`** handshake (ML-KEM-1024 combining verified long-term peer keys and ephemeral keys, bound to 32B `session`, site, both `entry_id`s, and full cert hashes) yielding directional secrets `pair(s, r)` and `pair(r, s)`. Routine same-roster rotations reuse established `pqKK` channels rather than repeating 45 handshakes every minute.
-
-Every candidate round builds a brand-new independent OpenMLS group pinned to post-quantum draft suite **`0x0022`** (`ML-KEM-1024 + AES-256-GCM + SHA-384 + ML-DSA-87`, **zero classical fallback**). Members are sorted by `entry_id` ascending (first entry creates the group; solo rooms stay at `epoch = 0`, multi-member rooms advance to `epoch = 1` via one Add commit):
+`h` is the node height, starting at 16 for the root. `base` is the lower bound of the range. The integers are unsigned and big-endian. Each child gets half of the 64-byte output.
 
 ```text
-S            = ["chirp-room-security-v1", sid, origin, room_id, session]
-R            = [[entry, account, device_id, verified_cert_hash], ...]
-T            = [kind, base, roster_revision]
-               // base is active round only for kind="rotate"; null for first / add / rebuild
-               // first / add use roster_revision + 1; rotate / rebuild use roster_revision
-J            = H(C(["chirp-voice-tree-v2", sid, origin, room_id, session,
-                    candidate_id, [[entry, device_id, verified_cert_hash], ...]]))
-B            = H(C(["round", S, candidate_id, T, R, J]))
-intent       = H("chirp-room-security-v1/intent" || B || creator_entry || C(fingerprints) || C(offers))
-               // intent is also the OpenMLS Group ID
-confirmation = H("chirp-v6-confirmation" || intent || epoch_authenticator)
-consent(s,r) = M(pair(s,r), "round_consent" || intent || s || r)
-ready(s,r)   = M(pair(s,r), "round_ready"   || confirmation || s || r)
+info = "chirp-voice-split-v1" || s || U8(16 - h) || U32(base)
+left || right = K(confirmation, parent_key, info, 64)
 ```
+:::
 
-Each offer encodes `[entry, challenge(32B), ephemeral_leaf_pk, package_reference]` (empty ref for creator). Non-creator KeyPackages cap at `32 KiB` and `120s` lifetime; creator Welcome caps at `256 KiB`. Every peer verifies all inbound `ready(s, r)` tags and candidate trust boxes before submitting `accept`, then waits for ordered `switch` on `/room/events`.
+[Tree and late window](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tree.rs) · [Key storage](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/secret.rs)
 
-### 2. Per-Round Key Derivation Table
+## From microphone to headphones {#per-frame-voice}
 
-Let `s` be the 32B sender entry ID, `r` the 32B receiver entry ID, and `C` the 48B round `confirmation`:
+Start with a 100-byte Opus packet. Keep the first byte, the TOC, and encrypt the next 99 bytes with AES-256-GCM. Add a 16-byte tag, a two-byte frame number and a 12-byte random nonce. The protected payload is **130 bytes**. The TOC is authenticated too.
 
 ```text
-// 1. Voice tree root (every group member derives sender s's direction for blind SFU fan-out)
-material(s)    = Export("chirp-v6-voice-tree-v1", C || s)
-root(s)        = K(C, material(s), "chirp-voice-init-v1" || s, 32)
-
-// 2. Per-sender chat chain (shared by text and type-1 file descriptors)
-chain_0(s)     = Export("chirp-v6-chat-chain", s)
-next || msg    = K("", chain_i, "chirp-v6-chat-step", 64)   // next(32B), msgKey(32B)
-
-// 3. Per-recipient symmetric chat MAC key (held only by s and r)
-auth           = Export("chirp-v6-chat-auth", C)
-macKey(s,r)    = K(auth, pair(s,r), "chirp-v6-chat-mac" || C || s || r, 32)
-
-// 4. Per-direction audio status & progress key (37B audio_boxes)
-statusSalt     = Export("chirp-v6-audio-status-v2", C)
-status(s,r)    = K(statusSalt, pair(s,r), "chirp-v6-audio-direction-v2" || C || s || r, 32)
-
-// 5. Per-direction encrypted verification report & seamless rotation keys (26B / 42B / 35B)
-readyKey(s,r)  = K(C, pair(s,r), "chirp-room-security-v1/ready"  || C || s || r, 32)
-trustKey(s,r)  = K(C, pair(s,r), "chirp-room-security-v1/trust"  || C || s || r, 32)
-rotateKey(s,r) = K(C, pair(s,r), "chirp-room-security-v1/rotate" || C || s || r, 32)
+wire = TOC || ciphertext
+       || tag[16] || index[2]
+       || nonce[12]
+AAD  = "chirp-voice-frame-v1"
+       || confirmation || s
+       || TOC || index || nonce
 ```
 
-## Fixed-Length Encrypted Verification Reports (`chirp-room-security-v1`)
+The receiver also checks the track’s entry ID, binding and source round. After authentication and before handing a packet to the decoder, it checks the receipt again with `chirp_voice_valid_source`. If the permit has expired, even a packet that just decrypted successfully cannot proceed. [Two layers of media protection](/en/reference/architecture#media-dtls-pq)
 
-To show accurate room-wide verification progress across all `N(N-1)/2` pairs **without exposing who verified whom to the server**, peers exchange fixed-length AES-256-GCM boxes blindly relayed by Go:
+### Frame 12 arrives before frame 11 {#late}
 
-| Stage & Field | Size / Peer | Plaintext & Freshness Binding | Purpose |
-| --- | ---: | --- | --- |
-| **Candidate `ready` (`trust_boxes`)** | **`26 B`** | `U64(row_rev) \|\| U16(mask)` + 16B GCM tag (zero nonce) | Declares the sender’s verification bitmask (`bit i` → `R[i]`, self & unused bits zero) before activation |
-| **Active `permit` (`trust_boxes`)** | **`42 B`** | `U64(seq) \|\| GCM(U64(row_rev) \|\| U16(mask) \|\| U64(echo))` + 16B tag | Exchanged alongside 1s media permits (independent of 37B `audio_boxes`) with monotone `seq` and echo freshness |
-| **Same-roster `accept` / `switch` (`rotate_boxes`)** | **`35 B`** | `GCM(U64(row_rev) \|\| U16(mask) \|\| U8(audio_state) \|\| U64(base_audio_seq))` + 16B tag (AAD binds ordered challenges `Q`) | Carries trust bitmask, mic/deafen state, and previous-round audio sequence atomically into `switch` so UI badges stay steady |
+1. The last frame was 10. Frame 12 authenticates first. The receiver records a gap at 11 and moves its next position to 13.
+2. Frame 11 arrives 80 milliseconds later. If the round and permit are still valid, the receiver checks it with the saved key, then clears that key on success. Another copy of 12 gets dropped.
+3. Only gaps in the most recent 32 positions are eligible. A gap expires 500 milliseconds after it was first skipped, or sooner if it falls outside the window. You cannot add this window to the one-second rotation grace period.
 
-**Room Security Levels**:
-- **Fully Verified (Green)** appears only when all `N(N-1)/2` pairs hold fresh, authenticated, bidirectional reports with matching verification bits (solo rooms omit a `0/0` counter).
-- Otherwise the room shows **Security Level Restricted (Amber)**—still fully end-to-end encrypted and usable for voice, chat, and files. When a room drops from Fully Verified to Restricted (e.g., an unverified device joins or a peer removes trust), affected clients play a language-matched warning chime (replacing the normal join sound) and **hold microphone uplink for up to `300 ms`** until first mixed playback receipt, playback failure, or timeout—dropping live frames queued during the hold.
+While listening is paused, a device can still learn how far the sender has progressed from encrypted audio status in a permit response. It verifies the update before advancing the tree. If neither later audio nor progress arrives, the device may not yet know there is a gap. Its timer has not started.
 
-## Seamless Same-Roster Rotation (`chirp-voice-tree-v2`)
+[Frame format](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/frame.rs) · [Progress reports](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/progress.rs) · [Delivery receipts](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/Sources/ChirpMLS/Voice.swift)
 
-Previously, switching to a freshly rotated 60-second round required a follow-up permit request and echo round-trip, which could cause brief audio or badge flicker. `chirp-voice-tree-v2` closes that gap via a four-step atomic handover without relaxing any cryptographic invariant:
+## Why can’t chat skip a message? {#chat}
 
-1. **Step A (`verify_ready`, ~60s)**: Each member calls Rust ABI `74 (ROTATE_CHALLENGE)` for a fresh 32-byte challenge `Q` and submits it via `/room/group/readies`.
-2. **Step B (Seal 35B `rotate_boxes`)**: Once all challenges arrive, Go broadcasts ordered `rotate_challenges` in room state. Each member calls ABI `75 (ROTATE_REPORT)` to seal 35-byte `rotate_boxes` bound to all `Q`s and submits `/room/group/accept` (implicitly requesting the first media permit).
-3. **Step C (Atomic `switch.rotate_init`)**: Go commits the switch and delivers `rotate_boxes` plus the initial media `grant` directly inside `switch` (**only for scheduled same-roster rotations with `> 1 ms` left; recovery rounds always receive `grant: null`**). Clients anchor monotonic time (ABI `68`) and invoke ABI `76 (ROTATE_ACTIVATE)` to install the new round, initial permit (if `> 1000 ms` remains at commit), and initial proofs (`min(tQ + 5s, tS + 1s, first_permit)`) atomically.
-4. **Step D (Rapid 4-Step Echo Convergence)**: Immediately after activation, clients run one normal `/room/group/permit` followed by up to 3 rapid follow-ups spaced at least **`100 ms` / `200 ms` / `300 ms`** apart before returning to the standard 1-second cadence.
+You send “I’m home,” a photo and “See you tomorrow” in the same round. On your chain they’re numbered 0, 1 and 2. Once your friend’s device has verified the photo description at 1, it can open 2 even if the photo is still downloading. Other people’s replies use their own chains.
 
-Capture and DSP pipelines (AEC / AGC / RNNoise / Opus encoder) stay live across the switch **only when roster, media alias, input device, and authorization all remain continuous**, and `base_audio_seq` prevents a stale switch packet from overriding a fresh mute toggle.
+**A device expecting 1 rejects 2 if it arrives first.** It won’t hold 2 for later. On the receiving Apple device, this [validation failure in the current round](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/GroupSession.swift) [ends the call and clears the current chat](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/CallController.swift).
 
-## Per-Frame Voice Ratchet & Source-Round Checking
+If you’re the sender, you’re still in the room and you’re unsure whether the message went through, [check with your friends before sending it again](/en/guide/chat#send-status).
+
+Each step derives a new chain key and a message key. The header binds the version, confirmation digest, sender’s entry ID, sequence and type. The body is encrypted once. The sender appends a one-byte roster position and a 32-byte tag for each recipient. For two friends these fields total 66 bytes.
+
+The receiver checks the event source, position, tag, next sequence and message body before advancing. The sender advances as soon as the packet is sealed. A disconnect cannot rewind the chain for a second use of the same key. If the last message disappears and no further messages arrive, the sequence alone cannot tell you.
+
+[Message format](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) · [File description and original](/en/reference/attachments#format) · [Attributing voice and chat](/en/reference/deniability)
+
+## How much extra bandwidth does this use? {#bandwidth}
 
 <AudioPipelineDiagram />
 
-### Binary Key Tree & In-Place Zeroization {#binary-key-tree}
+One packet every 10 milliseconds gives 100 packets per second only with continuous transmission. Apple adds that preference only when the negotiated limits allow it and the packet time is unspecified. Use actual packet counts to estimate your own traffic.
 
-Each voice tree spans frames `[0, 65536)` (root height `h = 16`). Deriving the 32B AES-256-GCM leaf key for frame `i` splits unused ancestor nodes down the path:
+Permit messages add more. With five people and complete reports in both directions, the audio array takes `1 + 4 × (2 + 37) = 157` bytes. The verification array takes `1 + 4 × (2 + 42) = 177` bytes. With one full request and reply per second, those two arrays alone cost about 2.4 MB per device per hour.
 
-```text
-info          = "chirp-voice-split-v1" || s || U8(16 - h) || U32(base)
-left || right = K(C, parent_key, info, 64)   // left(32B), right(32B)
-```
-
-- [`voice/tree.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tree.rs) holds **at most 17 frontier subtree slots** ($O(\log N)$), 16 temporary sibling slots, 1 scratch leaf, and 32 late-frame slots—all wrapped in in-place `zeroize` `Secret` buffers.
-- Allocated frame indices are burned immediately and never reused, even if muted before transmission; exhausting all `65,536` frames pauses transmit until the next round without wrapping to `0`.
-
-### Wire Frame Format & `chirp_voice_valid_source` {#per-frame-voice}
-
-Each Opus frame of `N` bytes retains its 1-byte `TOC` in the clear (fully authenticated in AAD) and adds exactly **`30 bytes`** (Apple caps encoded uplink frames at `1100 B`, i.e., raw Opus ≤ `1070 B`):
-
-```text
-wire = TOC(1B) || AES-256-GCM_CT(N-1 B) || Tag(16B) || U16(i) || Nonce(12B)
-AAD  = "chirp-voice-frame-v1" || C(48B) || s(32B) || TOC(1B) || U16(i) || Nonce(12B)  // 115 B
-```
-
-- **32-Slot / 500 ms Late Window**: Receivers retain up to 32 skipped positions per peer, expiring each gap **500 ms** after first skip. Replays and tag failures are dropped without advancing the tree.
-- **Deafened Progress Pruning (`37B audio_boxes`)**: Exchanged every second with `/room/group/permit`, carrying `state || echo || sent_next` so even deafened peers prune spent receive leaves monotonically.
-- **Exact Source-Round Verification**: Before handing decoded audio to playback, native bridges call **`chirp_voice_valid_source`**, verifying the exact `source_round[32]` and `remaining_ms`—guaranteeing a newly granted round permit can never extend the deadline of late frames from a retired round.
-
-### Dual Independent Clocks & Switch Grace
-
-| Clock Origin | Threshold & Behavior |
-| --- | --- |
-| **`48s` after last switch** | Automatically pre-stages the next same-roster candidate round |
-| **`60s` after last switch** | Opens `verify_ready`, exchanges 32B `Q` & 35B `rotate_boxes`, and switches atomically |
-| **`90s` after round creation** | Aborts uncommitted candidates; triggers recovery rebuild for active rounds (`grant = null`) |
-| **`120s` after round creation** | Hard cutoff disabling the round (independently tracked on sleep-aware clocks) |
-| **Cross-round voice grace** | **Same-roster or pure add**: ≤ **`1s`** late-voice window between previous members (capped by old permit, auth, and 120s hard deadline); **leave, kick, revoke, or identity change**: **`0 ms`** immediate cutoff |
-
-## Per-Sender Chat Chain & Per-Recipient MACs
-
-Every text message or file descriptor (≤ `16 KiB` packet, ≤ `4096 B` UTF-8 text) encodes as a 3-element deterministic CBOR byte-string array:
-1. `header = C([6, C, sender_entry, sequence, kind])` (`0` = text, `1` = file descriptor)
-2. `AES-256-GCM(key=msgKey, nonce=0x00*12, plaintext, aad=header)` (unique `msgKey` per message)
-3. Per-recipient concatenation `U8(recipient_index) || M(macKey(s, r), header || ct_with_tag || U8(recipient_index))` (`33 B` per recipient, skipping self while preserving roster index)
-
-Sealing permanently consumes that chain step; failed sends never retry on the same chain key.
-
-## Bandwidth Overhead Estimates
-
-The **`30-byte`** voice frame overhead (16B tag + 2B frame index + 12B nonce, excluding media and UDP/RTP headers) adds:
-
-| Packetization | Packets / s | Single-Stream Bitrate | Single-Stream / Hour | 5-Peer Full Duplex (1 Tx + 4 Rx) / Hour |
-| --- | ---: | ---: | ---: | ---: |
-| `10 ms` (Apple default without `ptime`) | `100 pkt/s` | `24 kbit/s` | `10.8 MB` | `54.0 MB` |
-| `20 ms` (Common Opus default) | `50 pkt/s` | `12 kbit/s` | `5.4 MB` | `27.0 MB` |
-
-In a 5-peer room, exchanging four `37B audio_boxes` and four `42B trust_boxes` every second adds only ~**`2.4 MB/hour`** bidirectional tunnel traffic.
-
-## Objective Comparison with the Signal Protocol
-
-The [Signal Protocol](https://en.wikipedia.org/wiki/Signal_Protocol) (PQXDH / Double Ratchet / Sender Keys) is the gold standard for asynchronous messaging, whereas Chirp V6 is engineered specifically for **self-hosted, online-only, ≤ 10-peer real-time voice rooms**:
-
-| Dimension | Signal (PQXDH + Double Ratchet / Sender Keys) | Chirp V6 (PQ Tunnel + OpenMLS `0x0022` + Voice Tree v2) |
-| --- | --- | --- |
-| **Post-Quantum Scope** | PQXDH uses **hybrid ML-KEM-1024 + X25519** for initial session setup; subsequent ratchets and signatures use classical curves | **Full native post-quantum**: inner TLS 1.3, site PKI, device chains, PQ-SAS, `pqKK`, and per-round OpenMLS `0x0022` run exclusively on ML-KEM-1024 & ML-DSA-87 |
-| **Group Forward Secrecy & PCS** | Group text uses Sender Keys (typically re-keyed on membership changes); calls use longer-lived media keys | **Time + event dual triggers**: even with an unchanged roster, fresh OpenMLS `0x0022` groups rotate seamlessly every **60s** (`120s` hard cutoff); removals cut off at `0 ms` |
-| **Voice Ratcheting Granularity** | Voice frames typically share a call- or round-level media key | **Per-frame 16-level binary key tree**: every Opus frame burns one leaf key in place, with a 32-slot / 500 ms late window and deafened progress pruning |
-| **Group Deniability** | Sender Keys attach long-/semi-long-term Sender Signature Keys verifiable by third parties | Long-term ML-DSA-87 never signs room traffic; OpenMLS leaves are per-round ephemeral; chat and trust reports use **per-recipient symmetric authentication** (see [Cryptographic Deniability](/en/reference/deniability)) |
-| **Trade-offs** | Excels at **large-scale asynchronous offline messaging** on the open internet | Chirp V6 **omits offline delivery and cloud history**, trading asynchronous scale for tight key lifetimes and minimal server trust |
-
-## Single-Key Compromise Blast Radius
-
-| Compromised Material (Isolated) | Exact Blast Radius |
-| --- | --- |
-| Single voice leaf key | That single round, sender, and **exact frame index only** |
-| Voice subtree or tree root | Remaining unspent frames under that subtree or sender direction for that round |
-| Single message `msgKey` | That single message (plus the file key if it was a type-`1` descriptor) |
-| Sender’s current `chain_i` | Subsequent messages by that sender until **round end (≤ 60–120s)**; spent history cannot be reversed |
-| Single file key | That file’s encrypted records and derived thumbnail; unaffected by later room rotations |
-| Full round OpenMLS private state | Re-derives that round’s voice trees and chat chain roots, but lacks pairwise `pair(s, r)` secrets and cannot predict future rounds |
-
----
-
-**Source references**: [`Client/apple/MLS/native/src/room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) · [`Client/apple/MLS/native/src/reports.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/reports.rs) · [`Client/apple/MLS/native/src/reports/rotation.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/reports/rotation.rs) · [`Client/apple/MLS/native/src/voice/tree.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tree.rs) · [`Client/apple/MLS/native/src/voice/frame.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/frame.rs) · [`internal/group/rotation.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/rotation.go)
+[Apple negotiation](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/LiveKitSupport/AdmittedSignal.swift) · [Permits and reports](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/reports.go) · [Protection and incident response](/en/reference/security)

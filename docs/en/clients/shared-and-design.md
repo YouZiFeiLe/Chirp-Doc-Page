@@ -1,139 +1,47 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Chirp V6 Salt v1.0.1 design system, shared day/night Tide & coastal seagull artwork, automated WCAG contrast checks, and the shared Rust 1.101.0 post-quantum core across Apple, Android, and Windows.
+updatedAt: '2027-01-01T02:06:04+08:00'
+description: "Compare the Salt palettes and original artwork, trace each client to its shared Rust core and see why a window close can affect your mic differently."
 ---
 
-# Salt Design & Shared Core
+<script setup>
+import SaltPalette from '../../.vitepress/theme/components/SaltPalette.vue'
+</script>
 
-All three Chirp V6 native platforms (Apple, Android, and Windows) unite around two common foundations: the **Salt (`v1.0.1`) visual system** and a **single shared Rust `1.101.0` post-quantum core (`Client/apple/MLS/native`)**. Each platform owns idiomatic native UI, audio hardware integration, and OS keystore security while sharing identical cryptography and state invariants.
+# Shared core and design
 
-## Cross-Platform Stack & Shared Core Matrix
+A friend on a Mac, another on an Android phone and a third on Windows join a room. How many pairs do these three devices form? All three apps count [three pairs](/en/guide/rooms-and-friends#pairs). Now both desktop users close the main window. The Mac mutes the mic. Windows sends Chirp to the tray by default and **a live mic stays live**.
 
-<CrossPlatformMatrixDiagram />
+The shared core supplies verification reports. Each app uses those reports and the same member list to count verified pairs. Each platform also handles its own windows, audio routes and mic. [Compare window and lock screen behavior](/en/guide/audio-and-profile#background).
 
-## Salt (`v1.0.1`) Brand Palette & Visual System
+## One gull, four palettes {#salt}
 
-Salt `v1.0.1` draws from a sea-salt seagull motif: broad low-saturation cool surfaces with crisp flat silhouettes, solid text containers (gradients reserved strictly for welcome backdrops and headers), and warm golden amber `#F2B445` reserved sparingly for the seagull beak and verification warnings.
+The Salt design uses a shared [pair of day and night paintings](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset). Switch platforms below. The wave stays put as the text, cards and blues change. To see how the colors look in a real conversation, visit the [app gallery](/en/guide/gallery).
 
-### Seagull Mark Core Five Colors
+<SaltPalette />
 
-<div class="swatch-grid">
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#CFE7EF;"></div>
-    <div class="swatch-meta"><strong>Sea-Salt Base</strong><code>#CFE7EF</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#FCFCF7;"></div>
-    <div class="swatch-meta"><strong>Warm Feather</strong><code>#FCFCF7</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#6F8390;"></div>
-    <div class="swatch-meta"><strong>Slate Wing</strong><code>#6F8390</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#23323A;"></div>
-    <div class="swatch-meta"><strong>Ink Eye</strong><code>#23323A</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#F2B445;"></div>
-    <div class="swatch-meta"><strong>Golden Beak</strong><code>#F2B445</code></div>
-  </div>
-</div>
+The comparison uses each app’s base colors to calculate the contrast of text on a card. Android can adjust those colors for your wallpaper or system contrast. Windows uses system colors in high contrast mode.
 
-### Light & Dark Semantic Tokens Across Platforms
+- **Mac and iPhone** use separate palettes in [one theme file](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Views/ChirpTheme.swift). Different backgrounds on Mac help distinguish the member list, chat and room details within one window.
+- **Android** loads the canvas and accent from [color resources](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/res/values/colors.xml). The [Compose theme](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/ChirpTheme.kt) resolves text and card colors. The card above uses `surfaceContainerLow`.
+- **Windows** defines `ChirpPaperBrush`, `ChirpSurfaceBrush`, `ChirpInkBrush` and `ChirpSeaBrush` brushes for the canvas, cards, body text and blue accents in the [WinUI resource dictionary](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/App.xaml).
 
-Because `#CFE7EF` against white yields only `~1.29:1` contrast, it is kept for the emblem backdrop and subtle selection tints. Primary controls deepen the same ocean-blue family for white labels in light mode, and lift to luminous sea-sky blue with deep ink labels in dark mode:
+### What if the colors look alike? {#status}
 
-<div class="swatch-grid">
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#095EB5;"></div>
-    <div class="swatch-meta"><strong>iOS Light Accent</strong><code>#095EB5</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#91CAFF;"></div>
-    <div class="swatch-meta"><strong>iOS Dark Accent</strong><code>#91CAFF</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#0D5FB9;"></div>
-    <div class="swatch-meta"><strong>Mac Light Accent</strong><code>#0D5FB9</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#155EB2;"></div>
-    <div class="swatch-meta"><strong>Android Light Accent</strong><code>#155EB2</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#10634D;"></div>
-    <div class="swatch-meta"><strong>E2EE / Success</strong><code>#10634D / #80E3C1</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#7F480D;"></div>
-    <div class="swatch-meta"><strong>Waiting / Warning</strong><code>#7F480D / #FFCF83</code></div>
-  </div>
-  <div class="swatch-card">
-    <div class="swatch-chip" style="background:#B0233F;"></div>
-    <div class="swatch-meta"><strong>Revoke / Danger</strong><code>#B0233F / #FFA9B5</code></div>
-  </div>
-</div>
+On Apple devices, a clock accompanies **Checking verification status**. If the list has changed and verification is still pending, you’ll see a shield with an exclamation mark and **Members changed**. **Pause private conversations in either case.** Wait for the result and check the recipients again. Imagine planning a surprise party just as the guest of honor joins. [Read the room status](/en/guide/rooms-and-friends#status).
 
-| Semantic Role | iOS / iPadOS (Light / Dark) | macOS (Light / Dark) | Android Base (Light / Dark) |
-| --- | --- | --- | --- |
-| Canvas (`canvas`) | `#F3F6FA` / `#0E151F` | `#F4F7FA` / `#131A22` | `#EEF2F7` / `#0C1520` |
-| Primary Surface (`surface`) | `#FFFFFF` / `#1A2533` | `#FFFFFF` / `#1E2834` | `#FFFFFF` / `#152232` |
-| Raised Surface (`raised`) | `#FFFFFF` / `#202E40` | `#FFFFFF` / `#222E3B` | Material 3 elevated |
-| Primary Text (`ink`) | `#12243B` / `#F2F6FF` | `#13263B` / `#EFF5FC` | `#122338` / `#ECF3FC` |
-| Secondary Text (`secondary`) | `#405570` / `#C2D1E4` | `#40566B` / `#C6D5E5` | M3 `onSurfaceVariant` |
-| Accent (`accent`) | `#095EB5` / `#91CAFF` | `#0D5FB9` / `#96CBFF` | `#155EB2` / `#8AC5FF` (supports Dynamic Color) |
-| Text on Accent (`onAccent`) | `#FFFFFF` / `#082542` | `#FFFFFF` / `#082443` | M3 `onPrimary` |
-| Control Fill / Border | System semantic | `#FFFFFF` / `#2B3949`; border `#BCCBDB` / `#516780` | Material 3 controls |
-| Disabled Fill / Text | System semantic | `#E9EDF2` / `#1C2632`; text `#5A687A` / `#ACBACA` | Material 3 disabled |
-| Chat Canvas (`chatCanvas`) | `#F1F5FA` / `#111C2A` | `#F0F5F9` / `#18212D` | Canvas surface |
+The [Apple theme tests](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Tests/ChirpThemeTests.swift) check the Chinese title keys and symbols for these two cases. They also check selected text and background combinations, usually against a minimum contrast of 4.5∶1. The sample above measures one combination. A full check still requires looking at actual screens on a device.
 
-### Automated WCAG Contrast Verification
+## Where does a voice frame reach the shared code? {#core}
 
-[`Client/apple/Tests/ChirpThemeTests.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Tests/ChirpThemeTests.swift) programmatically checks resolved sRGB contrast across 9 text roles on 10 iOS and 13 macOS surfaces, 101 gradient sample stops, speaking-halo composites, and white-camera overlays—enforcing **`≥ 4.5:1`** for normal text and **`≥ 3.0:1`** for graphical/input boundaries (macOS primary button `6.26:1` light / `9.14:1` dark; matrix text floor `5.11` / `5.44` on Mac, `5.09` / `5.32` on iOS):
+When you unmute, the app handles permissions, audio devices and capture. For frame protection, the apps call the same [Rust core](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native). It lives under `Client/apple` and is also part of the Android and Windows builds.
 
-| Pair (iOS / iPadOS) | Light Contrast | Dark Contrast |
-| --- | ---: | ---: |
-| Primary text / card | `15.66 : 1` | `14.30 : 1` |
-| Secondary text / canvas | `7.04 : 1` | `11.81 : 1` |
-| Primary button (rest / hover / press) | `6.40` / `8.10` / `9.96` | `8.94` / `10.93` / `7.18` |
-| Room title / white-wave scrim | `6.02 : 1` | `7.73 : 1` |
-| Speaking ring / halo minimum | `4.10 : 1` | `4.06 : 1` |
-| Full matrix floor (text / graphics) | `5.09` / `3.16` | `5.32` / `3.61` |
+| Start here | How the app reaches Rust |
+| --- | --- |
+| [Apple](/en/clients/apple#capture) | Swift uses `ChirpMLSNative.xcframework` through [ChirpMLS](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/Package.swift) |
+| [Android](/en/clients/android#pipeline) | [CMake](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/CMakeLists.txt) links the Rust static library, JNI bridge and C++ voice receiver into `libchirp_mls.so` |
+| [Windows](/en/clients/windows#processes) | WinUI handles the interface. A separate [Go protocol process](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/abi_windows.go) loads `chirp_mls_native.dll` |
 
-### Shared Coastal & Tide Watercolor Artwork
+The [native interface](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) offers two paths. `chirp_mls_call` handles commands such as identity operations and group setup. Voice frames take the frequent, time-sensitive path through `chirp_voice_*`. The current frame ABI is `2`. That number describes the interface alone. [Build the apps from the same revision](/en/development/clients) when upgrading.
 
-Apple, Android (via Gradle `prepareTide`), and Windows all share the `2172 × 724` (`3:1`) day and night panoramas from [`ChirpTidePanorama.imageset`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/Shared/Brand.xcassets/ChirpTidePanorama.imageset) plus **5 shared 4-cell coastal seagull watercolor atlases (20 poses)**—spanning Apple’s `ChirpAccountGulls`, `ChirpPreferences`, and `ChirpSoundAndSafety` alongside Windows’ `Coast.jpg`, `Welcome.png`, `Gulls.png`, and `SettingsGulls.png`. Artwork never doubles as a security indicator.
-
-<figure class="compact-figure">
-  <img src="/images/tide-day.jpg" alt="Chirp Salt daytime seagull and tide panorama artwork (2172 x 724)" />
-  <img src="/images/tide-night.jpg" alt="Chirp Salt nighttime seagull and tide panorama artwork (2172 x 724)" style="margin-top:0.55rem;" />
-  <figcaption>Shared ChirpTidePanorama day and night originals (2172 × 724) used across connect screens, room headers, and rotation details</figcaption>
-</figure>
-
-## Shared Rust Post-Quantum Core (`CHIRP_FRAME_ABI = 2`)
-
-A single Rust **`1.101.0`** crate in [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) (pinning unmodified upstream OpenMLS rev `a5570bdc`) compiles into:
-- **Apple**: `ChirpMLSNative.xcframework` (macOS / iOS / iOS Simulator static archives)
-- **Android**: `libchirp_mls.so` (Rust core + `mls_jni.c` + `voice_receiver.cpp`; `arm64-v8a` only in Release, plus `x86_64` in Debug)
-- **Windows**: `chirp_mls_native.dll` (called by `Chirp.Protocol.exe` & desktop runtime)
-
-Through [`ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h) (`CHIRP_FRAME_ABI = 2`), it exports `chirp_mls_call` (including Room Security & Seamless Rotation Ops **`70–76`**) and zero-copy `chirp_voice_*` frame transforms (including `chirp_voice_valid_source`) covering:
-- **Inner PQ TLS 1.3 Client**: `rustls 0.23` restricted to `TLS_AES_256_GCM_SHA384` + `ML-KEM-1024` + `ML-DSA-87`, locking `chirp-room-security-v1` via `/session/profile`, and exporting 48-byte `EXPORTER-Chirp-v6-binding`.
-- **PKI, Trust Store v1 & Backups**: COSE_Sign1 (`{1: -50}`) delegations, manifests, device cert chains (`≤8`), revocations, Format v2 `.chirpkey` (Argon2id + AES-256-GCM), bounded CBOR-seq directory checks, in-room 4-packet PQ-SAS, and Trust Store v1 (48B `root_hash` + 1–80 char account notes).
-- **Group, Trust Reports & Seamless Rotation**: OpenMLS draft ciphersuite `0x0022` (zero classical fallback), pairwise `pqKK`, 26B/42B/35B encrypted trust & rotation boxes, `chirp-voice-tree-v2` seamless 60s rotation, 65,536-slot binary-tree per-frame voice ratchet with 32-slot / 500 ms OOO window, symmetric per-recipient MAC chat, and 256 KiB AES-256-GCM attachment records.
-- **Sleep-Aware Clocks**: Permits and replay windows rely on monotonic wall-aware clocks so waking from OS sleep never misclassifies expired permits as valid.
-
-## Cross-Platform Behavioral Contracts
-
-- **WebRTC DTLS 1.3 Hybrid Post-Quantum Media**: All three clients send `Chirp-Media-SDK` (`swift`, `android`, `windows`) on `/room/signal` so LiveKit `1.14.1` negotiates `DTLS 1.3 + X25519MLKEM768` (with `X25519` fallback), while voice frame E2EE remains completely independent of DTLS group selection.
-- **2-Second NTP Clock Gate**: Concurrent NTP (`UDP 123`) verification blocks login and device authorization whenever system clock skew exceeds 2 seconds.
-- **Default Mic ON & Platform Audio Boundaries**: Joining or switching rooms requests microphone ON by default (cancelable while connecting), remote signaling can never unmute a mic, and room security downgrades hold uplink up to `300 ms`. Lock-screen and call-interruption behavior follows each platform’s audio rules cleanly (iOS keeps active mic across lock screen, auto-leaves on phone calls/mic preemption, and mixes media; macOS mutes on main-window close; Windows ends session on lock and mutes on close-to-tray; Android keeps mic across earpiece↔speaker).
-- **Unified Direct Attachment Send & Cross-Platform Account Deletion**: All four clients send selected photos/files directly from the OS picker (halting for re-selection if the formal roster changes), open the login confirmation screen upon approval, and support in-app self-service account deletion.
-- **Single Active Login per Account**: Signing in manually on a second device takes over the session cleanly; signing out keeps local vault identity while wiping local accounts clears stored keys and trust floors.
-- **Unified Error Catalog (102 Codes)**: Client and server error codes live in [`Client/apple/Shared/ClientError.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientError.swift) and [`Errors.strings`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Resources/en.lproj/Errors.strings), synced into [Client Error Codes](/en/reference/error-codes).
-
----
-
-**Source references**: [`Client/apple/Shared/Views/ChirpTheme.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/Views/ChirpTheme.swift) · [`Client/apple/Tests/ChirpThemeTests.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Tests/ChirpThemeTests.swift) · [`Client/apple/MLS/native/Cargo.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.toml) · [`Client/apple/MLS/native/include/ChirpMLSNative.h`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/include/ChirpMLSNative.h)
+Shared code keeps identity checks, room membership and [key rotations](/en/reference/e2ee-v6#rotation) consistent. Each app still needs to handle a disconnected headset, a phone call taking over the mic or the OS suspending a process. That’s why a release needs both [interoperability tests](/en/development/testing) and hands-on checks with calls and headsets.

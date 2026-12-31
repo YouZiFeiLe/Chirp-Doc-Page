@@ -1,150 +1,138 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Self-host Chirp V6 on a single Linux x86_64 server — two-path network topology, three HTTPS integration options, automated vs offline-media initialization.
+updatedAt: '2027-01-01T02:03:42+08:00'
+description: "Start a Chirp site from prebuilt images, save the site root, get an invite and activate the first administrator on a Linux server."
 ---
 
-# Self-Hosting Chirp V6
+<script setup>
+import DeploymentPicker from '../../.vitepress/theme/components/DeploymentPicker.vue'
+</script>
 
-Chirp V6 runs on a single **Linux x86_64** host combining the Go core server `app` (outer gateway, inner ML-KEM-1024 / ML-DSA-87 TLS 1.3 tunnel, and single SQLite database `chirp.db`), the LiveKit media SFU (`v1.14.1`, supporting WebRTC **DTLS 1.3 + `X25519MLKEM768`** hybrid post-quantum key agreement), and an HTTPS reverse proxy (either bundled SWAG/Nginx or your existing Nginx).
+# Run Chirp on your own server
 
-Going from a clean host to your first encrypted call takes three steps: **initialize and start the site → register and verify a backup on a client → approve the first administrator on the host**. Once active, member approvals, rooms, bans, and maintenance windows move entirely inside the native client's **Space Management** panel — no public web admin console is exposed.
+[Get an invite](/en/hosting/verification#invite) · [Approve the first admin](/en/hosting/verification#bootstrap) · [Renew the online certificate](/en/hosting/renewal) · [Update an existing site](/en/hosting/maintenance)
 
-::: danger No In-Place Upgrade from V5 or Schema 100/101
-Latest Chirp V6 uses single-database SQLite **`schema 102`** and mandatory application profile pinning **`chirp-room-security-v1`** (incompatible with V5 Passkeys, separate `authorization.db`, and earlier schema `100`/`101` databases).
+The quickest way to start is to get three files from GitHub and use the prebuilt image on Docker Hub. Fill in your hostname, email and public IP. Running `sh deploy/start.sh` once creates the database and site keys on your server and starts the services.
 
-- **Never overwrite an old database, hand-edit `PRAGMA user_version`, or reuse old authorization keys.**
-- To preserve an older site, isolate and back it up first, then deploy in a fresh directory, Compose project, volume set, and origin that does not collide with existing client trust records.
-- Members must upgrade to matching clients, register with the new connection code, save their new `.chirpkey` and 20-char recovery password, and verify peers in-room as desired.
-:::
+Use this route on a **fresh server you trust**. Moving an existing site to another disk? Start with [migration and recovery](/en/hosting/maintenance#restore). To keep the site root on your own computer from day one, follow the [more secure setup](/en/hosting/manual#offline).
 
-## Two-Path Network & Component Topology
+## 1. Choose a hostname and HTTPS setup {#prepare}
 
-V6 sharply narrows the public attack surface: **every identity, approval, friend sync, room, chat, file control, Space Management, and WebRTC signaling call runs inside the inner post-quantum TLS 1.3 tunnel**. Neither `/rtc` nor `/admin` is exposed publicly.
+For the default single-host setup, point a long-term hostname at the public IPv4 address of a Linux x86_64 server. Mount the data disk and check that the server and clients can sync their clocks. Chirp saves the full public HTTPS address when you create the site.
 
-<NetworkTopologyDiagram />
+- **Fresh host** — Open TCP 80 and 443, and UDP 7882. The steps below use the bundled Nginx to get an HTTPS certificate. [How HTTP-01 works](/en/hosting/http-01)
+- **Can’t open port 80** — Open TCP 443 and UDP 7882. After step 2, switch to [DNS-01](/en/hosting/dns-01).
+- **Already running Nginx with a certificate** — By default Chirp needs TCP 443 and UDP 7882. Keep TCP 80 open if the existing certificate uses HTTP-01 renewal. After step 2, [connect your existing Nginx](/en/hosting/existing-nginx).
 
-Confirm two addresses and four ports before deployment:
+Sign-in and call setup use TCP 443. Voice travels separately over UDP 7882. Forward both if the server sits behind a router. With HTTP-01, also forward TCP 80 to the Nginx instance handling the challenge for issuance and renewals. If the proxy runs elsewhere, point the hostname at the proxy and direct UDP 7882 to the media server. Keep `18115` and `7880` private.
 
-| Port | Direction | Requirements |
-| --- | --- | --- |
-| `443/TCP` | Client → Nginx | Point your site domain here with a system-trusted public HTTPS certificate. Non-standard ports must match the origin, listener, and firewall |
-| `7882/UDP` | Client ↔ LiveKit | Direct encrypted voice frames over DTLS-SRTP (prefers **DTLS 1.3 + `X25519MLKEM768`** with `X25519` fallback, independently layered under OpenMLS E2EE). Cloud security groups, host firewall, and NAT must allow bidirectional UDP with matching internal/external port `7882`. TCP media fallback, built-in TURN, and external STUN auto-detection are disabled by default — a working login does not prove UDP media works |
-| `18115/TCP` | Nginx → `app` | Plaintext HTTP/WebSocket upstream accessible **only** to your reverse proxy (`app:18115` inside Docker or `127.0.0.1:18115` on the same host) |
-| `7880/TCP` | `app` → LiveKit | Private Compose network only. Go connects directly to `livekit:7880` (`protocol 16` signaling proxy with short-lived internal JWTs); never publish `/rtc` publicly |
+## 2. Download three files from GitHub {#files}
 
-::: tip Site Origin Format Rules
-`CHIRP_PUBLIC_ORIGIN` must begin with lowercase `https://`, use an ASCII hostname or IP (bracketed for IPv6), optional port `1–65535`, and **no** path, trailing slash, query string, or userinfo. The verbatim origin string is cryptographically bound into site root issuance (even writing `:443` explicitly changes the binding) and cannot be changed after initialization.
+Install [Docker Engine](https://docs.docker.com/engine/install/) and the [Compose plugin](https://docs.docker.com/compose/install/linux/). Use a recent Compose version with [inline configs](https://docs.docker.com/reference/compose-file/configs/) (at least 2.23.1). Run the commands in a root shell on the server, except when retrieving the backup in step 5. On a phone, scroll sideways to read long lines. **Copy** copies the whole block.
 
-`CHIRP_RTC_NODE_IP` / `rtc.node_ip` must be a reachable **public IPv4** address for the LiveKit host.
-:::
+```sh
+uname -m
+docker context inspect -f '{{.Endpoints.docker.Host}}'
+env | sed -nE 's/^((DOCKER|COMPOSE|CHIRP)_[[:alnum:]_]+)=.*/\1/p'
+```
 
-## Choose an HTTPS Entry Route
+Check for `x86_64` and a Docker endpoint on this host (usually `unix:///var/run/docker.sock`). If you see variable names, check whether they override the host, project or site address. Use a clean root shell to check versions and tools.
 
-Click any option below to preview its `.env` snippet and jump to the full guide:
+```sh
+docker info >/dev/null && docker compose version
+for tool in python3 flock curl sha256sum sha384sum openssl; do
+  command -v "$tool" || echo "Missing $tool"
+done
+```
+
+Make sure Docker is available, the Compose version meets the requirements and every tool has a path.
+
+The next command creates `/data/chirp` and downloads the [Compose file](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml), [startup script](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/start.sh) and [site setup script](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh). It stops if the directory already exists.
+
+<<< @/.vitepress/snippets/get-site.sh
+
+**All three checks must pass.** After a failed download, inspect the directory first. Only if it contains just this incomplete download and you haven’t initialized a site, rename it to keep the partial files and start the download again. If you find `data`, `root-backup` or `.initializing`, see [interrupted setup](/en/hosting/maintenance#interrupted).
+
+Run `cd /data/chirp`. If another setup guide sent you here, return to it now. For [DNS validation](/en/hosting/dns-01) or an [existing proxy](/en/hosting/existing-nginx), switch guides here. The DNS example requires access to your DNS provider’s API and an available local port 8080.
+
+## 3. Fill in .env {#config}
+
+This example uses bundled HTTPS. On first startup the script generates a site root key and a random backup password. All you need to prepare is the configuration file. Use any text editor. The steps below use `vi`.
+
+1. On the server, run `cd /data/chirp && vi .env` and press `i` to enter insert mode.
+2. Fill in the form below, select **Copy .env** and paste the contents into the editor.
+3. Press Esc, type `:wq` and press Enter to save.
 
 <DeploymentPicker />
 
-## Quick Prebuilt Deployment vs Source / Offline-Media Initialization
+Enter just the hostname, such as `voice.example.org`. Compose derives `https://voice.example.org` from it. The media IP must be reachable from outside your network. Check DNS, cloud security groups and your firewall.
 
-The [GitHub repository](https://github.com/YouZiFeiLe/Chirp) ships two Compose layouts:
+## 4. Pull the images and start the site {#start}
 
-| Aspect | Prebuilt Image + `sh deploy/start.sh` (Recommended) | Source Build + Offline-Media Manual Init |
-| --- | --- | --- |
-| Compose file | Root [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) | [`deploy/compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/compose.yaml) |
-| Server image | `docker.io/youzifeile/chirp-server:latest` | Locally built `chirp-server:0.14.0` ([`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile)) |
-| LiveKit config | Inline via `CHIRP_RTC_NODE_IP` (no separate `livekit.yaml`) | Copied from `deploy/livekit.yaml.example`, mounted `0400` read-only |
-| First initialization | Automatically runs `chirp init` in a `--network none` container for empty sites; writes root backup & 64-hex password to `root-backup/` | Mount offline removable media (e.g. `/mnt/chirp-offline`) and run interactive `chirp init` with your own 16–1024 byte password |
-| Bundled SWAG HTTPS | Optional via `COMPOSE_PROFILES=https` | Designed for existing Nginx; includes dedicated `attachments` volume or optional `tmpfs` |
-| `/` landing route | Bundled SWAG config serves only required V6 routes (`/` returns 404) | With [`deploy/nginx-upstreams.example.conf`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/nginx-upstreams.example.conf), optionally serves the bilingual static home page |
+This pulls the enabled services and checks the Chirp image digest. For this setup you should see the Chirp version, LiveKit `v1.14.1` and the SWAG image for HTTPS. The root Compose file defaults to `latest`, so the example pins a specific version.
 
-### Host Prerequisites
+<<< @/.vitepress/snippets/pull.sh
 
-- **OS & Architecture**: Linux `x86_64` (`amd64`) with accurate NTP time sync.
-- **Tooling**: Docker Engine, Docker Compose v2 (supporting `--wait` and multiple `--env-file` flags), `python3` (used by `deploy/start.sh` and read-only DB audits), `curl`, `flock`.
-- **Hardening**: Persistent paths (`data`, `data/keys`, `log`, `root-backup`, `.initializing`) **must not be symlinks**. Both `app` and `livekit` run as unprivileged UID/GID `65532:65532` with `read_only: true` and `cap_drop: [ALL]`.
+**Wait for the final version line.** Look for `2027.1.1.B1-beta`, `"protocol":6`, `"schema":102` and `chirp-room-security-v1`.
 
-### Critical Step: Retrieve & Destroy `root-backup/` After Auto-Init
+No version line? Stop here. Check `.env`, the [image tag and digest](https://hub.docker.com/r/youzifeile/chirp-server/tags) and the [GitHub releases](https://github.com/YouZiFeiLe/Chirp/releases). The image and the release can appear on different days. If the image is unavailable or the digest differs, don’t switch to `latest` or bypass the check.
 
-When `sh deploy/start.sh` initializes an empty site via [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh), it generates 32 bytes of randomness (64-hex password) inside private staging `.initializing/`, runs `chirp init` in a `--network none` container, and moves the handoff files to `root-backup/` (owner `0:0`, dir `0700`, files `0600`):
+<<< @/.vitepress/snippets/start.sh
 
-- `root-backup/server-root.chirproot`: Argon2id + AES-256-GCM sealed site root backup (Format v2, 48-byte ciphertext payload).
-- `root-backup/root-password.txt`: The 64-hex password unlocking it.
+Wait for `app`, `livekit` and `nginx` to show `healthy`. In the last step, Compose waits up to 600 seconds for the services to be ready. **If you see 请立即备份 (back up now), go straight to step 5.** Even a failed or timed-out startup can leave an initialized site. Check for the backup before [troubleshooting startup](/en/hosting/troubleshooting#startup).
 
-::: warning Complete the Root Backup Handoff Immediately
-Anyone holding both `server-root.chirproot` and `root-password.txt` can issue new online certificates for your site. Immediately after first startup:
-1. Download both files over a trusted channel, verify matching SHA-256 checksums, and **store the backup file and password separately offline**.
-2. Delete both files and the empty `root-backup/` directory from the server.
-3. Even if the first run times out during certificate issuance or health checks, always inspect `root-backup/` and `.initializing/` first — never wipe the directory blindly.
-:::
+## 5. Store the root key backup offline {#backup}
 
-## Source Build & Offline-Media Initialization (Advanced)
-
-If you never want a plaintext root password to touch the server disk and prefer building from source:
-
-```sh
-# 1. Build linux/amd64 image and verify protocol/schema
-docker build --platform linux/amd64 -f deploy/Dockerfile --target app -t chirp-server:0.14.0 .
-docker pull --platform linux/amd64 livekit/livekit-server:v1.14.1
-docker run --rm --network none chirp-server:0.14.0 version
-# Expect "protocol":6, "profile":"chirp-room-security-v1", and "schema":102
-
-# 2. Prepare deployment directory outside the source tree
-(
-  set -eu
-  umask 077
-  install -d -m 0710 -o root -g 65532 /data/chirp
-  install -m 0600 deploy/compose.yaml /data/chirp/compose.yaml
-  install -m 0600 deploy/.env.example /data/chirp/.env
-  install -m 0600 deploy/livekit.yaml.example /data/chirp/livekit.yaml
-)
-```
-
-Edit `/data/chirp/.env` (set `CHIRP_PUBLIC_ORIGIN` and `CHIRP_HTTP_PUBLISH_IP`) and `/data/chirp/livekit.yaml` (replace `REPLACE_WITH_YOUR_PUBLIC_IP` with your LiveKit public IPv4), mount Unix-permission-capable removable media at `/mnt/chirp-offline`, then initialize:
+The site root key signs the online certificate. You’ll need it next year to renew. Both files start out on the same host. Anyone with both can use the key. Record the two checksums **on the server** first. If you see `.initializing`, follow [interrupted setup](/en/hosting/maintenance#interrupted) before proceeding.
 
 ```sh
 (
   set -eu
   cd /data/chirp
-  umask 077
-  media=/mnt/chirp-offline
-  image=chirp-server:0.14.0
-  origin=$(sed -n 's/^CHIRP_PUBLIC_ORIGIN=//p' .env)
-  mountpoint -q "$media"
-  install -d -m 0700 -o 65532 -g 65532 data log "$media/site"
-  chown 65532:65532 livekit.yaml && chmod 0400 livekit.yaml
-  docker run --rm -it --pull never --user 65532:65532 \
-    --read-only --network none --log-driver none \
-    --cap-drop ALL --security-opt no-new-privileges \
-    -e CHIRP_DATABASE_PATH=/data/chirp.db \
-    --mount "type=bind,src=$PWD/data,dst=/data" \
-    --mount "type=bind,src=$media/site,dst=/offline" \
-    "$image" init --origin "$origin" --root /offline/server-root.chirproot
+  if [ -e .initializing ] || [ -L .initializing ]; then
+    echo 'STOP · .initializing'
+    exit 1
+  fi
+  cd root-backup
+  sha256sum server-root.chirproot root-password.txt
 )
-# Regardless of success or error, unmount removable media once the process exits
-umount /mnt/chirp-offline
 ```
 
-Enter and confirm a **16–1024 byte** root password when prompted (input is hidden). On `Initialized /data/chirp.db.`, verify generation 1 materials and bring up the stack:
+Transfer `server-root.chirproot` and `root-password.txt` from `/data/chirp/root-backup/` to a trusted computer through your existing secure management channel. Only root can access this directory. An ordinary SFTP login won’t work.
+
+::: details I normally sign in as a regular user and use sudo. How can I get the files?
+This example assumes you’ve verified the SSH host key and your account **already has permission** to read both files with `sudo -n`. On **your own Mac or Linux computer**, replace `admin@voice.example.org` with your usual SSH account and host or an SSH alias. Make sure your home directory isn’t synced to the cloud.
+
+<<< @/.vitepress/snippets/fetch-backup.sh
+
+The command creates a private folder at `~/chirp-handoff/` and stops if it already exists. If a previous transfer failed, keep the server originals. Check that the local folder contains only that attempt’s files, then rename it in place, keeping it private, and try again. Once verified, clean up the partial copies too.
+
+If sudo requires an interactive password, use an existing administrator file transfer tool. Don’t enable remote root login, relax permissions or put a password in a command.
+:::
+1. **Compare both SHA-256 checksums** with the server’s output. The example prints them. To check manually, use `sha256sum` on Linux or `shasum -a 256` on macOS. If a transfer fails or a checksum differs, keep the originals on the server and investigate before retrying.
+2. **Store them separately.** Keep the encrypted file on offline media and the password in a separate vault. Make sure you can retrieve each one.
+3. **Only after verification**, manually remove the two temporary files and the empty `root-backup` directory from the server. Remove temporary copies on the computer too. Keep `data/keys`. Check whether any snapshots contain both files.
+
+Back in the **root shell on the server**, record the generation, expiry date and delegation digest somewhere off the server. A new site starts at generation 1. Set a calendar reminder for a month before expiry.
 
 ```sh
-cd /data/chirp
-stat -c '%u:%g %a %n' data log data/chirp.db data/keys data/keys/livekit.keys data/keys/1 data/keys/1/*
-sha384sum data/keys/1/delegation.cose
-docker compose up -d --no-build --wait --wait-timeout 90
-docker compose exec app chirp healthcheck
+cd /data/chirp && openssl x509 -inform DER -in data/keys/1/online.der -noout -dates
+cd /data/chirp && sha384sum data/keys/1/delegation.cose
 ```
 
-## Next Steps
+**Check the public endpoint before sharing an invite.** With your own Nginx, [check the two services](/en/hosting/existing-nginx#ready) and finish the proxy setup. If bundled HTTPS isn’t ready, follow the checks for [HTTP-01](/en/hosting/http-01#renew) or [DNS-01](/en/hosting/dns-01#ready). When all three bundled services are healthy, continue with step 6.
 
-Follow the guide matching your HTTPS setup:
-- [Existing Nginx & Certificates](/en/hosting/existing-nginx)
-- [Bundled Nginx · HTTP-01](/en/hosting/http-01)
-- [Bundled Nginx · DNS-01](/en/hosting/dns-01)
-- For an isolated sandbox or App Review site, see [Independent Demo & App Review Site](/en/hosting/app-review)
+## 6. Get an invite and activate your admin account {#next}
 
-Then complete [Verification & First Admin](/en/hosting/verification).
+```sh
+cd /data/chirp &&
+  docker compose exec app /usr/local/bin/chirp invite
+```
 
----
+The first line is the connection code, followed by a QR code. Use it yourself first. Save a copy as a record of your site identity. [Check the public endpoint, register and approve your first account](/en/hosting/verification). Once you can sign in as the administrator, share the same invite with friends.
 
-**Source references**: [`compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) · [`deploy/compose.yaml`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/compose.yaml) · [`deploy/start.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/start.sh) · [`deploy/site.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh) · [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile)
+::: tip Why renew a certificate each year?
+Automatic renewal covers the HTTPS certificate for your domain. Chirp uses a separate online certificate so devices can recognize your site. You’ll need the root backup to sign its replacement. [Bookmark the annual renewal commands](/en/hosting/renewal)
+:::
+
+See the [network and command reference](/en/hosting/operations) or [build from source](/en/hosting/manual#build) for other setups.

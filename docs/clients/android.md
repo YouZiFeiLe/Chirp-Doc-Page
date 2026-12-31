@@ -1,53 +1,83 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Chirp V6 Android（2026.12.27 构建 6）原生客户端架构：LiveKit 2.32.0 + WebRTC DTLS 1.3 X25519MLKEM768、Chirp OSF 发布签名证书、自助删除账号、libchirp_mls.so 与 Coast 界面动效。
+updatedAt: '2027-01-01T02:06:04+08:00'
+description: "安装 Android 版 Chirp、授权局域网和麦克风、选择耳机，分清锁屏、录音中断与系统来电。了解更新签名和通话实现。"
 ---
+
+<script setup>
+import DeviceAudioPath from '../.vitepress/theme/components/DeviceAudioPath.vue'
+</script>
 
 # Android 客户端
 
-Chirp Android V6（版本 **`2026.12.27` 构建 `6`**，`versionCode 1`）是面向 **Android 15+（API 35–37）** 的纯原生 Jetpack Compose 客户端（应用 ID `cn.youzifeile.chirp.android`），直接对接最新的 `schema 102` / `chirp-room-security-v1` / `chirp-voice-tree-v2` 服务端，**不包含任何 V5 协议入口或旧版身份迁移逻辑**。
+[安装 APK](/guide/clients#android) · [注册登录](/guide/first-call) · [切换耳机](#output) · [锁屏与来电](#background) · [检查更新](#update) · [本地构建](/development/clients#android)
 
-::: info 构建架构、Chirp OSF 签名与真机验证边界
-- **Release APK 仅包含 `arm64-v8a`**（面向真实 64 位 ARM 手机大幅精简包体积）；只有 Debug 构建会额外打包 `x86_64` 以支持桌面模拟器调试。两种包均通过 ZIP 与 ELF 16 KiB 页对齐校验。
-- **统一采用 Chirp OSF 发布签名证书**：从 `2026.12.27` 起，官方 Release 签名证书切换为 `CN=Chirp OSF, OU=Free Communication Project, O=Chirp Open Source Foundation`（SHA-256：`4A95315BCC32340741FA1E229002F484AAC14C3DAE1E799831D99F9DE3CD0700`），`versionCode` 重置为 `1`。Gradle 在启用发布签名时会自动校验证书一致性；由于不附带旧开发证书的签名轮换证明，**无法直接覆盖安装早期签名版本**（卸载旧版前请先确认恢复备份有效）。
-- 协议栈、有界授权目录、DTLS 1.3 混合握手、加密核验报告与同名单无感换轮已通过 Kotlin/JNI 与 API 35 / API 37 隔离模拟器验证；真机收音、扬声器回声消除与实体蓝牙/有线耳机热插拔仍须在实机上复测。
+下载页提供的 APK 适用于 **Android 15 及以上的 64 位 ARM 设备**。收到朋友的站点邀请后，先给手机设置安全锁屏。Chirp 提交注册申请或使用已保存的身份时需要你解锁。
+
+## 连接站点时，哪些权限要开？ {#permissions}
+
+- **相机**　当面扫码才需要。二维码在手机上，可以直接从图片导入。在预览里展开「核对服务器根指纹」，先和管理员核对站点地址和完整的根指纹，确认相同再点「确认并连接」。
+- **收到的是文字邀请**　点「输入连接码」，粘贴整行。[展开「核对服务器根指纹」](/guide/first-call#connect)，和管理员核对地址和完整指纹。有一处不同就停下。**「确认服务器」和键盘完成键都可能直接连接。**
+- **局域网**　Android API 37 及以上连接内网站点时，按提示允许访问局域网。用域名连接、没看到弹窗时，在 Chirp 的「设置 → 局域网」里申请。已拒绝且无法重新申请时，长按 Chirp 图标打开「应用信息」，到「权限」里检查。
+- **麦克风**　只听可以拒绝。第一次[本机试音](/guide/audio-and-profile#test)或入房开麦时会用到。已经授权却没声音，再看系统隐私设置里的麦克风总开关。
+
+注册时，分别保存恢复文件和密码。Chirp 会尝试打开并核对刚保存的两份文件。看到「备份已就绪」就可以继续，还没就绪时按[备份步骤](/guide/first-call#backup)核对。**首次激活前请保留这台手机上的申请记录。**
+
+换到新手机后，在「已有账号？」下选「配对这台设备」或「恢复账号」。如果看到收起的「其他登录方式」，先展开。[换机步骤和配对中断处理](/guide/devices)
+
+## 听筒、外放和耳机 {#output}
+
+通话底栏里，麦克风旁边是输出按钮。「切到外放」或「切到听筒」说的是**点下去要切到哪里**。短按切换，长按打开「输出设备」看当前选项。没有快捷切换目标时，点一下也会打开列表。
+
+横屏或字号较大时，按钮可能只显示图标。拿不准声音会从哪里出来，先长按看一眼。两副耳机同名时，可以先到系统设置里改名或切换。
+
+- 正常切换听筒和扬声器时，麦克风状态通常不变。切换后看一眼底栏，特别是刚换过输入设备或插拔过耳机时。如果已关，想说话时再点「开麦」。
+- 外放时，在应用前台用手机音量键调媒体音量。使用听筒或耳机时看通话音量。只想调某位朋友的声音，点其成员卡片，调「本机收听音量」。
+- 在「我的 → 声音设置」试一试[不同的降噪模式](/guide/audio-and-profile#presets)。成员进出提示可以单独关闭。手机铃声静音不会替你关麦。
+
+## 锁屏前，先看麦克风 {#background}
+
+**正常加入或换房时，接通后默认会尝试开麦。** 等待时可以取消加入。看到「取消开麦」时点它，就能留在房里听。已经开麦，点「闭麦」。手机上的聊天单独占一页时，点左上角返回语音页，或从系统通话通知静音。
+
+| 发生了什么 | 要怎么做 |
+| --- | --- |
+| 锁屏、切后台、打开照片选择器 | 已经建立的通话可以继续收音。想保留隐私，先闭麦。首次开麦尚未完成就退到后台，请求可能取消 |
+| 「系统已静音」 | 先在系统通话控制中取消静音，再回房间点「开麦」 |
+| 「系统暂停了录音」 | Chirp 已关麦。等麦克风可用后，再点「开麦」 |
+| 「收听已中断」 | 点「恢复收听」。恢复后麦克风仍关闭，想发言再开麦 |
+| 系统通话或其他应用接管录音 | Chirp 会离房。结束占用后，重新加入。普通音乐播放本身不会触发这条规则 |
+
+返回房间列表时，通话可能还在继续。要结束通话，请在房内离开并确认，或从系统通话通知挂断。**离房前先[另存附件](/guide/chat#save)。**
+
+## 更新、签名和清理本机 {#update}
+
+启动时会在后台检查更新。手动检查在登录前的「设置」或登录后的「我的」里。找到「关于 Chirp」，点「Chirp 版本」一行的「检查更新」。发现新版时，点「前往下载页」。
+
+本次 `2027.1.1` 构建 `1` 的内部 `versionCode` 是 `7`。安装失败时，先看是不是装过内部版本更高的包，或与现在的包签名不同。请[核对实际 APK](/guide/clients#android)，再决定下一步。自行编译的 APK 可能使用另一把签名密钥。
+
+**别靠卸载或清空账号解决升级问题。** 本机身份受 [Android Keystore](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/IdentityVault.kt) 保护。要换手机，先配对并试登。唯一管理员还要检查备用设备能否打开「空间管理」。
+
+确实要[清空本机账号数据](/guide/devices#sign-out)时，先逐个确认每个账号都能在其他设备上登录或恢复。**清空会影响这台手机上的所有 Chirp 账号。**
+
+1. 登录前打开「设置」，在「常规设置」下方点「清空本机账号数据」。
+2. 读完提示，打开「每个账号都有其他登录或恢复方式」开关。
+3. 点「解锁并清空」，按系统提示验证。
+
+这会移除本机保存的账号、信任记录、待办和附件缓存。已导出的备份、应用设置和诊断日志会保留。要永久删除站点账号，另看[删除账号](/guide/devices#delete-account)。
+
+## 系统已经显示通话中，为什么还在等开麦？ {#pipeline}
+
+手机要先把音频设备交给 Chirp，房间还要允许这台设备发送语音。比如你刚插了一副耳机，系统可能正在切换麦克风。这时候，界面已经进入通话，录音线程却还没从新设备读到声音。
+
+<DeviceAudioPath platform="android" />
+
+[系统通话服务](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CallService.kt)通过 AndroidX Core-Telecom 接入系统通话控制。[音频启动流程](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomMedia.kt)会等待读取线程工作，再检查新输入、处理模式和发送许可。条件不再满足，就停止这次开麦。这个过程需要通过真机的听筒、外放、蓝牙和有线耳机测试来检验。
+
+::: details 给开发者的源码路线
+- [应用构建](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/build.gradle.kts)最低 API 35，目标 API 37。Release 只打包 `arm64-v8a`，Debug 另有 `x86_64`。公开源码不带发布签名目录。只在提供签名配置且存在参考证书时，构建才会对照那张证书。
+- [LiveKit Android 构建](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/livekit/build.gradle.kts)校验 SDK 2.32.0 的源码包后再打补丁。[依赖清单](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/gradle/libs.versions.toml)固定 WebRTC 150.7871.10 和 LiveKit FFI 0.20.0。
+- [原生库配置](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/CMakeLists.txt)把 JNI 桥、WebRTC 帧处理和共享 Rust 库链接进 `libchirp_mls.so`。`libchirp_audio.so` 单独提供 RNNoise 降噪。
+- [最近任务预览](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/TaskPreview.kt)会在应用切换时遮住内容。本人截图、录屏或外部拍摄仍要自己留意。
 :::
 
-## 核心模块与原生库架构
-
-Android 客户端通过 **Gradle Wrapper `9.9.4`** + **Kotlin `2.5.0`** + **CMake `4.4.5`** + **NDK `30.0.16248370`** 将共享 Rust `1.101.0` 后量子核心（含 ABI Ops `70–76` 与 `chirp_voice_valid_source`）、JNI 桥和 WebRTC 编码帧回调静态编译进同一份 **`libchirp_mls.so`**，并将固定模型的 RNNoise 独立构建为 **`libchirp_audio.so`**：
-
-| 关注领域 | 核心职责与实现亮点 |
-| --- | --- |
-| **隧道、协议锁定与媒体标记** | 严格确定性 CBOR、`WSS → rustls PQ TLS 1.3 → POST /session/profile → HTTP/2` 隧道（静态检查核对全部 **82 条**隧道路径）、2 秒 NTP 校时门禁；在 `/room/signal` 发送 `Chirp-Media-SDK: android` |
-| **独立存储、获批直登与自助删号** | 身份存放在独立的 `LocalStorage` 命名空间与 Android Keystore 保护下；支持冷启动单次解锁自动登录、注册/恢复获批后「查看进度」直达登录确认页、登录前后隐私政策入口，以及完整的**自助删除站点账号**（`AccountDeletion.kt`，校验 CBOR `null` 回执并在不确定时保留本机身份与关闭自动登录） |
-| **信任库 v1、房内核验与管理** | 仅保留 `chirp://connect` 与 `chirp://pair` 两种二维码（登录页扫码优先并支持反色二维码）；支持房内 PQ-SAS、48B `root_hash` 信任库 v1、好友页「释放空间」批量清理、本地移除信任、只读黑名单及应用内 428 空间管理 |
-| **原生密码与帧桥** | `app/src/main/cpp/CMakeLists.txt`、`mls_jni.c`、`voice_receiver.cpp`：链接 `Client/apple/MLS/native`，暴露 JNI 接口及 WebRTC `150.7871.10` 底层编码帧加解密回调 |
-| **媒体、无感换轮与系统通话** | 资格自动排队入房、26B/42B/35B 加密核验报告、双语安全降级警告与 `300 ms` 上行暂挡、同名单 60 秒无感换轮、AndroidX **Core-Telecom** 通话保活与定制 **LiveKit `2.32.0`** 补丁（FFI `0.20.0`） |
-| **聊天与选定即发附件** | 按当前在场正式名单发送对称 MAC 聊天、**选定照片或文件后直接发送**（支持排队取消，名单变动自动要求重选）、1 MiB 分块暂停/续传、SAF 另存导出与离房自动清空缓存 |
-
-## 定制 LiveKit `2.32.0`、DTLS 1.3 后量子与语音路由
-
-[`Client/android/livekit/build.gradle.kts`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/livekit/build.gradle.kts) 会先校验上游源码归档 SHA-256，再精确应用 [`Client/android/patches/livekit-2.32.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.32.0.patch)（并单独锁定 `livekit-ffi-android 0.20.0`）：
-
-- **WebRTC DTLS 1.3 `X25519MLKEM768`**：[`ChirpHttp.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/ChirpHttp.kt) 在 `/room/signal` 请求中携带 `Chirp-Media-SDK: android`，Go 网关映射为 `ClientInfo.ANDROID` 与协议号 `16`。配合 LiveKit Server `1.14.1` 与默认启用混合组的 WebRTC `150.7871.10`，Android 作为 DTLS 客户端优先协商 `DTLS 1.3 (0xFEFC)` 与 `X25519MLKEM768 (0x11ec)`（服务端份额 1120 字节），同时兼容普通 `X25519`。
-- **单连接隔离与标准停轨**：将房间信令定向至已准入的后量子隧道 `/room/signal`，阻断直连与未授权重连；撤销发送音轨时改用 WebRTC 的 `stopStandard`，防止快速开关麦时提前回收 SDP 媒体段。
-- **采集启动时序保护**：[`RoomMedia.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomMedia.kt) 在 3 秒时限内等待 WebRTC 录音读线程的新回调并复核设备与发言许可后才开启真实采集，消除录音初始化与启动之间切换输入源的竞态风险。
-- **入房默认开麦与听筒/扬声器保活**：入房默认请求开麦（连接期间支持「取消开麦」）；通话中手动切换**听筒 ↔ 扬声器**保留当前开麦状态，切到外部蓝牙/有线音频、锁屏或系统电话接管时才需手动重开。轻按底栏输出键一键切换听筒与扬声器，长按展开完整路由列表。
-
-## Coast 视觉、共享插画、动效与隐私遮罩
-
-Android 客户端全面对齐更新后的 Coast / [海盐视觉规范](/clients/shared-and-design)（Compose BOM `2026.12.00`）：
-
-- **海岸与海鸥共享插画**：Gradle `prepareTide` 直接从仓库打包 Apple 的两幅日夜全景原画、三组品牌水彩图集与 Windows 共用的海岸/海鸥原画（共 5 张四格图集、20 个姿态），由 `CoastalArtwork.kt` 按需加载。
-- **统一页面动效与自适应图标**：[`ChirpMotion.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/ChirpMotion.kt) 统一主页/好友标签滑动、详情侧进、房间底部弹入与折叠展开动效；普通和圆形桌面入口已合并为同一份自适应图标（`mipmap-anydpi/ic_chirp_launcher.xml`），保留单色层供系统主题图标使用。
-- **浮动导航与隐私遮罩**：窄屏采用浮动底栏（为设置页滚动区域预留底部浮层空间避免遮挡），宽屏与折叠屏自动切至侧栏并避开竖向铰链；离开通话页时底部常驻返回通话条（安全受限时呈现琥珀色）。最近任务切换器叠加隐私遮罩，敏感编号不落入 `rememberSaveable` 或 `SavedStateHandle`。
-
-## 构建与检查环境
-
-Android 工程使用 **Gradle Wrapper `9.9.4`**、AGP `9.5.3`、**Kotlin `2.5.0`**、`JDK 27`（字节码目标 Java `17`）、`compileSdk 37.2` / `targetSdk 37` / `minSdk 35`、`NDK 30.0.16248370`、**`CMake 4.4.5`**、Python 3、Git、`patch` 与 **Rust `1.101.0`**（`aarch64-linux-android` 与 `x86_64-linux-android`）。完整构建与 `scripts/check-android.py` 自动化验证命令见[各平台客户端构建](/development/clients)。
-
----
-
-**参考源码**：[`Client/android`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/android) · [`Client/android/app/build.gradle.kts`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/build.gradle.kts) · [`Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/ChirpHttp.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/ChirpHttp.kt) · [`Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/AccountDeletion.kt`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/AccountDeletion.kt) · [`Client/android/patches/livekit-2.32.0.patch`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/patches/livekit-2.32.0.patch) · [`scripts/check-android.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/check-android.py)
+[局域网权限](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/LocalAccess.kt) · [输出设备按钮](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/RoomAudioOutputButton.kt) · [中断与恢复](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CallController.kt) · [检查更新](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/ReleaseChecker.kt)

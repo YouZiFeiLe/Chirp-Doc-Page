@@ -1,75 +1,145 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Chirp V6 房间附件传输技术规范：双路径分离交付、名单绑定的 CBOR 描述与 AAD 公式、256 KiB 加密记录与 1 MiB 外层分块边界、配额与语音优先带宽策略、单次票据续传与 15 分钟生命周期。
+updatedAt: '2027-01-01T02:06:39+08:00'
+description: "顺着一份文件看收件范围、单次票据、断点续传和回执。输入文件大小，试算加密后会多出几个网络块。"
 ---
 
-# 房间附件传输规范
+<script setup>
+import AttachmentChunks from '../.vitepress/theme/components/AttachmentChunks.vue'
+</script>
+# 附件怎样送到每台设备
 
-Chirp V6 的房间文件与图片采用**按预留时在场正式成员名单定向投递**与**双路径隔离架构**：文件解密密钥、文件名、MIME、完整密文摘要与可选缩略图走**房间加密聊天（类型 `1`）**，文件密文本体则按 `1 MiB` 块经**外层 HTTPS 凭单次 HMAC 票据**分块传输。单独拿到聊天卡片或单独拿到外层密文块都无法还原原件。
+小满看见了你发的照片，点开却还要等。聊天先送到的是**文件名、缩略图和钥匙**。原件加密后另走一条路。这样一张大照片还在上传时，下一句「看左下角那只猫」也能先发出去。
 
-在 `chirp-room-security-v1` 下，**所有已正式入房的成员（包括尚未人工短码核验的设备）都会出现在预留接收名单中**；如果当前房间处于「安全等级受限」，在发送敏感文件前建议先查看成员列表或完成房内 PQ-SAS 核验。
+想找按钮？看[发文件](/guide/chat#send)、[另存原件](/guide/chat#save)和[传输卡住了怎么办](/guide/chat#transfer)。要保留原件，请在离房或清缓存前另存。
+
+## 谁在收件名单上？ {#audience}
+
+站点为文件预留空间时，按当时**正式入房的设备**确定收件范围。还没和你核对过短码的正式成员也在范围内。只在候场的人不在。选文件前，先看一眼房间名单。
 
 <AttachmentLifecycleDiagram />
 
-## 含钥描述、缩略图与记录 AAD 精确公式
+每次正式进入房间都有一个入房号。即便还是同一人、同一台手机，离开再回来，入房号也换了。站点用原来的账号、登录和入房号核对资格。短暂断线且保住原入房，才有机会接着传。
 
-每个文件独立生成随机 32 字节文件密钥 `key` 与 32 位小写无连字符 UUID `file_id`。设 `C(x)` 为确定性 CBOR 编码，`++` 表示数组拼接，记录序号 `i` 从 `0` 开始：
+| 名单何时变化 | 文件会怎样 |
+| --- | --- |
+| 还在挑文件 | 有人候场不影响原名单。如果正式名单变了，请先确认现在有谁，再按提示重新选 |
+| 已经预留，还没把描述发进聊天 | Apple 客户端会再核对名单。有变化就尝试取消，避免把钥匙交给另一批人 |
+| 描述发出，结果不明 | 可能已有设备拿到钥匙。Apple 会尝试取消上传，不会换个轮次再发一次钥匙 |
+| 描述已确认发出 | 即使随后有人加入，或房间例行[换钥](/reference/e2ee-v6#rotation)，原收件人仍可在资格和期限内续传同一份密文 |
+
+站点可以停止继续提供文件。**已经给出去的钥匙收不回来。** 拿到描述的人如果还保存了密文，离房、换钥或服务器到期都不会让这份副本自动消失。
+
+[发送前的检查](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RoomAttachmentController.swift) · [预留事务](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachments.go) · [有人中途加入的测试](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_content_test.go)
+
+## 从选中文件到收到回执 {#path}
+
+1. **发送端准备文件。** 为这一次发送生成新的文件 ID 和随机密钥，在本机加密，算出整份密文的摘要。
+2. **站点预留空间。** 隧道内的 `/files/reserve` 检查房间当前轮次和名单，返回传输号、截止时间和下一块的上传票据。首次预留给的是第 0 块的票。
+3. **聊天送钥匙。** 发送端把文件描述放进类型 `1` 的加密聊天消息。接收端核对房间、发送方、名单和可选缩略图，尝试为整份密文预留本机空间。
+4. **上传并发布原件。** 发送端按顺序用 `PUT` 传完整的密文块，再用 `/files/complete` 确认上传完成。站点通知接收端文件目录有变化。
+5. **下载和确认。** 接收端查目录，领票后用 `GET` 下载。Apple 客户端验证并缓存成功后才尝试发 `/files/received`。回执没送达，本机也可能已经能打开文件。
+
+### 断了一次，要从头传吗？ {#resume}
+
+每次读写外层 HTTPS 地址 `/v6/transfers/{transfer_id}/chunks/{index}` 都要用一张匹配的单次票据。**领票用文件 ID，组成下载或上传地址时用站点返回的传输号。** 除了预留时已拿到的票，后续用 `/files/ticket` 申请。换请求方法、块号或下载区间都要换票。票据一旦匹配就被消耗。
+
+同一次传输、同一次入房、相同请求方法和块号，领新票时[旧票会失效](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go)，即使请求的区间不同。要分段下载同一块，请用完一张再申请下一张。
+
+Apple 客户端会根据中断的位置自动决定从哪一步继续。
+
+- **还没发布描述**，客户端先核对名单，用原文件 ID 预留，再查状态。描述已经发出但结果不明时，按上方的[名单变化说明](#audience)处理。
+- **描述已确认发出**，客户端恢复上传或下载时先查 `/files/state` 核对进度。只重试刚才那个块请求时，可以直接领新票。
+
+续传前，客户端还会确认本机留下的内容能不能用。
+
+- **上传**先校验本机密文和已提交的块摘要，从第一块未提交的地方继续。重传用相同密文。把文件再选一次会创建全新的发送任务。
+- **Apple 下载**会复核完整块。半块可以留到上一个 64 KiB 边界，凑齐后仍要验证块摘要、整份密文摘要和每条记录的认证标签。只有这次入房能接着用这些片段。
+
+**只剩文件目录**也补不回丢失的聊天描述。缺了钥匙，请发送者核对当前名单后重发。
+
+如果站点预留的回包丢失，[Windows](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/file_storage.go#L138) 会先查状态，确认 404 后可以按原 ID 再试。[Android](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomAttachments.kt#L436) 只查状态，确认 404 后要重新选择文件。
+
+[控制接口和领票](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go) · [服务端读写](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/attachments.go) · [Apple 续传](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentTransport.swift)
+
+## 为什么 1 MiB 要传两块？ {#chunks}
+
+设备每次最多加密 **256 KiB 明文**，每条记录多出 16 字节认证标签。网络每块装 **1 MiB 密文**，可以在记录中间切开。恰好 1 MiB 的原文件有四条记录，多出来的 64 字节只好另装一块。试试把原文件减小 64 字节。
+
+<AttachmentChunks />
+
+| 环节 | 如何核对 |
+| --- | --- |
+| 加密记录 | 每条独立用 AES-256-GCM 认证。空文件也生成一条记录 |
+| 网络块 | 依次拼接记录再切块。每块和整份密文各算 SHA-384 摘要 |
+| Apple 的下载请求 | 通常每次最多取 128 KiB，限速时 64 KiB。先核对 HTTP `206`、返回区间和长度 |
+| Go 的读写 | 每段最多 64 KiB。上传时分段复查资格，下载时读盘后、写出前再查。已经放行或在途的字节仍可能到达 |
+
+**站点看得到准确大小。** 文件没有填充。密文长 `L` 字节时，记录数为 `ceil(L / 262160)`，原文件长度为 `L − 16 × 记录数`。站点还知道收发范围、时间和回执状态。文件名、类型、缩略图和密钥都在加密描述里。原照片若附有拍摄位置，收到原件的人也能看到这部分信息。
+
+## 上传完成，为什么还会有人被跳过？ {#receipts}
+
+从首次预留算起，**上传和下载共用 15 分钟**。暂停、续传和上传完成都不延长时间。也可能提前结束。
+
+| 服务端状态 | 含义 |
+| --- | --- |
+| `reserved`、`uploading`、`paused` | 等待、正在或暂停上传。约 30 秒没有更新可转为暂停，已经在传的块仍可提交 |
+| `completed` | 密文已经上传完毕。原收件人仍保有那次入房资格、没有被跳过时可以继续下载。发送者离房或点取消都不能撤回 |
+| `delivered` | 没有仍在等待的收件人。可能有人被跳过，站点结束分发 |
+| `cancelled`、`expired` | 已取消或到期。上传完成前发送者失去原入房资格，未完成的上传会被取消 |
+
+预留时，收件人若从未连上房间事件流 `/room/events`，会直接记为 `skipped`。原来连着、中途断了，通常有约 6 秒恢复。超过宽限仍未恢复会跳过待收项。失去入房资格可能更早结束。**这次收件一旦被跳过，重连也不能补领。** 本机没有可用副本时，请发送方[核对现在的名单后重发](/guide/chat#transfer)。取消或超时后，汇总把剩余待收项也算作跳过。汇总只给发送者本次入房查看，分别统计已确认、待收和已跳过的收件人，发送者本人不计入。
+
+**`received` 是设备回执。** 服务器检查资格、状态和摘要，无法据此确认对方真的下载、解密或读过文件。反过来，没回执也不等于没收到。要确认小满看见了那只猫，最直接的办法还是问一句。
+
+[断流与跳过](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/attachment_state.go) · [状态和清理](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachment_state.go)
+
+## 额度、语音优先和清理 {#limits}
+
+| 对象 | 限制 |
+| --- | --- |
+| 原文件 | 0 到 100 MiB。文件名占 1 至 255 个 UTF-8 字节，禁用 `.`、`..`、路径分隔符、换行等。MIME 类型最多 100 个 UTF-8 字节 |
+| 图片 | JPEG、PNG、HEIC、HEIF、WebP、GIF。预览上限 20 MiB、6000 万像素。超过 20 MiB、未超过 100 MiB 的图片可从文件选择器按普通文件发送。Windows 粘贴图片不能这样降级 |
+| 加密缩略图 | 文件描述里可以没有这一项。若有，上限 6 KiB。整个聊天包最多 16 KiB |
+| Apple 本机缓存 | 每次入房收发合计 512 MiB、1000 项。按整份密文预留，等下载的也占额度 |
+| Apple 同时传输 | 同时运行一个发送任务，最多保留 16 条待处理发送记录。同时下载最多两份，其中自动下载最多一份 |
+| 站点容量 | 活动密文每房 512 MiB、全站 4 GiB。元数据每房 256 条、全站 4096 条，包含还没清理的终态记录。实际存储空间可能先耗尽 |
+| 单个 Go 进程 | 同时处理最多 16 个块传输，内存票据表最多 4096 项 |
+
+**没有缩略图和生成失败是两件事。** Apple 和 Android 把文件识别为需要预览的图片后，如果无法生成预览，就会中止这次发送。先确认原图可以打开。图片超过 6000 万像素时，可以另存一份分辨率较低的副本再试。
+
+**通话优先。** Apple 客户端平时上传、下载各限 8 MiB/s。已订阅、未静音的音轨中，有一条质量差或抖动达到 40 毫秒，上下行就各降到 512 KiB/s。重试也算流量。质量为 `lost` 或通话还没到 `active` 时暂停。
+
+**缓存看着没满，也可能放不下下一份文件。** 在 Apple 的「附件缓存」里，除了实际占用，也看一下「本房间已预留」的大小和份数。待下载的文件也占额度。Mac 同时开了多个房间时，可能只显示总占用。接到描述时如果额度不足，客户端会提示错过附件，丢弃这份密钥。聊天和通话可以继续。
+
+**两端各自清理。** 服务器结束分发后清理票据和暂存密文，有读写在途就稍后再删。终态记录通常再保留 5 分钟。服务重启也会结束旧传输。Apple 把密文、片段和加密缩略图放在排除备份的 `ChirpRoomAttachments` 缓存中，文件密钥只留在本次入房的内存里。离房会清掉本次密钥并尝试删除缓存。手动清空会停止本机所有房间的附件传输，已另存的副本保留。
+
+[带宽策略](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentBandwidth.swift) · [本机缓存](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCache.swift) · [图片检查](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentImages.swift)
+
+## 实现对照：文件描述和认证数据 {#format}
+
+`C` 表示[确定性 CBOR 编码](https://www.rfc-editor.org/rfc/rfc8949.html#section-4.2)，`++` 连接数组，`||` 连接字节。记录序号 `i` 从 0 开始。
 
 ```text
-roster     = SHA-384(C([[entry_id, account_id, device_id], ...]))  // 含发送者，按 entry_id 原始字节升序
-prefix     = [6, sid(32B), session(32B), room_id, sender(64-hex), roster(48B), file_id(32-hex)]
-descriptor = C(prefix ++ [name, mime, plaintext_size, ciphertext_sha384(48B), key(32B), thumbnail])
-aad(i)     = C(prefix ++ [plaintext_size, i])
+prefix     = [6, sid, session, room_id,
+              sender, roster, file_id]
+descriptor = C(prefix ++ [name, mime, size,
+                          digest, key, thumbnail])
+aad(i)     = C(prefix ++ [size, i])
 nonce(i)   = 0x00000000 || uint64_be(i)
 ```
 
-- **可选加密缩略图**：由同一文件密钥经 `HKDF-SHA384(salt=UTF8(file_id), ikm=key, info="chirp-v6-attachment-thumbnail", len=32)` 派生独立 32B 子密钥，以随机 12B nonce 做 AES-256-GCM 加密，AAD 将记录号替换为文本 `"thumbnail"`（`nonce || ct || tag` 总长 ≤ `6 KiB`，放入类型 `1` 聊天包，总聊天包 ≤ `16 KiB`）。无缩略图时 `thumbnail` 为 `null`。
-- **换轮不破坏记录验签**：单条记录的 AAD 绑定站点、场次、房间、发送入房号、原始名单摘要、文件 ID、明文总长与序号，**不含轮号**。因此正在上传或下载的大文件跨过 60 秒无感换轮时无需重新加密，而之后才入房的新成员因不在原 `roster` 与服务端投递范围中而无法获取密钥或下载分块。
-- **元数据提示**：文件长度不做填充——服务端可根据密文总长 `L` 推算出记录数 `ceil(L / 262160)` 与明文总长 `L - 16 × 记录数`；原图也可能内嵌 EXIF 拍摄信息，端到端加密保护传输过程但不会自动剥离原文件内部元数据。
-
-## 两层分块：256 KiB 加密记录 vs 1 MiB 外层网络块
-
-| 层级 | 分段单位 | 完整性与安全校验 |
-| --- | --- | --- |
-| **端到端加密记录** | 每条最多 **`256 KiB`（262,144 B）明文**（空文件也产生 1 条 16B 标签记录） | AES-256-GCM + 16B 标签（单条密文上限 262,160 B） |
-| **外层 HTTPS 网络块** | 顺序拼接全部密文记录，每块最多 **`1 MiB`（1,048,576 B）密文** | 每块计算 SHA-384，全文件拼接再计算整份密文 SHA-384 |
-| **客户端分段下载** | Apple 正常单次 `Range` 请求 **`128 KiB`**，语音受限时降为 **`64 KiB`** | 校验 HTTP `206` 与区间长度；凑满整块才验块 SHA-384，全文件收齐后逐条验 GCM |
-| **服务端流式复核** | Go 读写每 **`64 KiB`** 复查一次原准入、接收资格与在线条件 | 及时中止已离房、删号或被撤权设备的后续传输 |
-
-### 典型尺寸换算样例
-
-| 原文件大小 | 256 KiB 加密记录数 | GCM 标签增量 | 密文总字节数 | 1 MiB 外层网络块数 |
-| --- | ---: | ---: | ---: | ---: |
-| `0 B`（空文件） | `1` | `16 B` | `16 B` | `1` 块（16 B） |
-| `1 MiB`（1,048,576 B） | `4` | `64 B` | `1,048,640 B` | **`2` 块**（第 0 块 1 MiB，第 1 块 64 B） |
-| `100 MiB`（上限） | `400` | `6,400 B` | `104,864,000 B` | **`101` 块** |
-
-> 一块网络数据可能恰好截断在一条加密记录中间：服务端和断点续传按网络块管理，客户端解密按加密记录认证。
-
-## 配额上限与「语音优先」带宽策略
-
-| 维度 | V6 代码锁定限额 |
+| 字段 | 内容 |
 | --- | --- |
-| **单文件明文** | `0～100 MiB`；文件名 `1～255` UTF-8 字节（禁 `.`、`..`、路径分隔符与换行）；MIME ≤ `100` UTF-8 字节 |
-| **图片预览解码** | JPEG / PNG / HEIC / HEIF / WebP / GIF，≤ `20 MiB` 且 ≤ `6000 万` 像素（超 20 MiB 按普通文件传至 100 MiB；预览仅解第一帧） |
-| **客户端本地缓存** | 单次入房收发合计按完整密文预留 ≤ **`512 MiB` / `1000` 项**；缓存不足时提示错过附件并丢弃密钥，**不破坏聊天序号与通话** |
-| **客户端并发** | 同一时刻最多 `1` 个上传运行（待处理上传队列上限 `16`）；最多 `2` 个并行下载（自动下载最多占 `1` 槽） |
-| **发送交互** | **macOS、iOS/iPadOS、Windows 与 Android 全部四端已统一**：在系统文件或相册选择器中选定即立即开始加密上传（不再额外弹出旧版接收人预览确认单）；若选文件期间房间正式名单发生变化，会中止本次发送并提示重新选择 |
-| **服务端容量与并发** | 活动密文每房 ≤ **`512 MiB`**、全站 ≤ **`4 GiB`**；元数据每房 ≤ `256` 条、全站 ≤ `4096` 条；单 Go 进程最多 `16` 路并发块传输、内存票据表上限 `4096` |
-| **语音优先限速（Apple）** | 正常上下行各 `8 MiB/s`；任一已订阅未静音音轨质量差或抖动 `≥ 40 ms` 时各降至 **`512 KiB/s`**；质量为 `lost` 或通话未达 `active` 时自动暂停文件传输 |
+| `sid`、`session` | 站点和房间场次，各 32 字节 |
+| `room_id`、`sender`、`file_id` | 都是文本。发送方入房号和文件 ID 分别是 64 和 32 个小写十六进制字符 |
+| `roster` | 把包括发送者在内的正式成员按原始入房号升序排列。对 `C([[入房号, 账号 ID, 设备 ID], …])` 取 SHA-384，三项均用字节串 |
+| `name`、`mime` | 文件名和 MIME 类型文本 |
+| `size`、`digest` | 明文总字节数、整份密文的 48 字节摘要。控制接口另传密文长度和十六进制摘要 |
+| `key`、`thumbnail` | 文件密钥 32 字节。没有缩略图时为 `null`，有图时依次拼接随机 12 字节 nonce、密文和标签 |
 
-## 单次票据、断点续传、15 分钟 TTL 与清理
+缩略图单独用 AES-256-GCM。以文件密钥为输入，HKDF-SHA384 派生 32 字节子密钥。盐是文件 ID 的 UTF-8 字节，`info` 为 `chirp-v6-attachment-thumbnail`。附加认证数据把 `i` 换成文本 `thumbnail`。
 
-- **单次 HMAC Bearer 票据**：每次向 `/v6/transfers/{transfer_id}/chunks/{index}` 发 `PUT` 或 `GET` 都必须先经内层 `/files/ticket` 申领一次性票据；匹配使用后立即失效，断线重试须先经 `/files/state` 核对进度再领新票。
-- **固定 15 分钟倒计时**：自 `/files/reserve` 首次预留成功起固定计时 **15 分钟**，暂停、续传或上传完成均不延期。
-- **状态机与跳过判定**：
-  - 服务端状态依次经历 `reserved` → `uploading` / `paused`（约 30 秒无更新转暂停）→ `completed`（上传完毕后即使发送者离房或点取消也不可撤回）→ `delivered`（无 `pending` 接收者）或终态 `cancelled` / `expired`。
-  - 接收者预留时无活跃 `/room/events` 且超出约 6 秒断流宽限时自动标为 `skipped`；`/files/received` 是接收端验证缓存后的自报回执，不要求出示文件密钥，不能单独构成已阅读证明。
-- **服务端与本机独立清理**：
-  - Go 在传输终结且无在途读写后删除票据与密文块，终态元数据通常保留 5 分钟后回收；成员自助删号时触发器也会同步清理其上传的附件及接收行；服务重启立即终结所有旧传输。
-  - Apple 将密文、片段与加密缩略图存于排除系统备份的 `ChirpRoomAttachments` 缓存目录，文件密钥仅存本次入房内存；离开房间或点「清空全部附件缓存」即清密钥并删缓存，需要长期保留的文件请务必在离房前另存导出。
+记录的认证数据没有轮号，所以换钥后仍能核验原来的密文。文件名、类型和完整摘要由发送描述那一轮的聊天保护。收到描述的成员都持有同一份文件密钥。仅凭文件和标签无法向第三人证明发送者，详见[可否认性](/reference/deniability)。
 
----
-
-**参考源码**：[`internal/store/attachments.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/attachments.go) · [`internal/httpapi/attachments.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/attachments.go) · [`internal/httpapi/transfers.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/transfers.go) · [`Client/apple/Shared/AttachmentCrypto.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCrypto.swift) · [`Client/apple/Shared/AttachmentBandwidth.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentBandwidth.swift)
+[名单摘要](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RoomIdentity.swift) · [描述和记录](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AttachmentCrypto.swift) · [共用测试向量](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor)

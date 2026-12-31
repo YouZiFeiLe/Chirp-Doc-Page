@@ -1,0 +1,91 @@
+Chirp  ·  2026-12-31 UTC  ·  local functional checks / 本地功能检查
+https://github.com/YouZiFeiLe/Chirp/commit/8dcbd9fcc4835536c38b27ce84103a1b42ba11c7
+
+Selected output only. Local paths, test sites and device IDs omitted.
+摘录仅保留检查结果，省略本机路径、测试站点和设备标识。
+
+[Go · race · selected packages / 部分包]
+ok  	./internal/group	2.782s
+ok  	./internal/httpapi	77.880s
+ok  	./internal/store	30.663s
+ok  	./internal/testv6	1188.290s
+
+[Go · selected integration cases / 部分联调用例]
+--- PASS: TestGatewayProfile (1.90s)
+--- PASS: TestContentAcrossAdmission (6.38s)
+--- PASS: TestTenMemberRoomSimulation (195.21s)
+--- PASS: TestFormalSASRelay (3.33s)
+--- PASS: TestWaitingAcrossScheduledRotations (130.87s)
+--- PASS: TestFormalDepartureWhileWaiting (15.77s)
+--- PASS: TestFormalRotationWithWaitingEntries (66.25s)
+
+[Rust · locked]
+test result: ok. 104 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.31s
+
+[Swift]
+✔ Test run with 296 tests in 10 suites passed after 17.678 seconds.
+
+[Peer test environment / 三端进程测试环境]
+openjdk 27.0.1.1 2026-11-17
+go version go1.27.5 darwin/arm64
+rustc 1.101.0 (4fe83d837 2026-12-22)
+swift-driver version: 1.168.6 Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+
+[Peers · synthetic frames / 三端进程与测试帧]
+OK (127 tests)
+PASS Swift, Windows engine and Android JVM, 3 verified pairs, 6 directions, 100 rotations
+
+[macOS + iOS Simulator · authorization / 登录和授权]
+✔ Test run with 62 tests in 4 suites passed after 132.388 seconds.
+Executed 12 tests, with 0 failures (0 unexpected) in 431.329 (431.367) seconds
+✔ Test run with 68 tests in 4 suites passed after 206.764 seconds.
+iOS restored the background login after 2s of tunnel loss without Face ID
+iOS restored the background login after 62s of tunnel loss without Face ID
+iOS restored the background login after tunnel loss and authorization expiry without Face ID
+
+[macOS + iOS Simulator · Docker · admission / 入房]
+macOS PASS Stage 5 [0, 2, 3, 4, 5, 6, 7, 8, 9]
+macOS ** TEST EXECUTE SUCCEEDED **
+iOS PASS Stage 5 [1]
+iOS ** TEST EXECUTE SUCCEEDED **
+
+[macOS + iOS Simulator · Docker · transfers / 文件收发]
+macOS PASS chat and two-chunk Apple upload across live 3->4, both original recipients verified, visitor denied
+macOS PASS waiting across two scheduled rotations, six decoded paths, chat, files, withdrawal and stream loss
+macOS PASS ten admitted, ten LiveKit sessions over /room/signal [0, 2, 3, 4, 5, 6, 7, 8, 9]
+macOS PASS 100 MiB SHA-384, catalog/state/events, 9 verified receipts
+macOS PASS Stage 5 [0, 2, 3, 4, 5, 6, 7, 8, 9]
+macOS ** TEST EXECUTE SUCCEEDED **
+iOS PASS ten admitted, ten LiveKit sessions over /room/signal [1]
+iOS PASS iOS Range resumed at 1114112 bytes, full 100 MiB plaintext verified
+iOS PASS Stage 5 [1]
+iOS ** TEST EXECUTE SUCCEEDED **
+
+[Five-member room · one rejoin / 五人房重进一次]
+macOS Measured five-member departure cycles 1 worst 0.01858825 seconds >= 100 ms 0 >= 1 s 0
+macOS Measured five-member rejoin cycles 1 worst 0.012830375 seconds >= 100 ms 0 >= 1 s 0
+macOS PASS Stage 5 [0, 2, 3, 4]
+macOS ** TEST EXECUTE SUCCEEDED **
+iOS PASS Stage 5 [1]
+iOS ** TEST EXECUTE SUCCEEDED **
+
+[Android · Chirp-Android-2027.1.1.1-release.apk]
+SHA-256 e347b157c0075805e5c792578303c0bd67fec533ed984d73b3a1bed2b283a34e
+
+[apksigner]
+Verified using v3 scheme (APK Signature Scheme v3): true
+
+[LF checkout / LF 工作树]
+Android check failed: modified packaged license assets/ThirdPartyNotices.txt
+
+[Line endings / 换行符]
+APK    Content after LF normalization / 统一为 LF 后的正文    Asset
+CRLF   equal    assets/ThirdPartyNotices.txt
+CRLF   equal    assets/licenses/RNNoise-LICENSE.txt
+CRLF   equal    assets/licenses/livekit/LICENSE
+LF     equal    assets/licenses/webrtc/LICENSE
+LF     equal    assets/licenses/webrtc/PATENTS
+CRLF   equal    assets/licenses/AndroidNotices.txt
+
+[Rechecked with matching line endings only / 使用与 APK 一致的换行符后复查]
+PASS Chirp-Android-2027.1.1.1-release.apk contains the original panoramas, uncompressed room cues and bundled licenses

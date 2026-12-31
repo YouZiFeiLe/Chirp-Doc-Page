@@ -1,169 +1,127 @@
 import type { DefaultTheme } from 'vitepress'
 
-export const zhSidebar: DefaultTheme.SidebarItem[] = [
-  { text: '文档首页', link: '/' },
-  { text: '开发者留言', link: '/developer-note' },
-  { text: '隐私与官方商店分发', link: '/privacy' },
-  { text: '合规与法律声明', link: '/compliance' },
+type Entry = [path: string, zh: string, en: string]
+type Group = { title: [string, string]; open?: boolean; pages: Entry[] }
+
+const groups: Group[] = [
   {
-    text: '成员指南',
-    collapsed: false,
-    items: [
-      { text: '第一次通话', link: '/guide/first-call' },
-      { text: '客户端安装与平台', link: '/guide/clients' },
-      { text: '设备配对、恢复与注销', link: '/guide/devices' },
-      { text: '聊天、文件与换钥明细', link: '/guide/chat' },
-      { text: '音频调校与个人资料', link: '/guide/audio-and-profile' },
+    title: ['使用 Chirp', 'Using Chirp'],
+    open: true,
+    pages: [
+      ['/guide/gallery', '看看客户端', 'App gallery'],
+      ['/guide/clients', '安装与更新', 'Install and update'],
+      ['/guide/first-call', '第一次通话', 'Your first call'],
+      ['/guide/rooms-and-friends', '房间与好友核验', 'Rooms and friends'],
+      ['/guide/chat', '聊天与传文件', 'Chat and share files'],
+      ['/guide/audio-and-profile', '声音与个人资料', 'Audio and profile'],
+      ['/guide/devices', '换设备、恢复与注销', 'Devices and recovery'],
+      ['/guide/help', '遇到问题怎么办', 'Get help'],
     ],
   },
   {
-    text: '部署与运维',
-    collapsed: false,
-    items: [
-      { text: '从零部署 V6', link: '/hosting/' },
-      { text: '已有 Nginx 和证书', link: '/hosting/existing-nginx' },
-      { text: '内置 Nginx · HTTP-01', link: '/hosting/http-01' },
-      { text: '内置 Nginx · DNS-01', link: '/hosting/dns-01' },
-      { text: '验收与首位管理员', link: '/hosting/verification' },
-      { text: '应用内空间管理', link: '/hosting/admin-console' },
-      { text: '独立体验与送审站点', link: '/hosting/app-review' },
-      { text: '升级、换证与灾备恢复', link: '/hosting/maintenance' },
-      { text: '命令、配置与数据目录', link: '/hosting/operations' },
-      { text: '故障排查', link: '/hosting/troubleshooting' },
+    title: ['管理自己的站点', 'Run a site'],
+    open: true,
+    pages: [
+      ['/hosting/', '用 Docker 快速部署', 'Quick setup with Docker'],
+      ['/hosting/verification', '生成邀请与开通管理员', 'Invites and first admin'],
+      ['/hosting/admin-console', '审批、房间与维护', 'Approvals and rooms'],
+      ['/hosting/renewal', '每年更换在线证书', 'Renew site certificate'],
+      ['/hosting/maintenance', '升级、备份与迁机', 'Upgrades and backups'],
+      ['/hosting/troubleshooting', '服务器排错', 'Server troubleshooting'],
+      ['/hosting/operations', '命令、配置与端口', 'Commands and ports'],
     ],
   },
   {
-    text: '客户端实现与设计',
-    collapsed: false,
-    items: [
-      { text: '海盐设计与共享内核', link: '/clients/shared-and-design' },
-      { text: 'Apple（macOS / iOS）', link: '/clients/apple' },
-      { text: 'Android 客户端', link: '/clients/android' },
-      { text: 'Windows 客户端', link: '/clients/windows' },
+    title: ['更多部署方式', 'Deployment options'],
+    pages: [
+      ['/hosting/http-01', '自动证书 · HTTP-01', 'HTTPS with HTTP-01'],
+      ['/hosting/dns-01', '自动证书 · DNS-01', 'HTTPS with DNS-01'],
+      ['/hosting/existing-nginx', '接入已有 Nginx', 'Existing Nginx'],
+      ['/hosting/manual', '离线初始化与源码部署', 'Offline and source setup'],
+      ['/hosting/app-review', '独立体验与审核站', 'Demo and review sites'],
     ],
   },
   {
-    text: '架构、协议与安全',
-    collapsed: false,
-    items: [
-      { text: '系统架构与后量子隧道', link: '/reference/architecture' },
-      { text: 'V6 后量子端到端加密', link: '/reference/e2ee-v6' },
-      { text: '可否认性设计', link: '/reference/deniability' },
-      { text: '加密边界与泄露影响', link: '/reference/security' },
-      { text: '安全扫描与加密链路评估', link: '/reference/security-audit' },
-      { text: '站点 PKI、设备信任与同步', link: '/reference/identity-and-pki' },
-      { text: 'V6 接口与原生 ABI 参考', link: '/reference/api' },
-      { text: '房间附件传输规范', link: '/reference/attachments' },
-      { text: '恢复与根备份格式（v2）', link: '/reference/chirpkey' },
-      { text: '诊断日志与 .chirplog', link: '/reference/chirplog' },
-      { text: '客户端错误码', link: '/reference/error-codes' },
+    title: ['设计与实现', 'Design and clients'],
+    pages: [
+      ['/reference/decisions', '设计选择与取舍', 'Design decisions'],
+      ['/clients/shared-and-design', '共享核心与界面设计', 'Shared core and design'],
+      ['/clients/apple', 'macOS、iPhone 与 iPad', 'Mac, iPhone and iPad'],
+      ['/clients/android', 'Android 客户端', 'Android client'],
+      ['/clients/windows', 'Windows 客户端', 'Windows client'],
     ],
   },
   {
-    text: '参与开发',
-    collapsed: true,
-    items: [
-      { text: '服务端构建与协议回归', link: '/development/building' },
-      { text: '各平台客户端构建', link: '/development/clients' },
-      { text: '跨端联调与人工验收', link: '/development/testing' },
+    title: ['架构与安全', 'Architecture and privacy'],
+    pages: [
+      ['/reference/architecture', '从客户端到服务器', 'From app to server'],
+      ['/reference/identity-and-pki', '站点与设备身份', 'Site and device identity'],
+      ['/reference/e2ee-v6', '房间的端到端加密', 'Room encryption'],
+      ['/reference/attachments', '附件传输原理', 'File transfers'],
+      ['/reference/deniability', '消息来源与可否认性', 'Message deniability'],
+      ['/reference/security', '安全边界与风险', 'Security boundaries'],
+      ['/reference/security-audit', '安全检查与证据', 'Checks and evidence'],
     ],
   },
   {
-    text: '更新日志',
-    collapsed: false,
-    items: [
-      { text: '版本发布概览', link: '/changelog/' },
-      { text: '2026.12.29.B1-alpha · DTLS 1.3 后量子与四端完善', link: '/changelog/2026-12-29-v6-dtls-pq-and-clients' },
-      { text: '2026.12.24.B1-alpha · 房间安全 v1 与无感换轮', link: '/changelog/2026-12-24-v6-room-security' },
-      { text: '2026-12-13 · V6 全面后量子重构', link: '/changelog/2026-12-13-v6' },
-      { text: '[V5 归档] 2026.12.6.B1-alpha', link: '/changelog/2026-12-06-b1-alpha' },
-      { text: '[V5 归档] 2026.12.2.N5-alpha', link: '/changelog/2026-12-02-n5-alpha' },
-      { text: '[V5 归档] 2026.11.29-2', link: '/changelog/2026-11-29-2' },
-      { text: '[V5 归档] 2026.11.27-1', link: '/changelog/2026-11-27-1' },
+    title: ['开发与参考', 'Development and reference'],
+    pages: [
+      ['/development/building', '构建服务端', 'Build the server'],
+      ['/development/clients', '构建客户端', 'Build the apps'],
+      ['/development/testing', '跨端测试清单', 'Integration tests'],
+      ['/reference/api', '接口与原生调用', 'API and native calls'],
+      ['/reference/chirpkey', '恢复文件与根备份', 'Recovery file formats'],
+      ['/reference/chirplog', '诊断日志与 .chirplog', 'Diagnostic logs'],
+      ['/reference/error-codes', '查询错误码', 'Error lookup'],
+    ],
+  },
+  {
+    title: ['版本记录', 'Version history'],
+    pages: [
+      ['/changelog/', '更新日志', 'Changelog'],
+      ['/changelog/2027-01-01-b1-beta', '2027.1.1.B1-beta', '2027.1.1.B1-beta'],
+      ['/changelog/2026-12-24-v6-room-security', '2026.12.24.B1-alpha', '2026.12.24.B1-alpha'],
+      ['/changelog/2026-12-13-v6', '2026.12.13 · V6 快照', '2026.12.13 · V6 snapshot'],
+      ['/changelog/2026-12-06-b1-alpha', '2026.12.6.B1-alpha', '2026.12.6.B1-alpha'],
+      ['/changelog/2026-12-02-n5-alpha', '2026.12.2.N5-alpha', '2026.12.2.N5-alpha'],
+      ['/changelog/2026-11-29-2', '2026.11.29-2', '2026.11.29-2'],
+      ['/changelog/2026-11-27-1', '2026.11.27-1', '2026.11.27-1'],
+      ['/changelog/2026-11-24-1', '2026.11.24-1', '2026.11.24-1'],
     ],
   },
 ]
 
-export const enSidebar: DefaultTheme.SidebarItem[] = [
-  { text: 'Overview', link: '/en/' },
-  { text: 'Developer’s Note', link: '/en/developer-note' },
-  { text: 'Privacy & Store Distribution', link: '/en/privacy' },
-  { text: 'Compliance & Legal Notice', link: '/en/compliance' },
-  {
-    text: 'Member Guide',
-    collapsed: false,
-    items: [
-      { text: 'First Call', link: '/en/guide/first-call' },
-      { text: 'Clients & Platforms', link: '/en/guide/clients' },
-      { text: 'Devices, Recovery & Deletion', link: '/en/guide/devices' },
-      { text: 'Chat, Files & Rotation', link: '/en/guide/chat' },
-      { text: 'Audio & Profile', link: '/en/guide/audio-and-profile' },
-    ],
-  },
-  {
-    text: 'Self-Hosting & Ops',
-    collapsed: false,
-    items: [
-      { text: 'Getting Started (V6)', link: '/en/hosting/' },
-      { text: 'Existing Nginx & Certs', link: '/en/hosting/existing-nginx' },
-      { text: 'Bundled Nginx · HTTP-01', link: '/en/hosting/http-01' },
-      { text: 'Bundled Nginx · DNS-01', link: '/en/hosting/dns-01' },
-      { text: 'Verification & First Admin', link: '/en/hosting/verification' },
-      { text: 'In-App Space Management', link: '/en/hosting/admin-console' },
-      { text: 'Independent Demo / Review Site', link: '/en/hosting/app-review' },
-      { text: 'Upgrades, Rotation & Recovery', link: '/en/hosting/maintenance' },
-      { text: 'CLI, Config & Data Layout', link: '/en/hosting/operations' },
-      { text: 'Troubleshooting', link: '/en/hosting/troubleshooting' },
-    ],
-  },
-  {
-    text: 'Client Architecture',
-    collapsed: false,
-    items: [
-      { text: 'Salt Design & Shared Core', link: '/en/clients/shared-and-design' },
-      { text: 'Apple (macOS / iOS)', link: '/en/clients/apple' },
-      { text: 'Android Client', link: '/en/clients/android' },
-      { text: 'Windows Client', link: '/en/clients/windows' },
-    ],
-  },
-  {
-    text: 'Architecture & Security',
-    collapsed: false,
-    items: [
-      { text: 'Architecture & PQ Tunnel', link: '/en/reference/architecture' },
-      { text: 'V6 Post-Quantum E2EE', link: '/en/reference/e2ee-v6' },
-      { text: 'Cryptographic Deniability', link: '/en/reference/deniability' },
-      { text: 'Security Boundaries & Impact', link: '/en/reference/security' },
-      { text: 'Security Audit & E2EE Review', link: '/en/reference/security-audit' },
-      { text: 'Site PKI, Devices & Sync', link: '/en/reference/identity-and-pki' },
-      { text: 'V6 API & Native ABI Reference', link: '/en/reference/api' },
-      { text: 'Attachment Transport Spec', link: '/en/reference/attachments' },
-      { text: '.chirpkey & .chirproot (v2)', link: '/en/reference/chirpkey' },
-      { text: 'Diagnostics & .chirplog', link: '/en/reference/chirplog' },
-      { text: 'Client Error Codes', link: '/en/reference/error-codes' },
-    ],
-  },
-  {
-    text: 'Development',
-    collapsed: true,
-    items: [
-      { text: 'Server Build & Protocol Tests', link: '/en/development/building' },
-      { text: 'Native Client Builds', link: '/en/development/clients' },
-      { text: 'Integration & Manual QA', link: '/en/development/testing' },
-    ],
-  },
-  {
-    text: 'Changelog',
-    collapsed: false,
-    items: [
-      { text: 'Release Overview', link: '/en/changelog/' },
-      { text: '2026.12.29.B1-alpha · DTLS 1.3 Hybrid PQ & Clients', link: '/en/changelog/2026-12-29-v6-dtls-pq-and-clients' },
-      { text: '2026.12.24.B1-alpha · Room Security v1 & Rotation', link: '/en/changelog/2026-12-24-v6-room-security' },
-      { text: '2026-12-13 · V6 Full Post-Quantum Overhaul', link: '/en/changelog/2026-12-13-v6' },
-      { text: '[V5 Archive] 2026.12.6.B1-alpha', link: '/en/changelog/2026-12-06-b1-alpha' },
-      { text: '[V5 Archive] 2026.12.2.N5-alpha', link: '/en/changelog/2026-12-02-n5-alpha' },
-      { text: '[V5 Archive] 2026.11.29-2', link: '/en/changelog/2026-11-29-2' },
-      { text: '[V5 Archive] 2026.11.27-1', link: '/en/changelog/2026-11-27-1' },
-    ],
-  },
+function sidebar(english: boolean): DefaultTheme.SidebarItem[] {
+  const entry = ([path, zh, en]: Entry) => ({
+    text: english ? en : zh, link: (english ? '/en' : '') + path,
+  })
+  return [
+    entry(['/', '知识库首页', 'Documentation home']),
+    ...groups.map(({ title, open, pages }) => ({
+      text: title[english ? 1 : 0],
+      collapsed: !open,
+      items: pages.map(entry),
+    })),
+    entry(['/developer-note', '开发者留言', 'Developer’s note']),
+    entry(['/privacy', '隐私与分发', 'Privacy and distribution']),
+    entry(['/compliance', '合规与使用说明', 'Compliance and use']),
+  ]
+}
+
+export const zhSidebar = sidebar(false)
+export const enSidebar = sidebar(true)
+
+export const zhNav: DefaultTheme.NavItem[] = [
+  { text: '第一次通话', link: '/guide/first-call' },
+  { text: '搭建站点', link: '/hosting/' },
+  { text: '生成邀请', link: '/hosting/verification#invite' },
+  { text: '每年换证', link: '/hosting/renewal' },
+  { text: '更新日志', link: '/changelog/' },
+]
+export const enNav: DefaultTheme.NavItem[] = [
+  { text: 'First call', link: '/en/guide/first-call' },
+  { text: 'Host', link: '/en/hosting/' },
+  { text: 'Invite', link: '/en/hosting/verification#invite' },
+  { text: 'Renew', link: '/en/hosting/renewal' },
+  { text: 'Changelog', link: '/en/changelog/' },
 ]

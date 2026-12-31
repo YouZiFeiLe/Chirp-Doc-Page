@@ -1,8 +1,9 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
+updatedAt: '2027-01-01T01:27:34+08:00'
 title: Chirp V6 知识库
 titleTemplate: false
+description: "在 Mac 和 iPhone 上看看 Chirp。收到邀请就试试第一次通话，想自己开站可以从 Docker 部署、邀请和每年换证开始。还有语音、文字和文件的交互示意图。"
 aside: false
 prev: false
 next: false
@@ -10,59 +11,52 @@ pageClass: docs-overview
 ---
 
 <script setup>
-import { ArrowRight, Info, Scale } from '@lucide/vue'
+import EditorialCredit from './.vitepress/theme/components/EditorialCredit.vue'
+import AskChirp from './.vitepress/theme/components/AskChirp.vue'
+import HomeWelcome from './.vitepress/theme/components/HomeWelcome.vue'
 import SourceEdition from './.vitepress/theme/components/SourceEdition.vue'
+import ClientGallery from './.vitepress/theme/components/ClientGallery.vue'
 import DocumentDirectory from './.vitepress/theme/components/DocumentDirectory.vue'
 </script>
 
-# Chirp V6 知识库
+<HomeWelcome />
 
-<SourceEdition />
+<EditorialCredit />
 
-<div class="salt-hero">
-  <p class="salt-hero-eyebrow">Chirp V6 · 全链路后量子端到端加密</p>
-  <h2 class="salt-hero-title">和朋友，放心聊<span class="accent-dot">。</span></h2>
-  <p class="salt-hero-desc">为熟人小圈子打造的端到端加密语音房间。</p>
-  <div class="salt-hero-pills">
-    <span>ML-KEM-1024 · ML-DSA-87</span>
-    <span>DTLS 1.3 X25519MLKEM768</span>
-    <span>OpenMLS 0x0022</span>
-    <span>60s 同名单无感换钥</span>
-    <span>16 层逐帧语音棘轮</span>
-  </div>
-</div>
+<AskChirp />
 
-<div class="compliance-banner" role="region" aria-label="合规与法律声明">
-  <div class="compliance-banner-body">
-    <Scale class="compliance-banner-icon" :size="20" aria-hidden="true" />
-    <div>
-      <p class="compliance-banner-title">合规与法律声明（COMPLIANCE.md）</p>
-      <p class="compliance-banner-desc">Chirp 是以技术分享为目的的开源项目，作者不运营任何公开通信服务、不提供持续技术支持、不获取收入或对价。使用、复制、分发、修改或部署本项目前，请务必阅读完整合规声明与<a href="/privacy">隐私说明</a>。</p>
-    </div>
-  </div>
-  <a class="compliance-banner-cta" href="/compliance">
-    <span>阅读完整声明</span>
-    <ArrowRight :size="16" aria-hidden="true" />
-  </a>
-</div>
+<SourceEdition overview />
 
-<div class="reader-note" role="note">
-<div class="reader-note-item">
-<Info class="note-icon" :size="17" aria-hidden="true" />
+## 先看看客户端 {#gallery}
 
-**拿到服务器连接码准备加入？** 直接阅读[第一次通话](/guide/first-call)：核对站点根指纹、保存系统生成的 `.chirpkey` 恢复文件与 20 位随机恢复密码，获批后无需房外提前加好友即可直接入房通话，并随时在房内补做三组数字核验。
+<ClientGallery />
+
+<div class="overview-caption">
+
+点图可以放大。Mac 和 iPhone 模拟器分别演示了不同的场景，昵称、对话和核验数字都是示例。「空间管理」和「管理」仅管理员可见。[单独打开图集](/guide/gallery)
 
 </div>
-<div class="reader-note-item">
-<Info class="note-icon" :size="17" aria-hidden="true" />
 
-**打算自己部署一台 V6 站点？** 从[从零部署 V6](/hosting/)开始，通过 `sh deploy/start.sh` 一键完成离线根初始化并引导首位管理员；若需搭建独立送审或体验站，可继续查看[独立体验与送审站点](/hosting/app-review)。
+## 一句「周六见」怎么传到朋友那里？ {#inside}
 
-</div>
-</div>
+假设房间里还有两位朋友。切换下图的「说句话」「发消息」和「传文件」，看看声音、文字和照片各走哪条路。
 
 <HomeArchitectureShowcase />
 
-## 文档目录
+<div class="overview-links">
+
+[站点怎样工作](/reference/architecture)
+[通话为什么要换钥](/reference/e2ee-v6#rotation)
+[设计选择与取舍](/reference/decisions)
+
+</div>
+
+## 按主题找文档 {#directory}
 
 <DocumentDirectory />
+
+**准备自己开站？** 在信任的服务器上用[预构建镜像启动](/hosting/)，妥善保管站点根备份，再[开通首位管理员](/hosting/verification#bootstrap)。已有站点先读[升级说明](/hosting/maintenance)。
+
+Chirp 是开源软件。项目提供代码和文档，站点由部署者独立运营。使用、部署或分发前，请阅读[隐私说明](/privacy)、[合规指南](/compliance)、[项目声明](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/COMPLIANCE.md)和[许可](https://github.com/YouZiFeiLe/Chirp/blob/main/LICENSE)。
+
+<DocUpdatedMeta />

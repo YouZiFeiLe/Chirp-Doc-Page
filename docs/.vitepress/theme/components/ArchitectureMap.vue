@@ -1,87 +1,96 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useData } from 'vitepress'
-import { ChevronRight } from '@lucide/vue'
+import { useData, withBase } from 'vitepress'
+import { GlobeLock, LockKeyhole, MessageCircle, Server } from '@lucide/vue'
+import DiagramPanel from './DiagramPanel.vue'
 
 const { lang } = useData()
-const isEn = computed(() => lang.value.startsWith('en'))
-
-const flows = computed(() =>
-  isEn.value
-    ? [
-        {
-          name: 'PQ TLS 1.3 Tunnel',
-          stops: ['Client rustls', 'Nginx WSS /v6/tunnel', 'Go crypto/tls (ML-KEM-1024)', 'Inner HTTP/2 + SQLite 102'],
-          detail:
-            'After verifying /.well-known/chirp/v6 against the pinned root fingerprint, client and Go complete an inner ML-KEM-1024 + ML-DSA-87 TLS 1.3 handshake over WebSocket, pin chirp-room-security-v1 via POST /session/profile, and multiplex deterministic CBOR requests on HTTP/2.',
-        },
-        {
-          name: 'Real-Time Voice',
-          stops: ['Opus + Voice Tree Leaf Key', '7882/UDP Direct', 'LiveKit SFU', 'Receiver Frame Auth & Decode'],
-          detail:
-            'Voice signaling runs inside the PQ tunnel (/room/signal → internal livekit:7880), while actual Opus audio travels directly over 7882/UDP. Under chirp-voice-tree-v2, each frame consumes one leaf key from a 16-level HKDF-SHA384 tree (+30B overhead) and routine 60s rekeys hand over seamlessly.',
-        },
-        {
-          name: 'Ephemeral Chat',
-          stops: ['Sender Chat Chain + Pairwise MAC', 'Inner POST /room/group/chat', 'Go Event Stream', 'Recipient MAC + GCM Verify'],
-          detail:
-            'Each text or file descriptor encrypts once with a per-message symmetric key and carries a separate 32-byte HMAC-SHA384 tag per recipient derived from pairwise pqKK secrets—giving in-session authenticity without long-term author signatures.',
-        },
-        {
-          name: 'Encrypted Files',
-          stops: ['Random 32B Key + 256 KiB Records', 'Key in Chat Descriptor', '1 MiB HTTPS Chunks + Ticket', 'Receiver Verify & Save'],
-          detail:
-            'File keys and optional encrypted thumbnails (≤6 KiB) ride in a type-1 chat descriptor locked to the current admitted roster; ciphertext chunks transfer over outer HTTPS with single-use HMAC Bearer tickets within a 15-minute window.',
-        },
-      ]
-    : [
-        {
-          name: '后量子 TLS 1.3 隧道',
-          stops: ['客户端 rustls', 'Nginx WSS /v6/tunnel', 'Go crypto/tls (ML-KEM-1024)', '内层 HTTP/2 + SQLite 102'],
-          detail:
-            '客户端先核对 /.well-known/chirp/v6 与已锚定的站点根指纹，随后在 WebSocket 内完成 ML-KEM-1024 + ML-DSA-87 的 TLS 1.3 握手，首包经 POST /session/profile 锁定 chirp-room-security-v1 应用协议，再并发收发确定性 CBOR 请求与事件流。',
-        },
-        {
-          name: '实时语音',
-          stops: ['Opus + 语音密钥树叶密钥', '7882/UDP 直连', 'LiveKit SFU', '接收端逐帧验签与解码'],
-          detail:
-            '媒体信令经内层隧道 /room/signal 由 Go 转接内网 livekit:7880，实际语音直接走公网 7882/UDP。在 chirp-voice-tree-v2 下，每帧消耗 16 层 HKDF-SHA384 二叉树中的一把独立叶密钥（+30B），且同名单 60 秒换轮支持无感连续交接。',
-        },
-        {
-          name: '临时文字聊天',
-          stops: ['发送者消息链 + 逐人认证码', '内层 POST /room/group/chat', 'Go 房间事件流', '接收端验 MAC 与 GCM 解密'],
-          detail:
-            '文字与文件描述每条消耗一把对称密钥，仅为整组加密一次，再按两两 pqKK 秘密为每位接收者单独附加 32 字节 HMAC-SHA384 标签——接收者当场可信，事后无长期作者签名可向旁人证明。',
-        },
-        {
-          name: '加密附件与图片',
-          stops: ['随机 32B 密钥 + 256 KiB 记录', '密钥随聊天描述送达', '外层 HTTPS 1 MiB 凭票分块', '接收端全量校验并另存'],
-          detail:
-            '文件密钥与可选加密缩略图（≤6 KiB）随类型 1 聊天包发给预留时的正式成员名单；原件密文凭单次票据走外层 HTTPS 断点续传，自首次预留起限时 15 分钟。',
-        },
-      ],
-)
-
-const selected = ref(0)
+const en = computed(() => lang.value.startsWith('en'))
+const point = ref(0)
+const position = computed(() => [10, 36, 64, 90][point.value])
+const endpoint = computed(() => point.value === 0 || point.value === 3)
+const names = computed(() => en.value ? ['You', 'Proxy', 'Go', 'Pip'] : ['你', '反代', 'Go', '小满'])
+const descriptions = computed(() => en.value ? [
+  'You can read the draft. Your device encrypts the text for the active group, then puts the packet inside its tunnel to the site.',
+  'Nginx terminates the outer HTTPS connection. It sees the tunnel path and how much data passes through, but the inner request stays encrypted.',
+  'Go reads the request inside your tunnel and checks your room entry and round. It puts the encrypted chat packet on each recipient’s room stream. Each device has its own tunnel.',
+  'Pip’s device gets an event through its own tunnel, checks the sender, round, sequence and authentication tag, then displays the text. Other current recipients do the same.',
+] : [
+  '你能看到草稿。点发送后，设备先为当前成员加密正文，再把聊天包放进自己到站点的隧道。',
+  '外层 HTTPS 在 Nginx 结束。它看得到隧道入口和流量大小，里面发的是哪一种请求，仍然看不见。',
+  'Go 能读这条隧道里的请求，核对你的入房号和轮次，再把加密聊天包交给各收件人的房间事件流。每台设备都用自己的隧道。',
+  '小满的设备通过自己的隧道收到事件，检查发送方、轮次、序号和认证标签，再把正文显示出来。房里其他收件设备也是这样处理。',
+])
+const visible = computed(() => en.value
+  ? ['Your draft', 'On connection · GET /v6/tunnel', 'POST /room/group/chat', 'Pip’s chat']
+  : ['你的草稿', '建连时 · GET /v6/tunnel', 'POST /room/group/chat', '小满的聊天窗口'])
 </script>
 
 <template>
-  <figure class="architecture-map">
-    <fieldset class="flow-controls">
-      <legend class="visually-hidden">{{ isEn ? 'Select V6 data flow to inspect' : '选择要查看的 V6 数据流' }}</legend>
-      <label v-for="(flow, index) in flows" :key="flow.name">
-        <input v-model="selected" type="radio" name="chirp-data-flow" :value="index" />
-        <span>{{ flow.name }}</span>
-      </label>
-    </fieldset>
-    <div class="flow-body" aria-live="polite">
-      <ol class="flow-stops">
-        <li v-for="(stop, index) in flows[selected].stops" :key="stop">
-          <ChevronRight v-if="index" aria-hidden="true" :size="15" />
-          <span>{{ stop }}</span>
-        </li>
-      </ol>
-      <p>{{ flows[selected].detail }}</p>
+  <DiagramPanel v-model="point" :title="en ? 'Who can read this message?' : '这句话，谁能看懂？'"
+    :choices="en ? ['Sender', 'Nginx', 'Go server', 'Recipient'] : ['发送端', 'Nginx', 'Go 服务', '收件端']"
+    :note="descriptions[point]">
+    <div class="journey" aria-hidden="true">
+      <svg viewBox="0 0 500 84" preserveAspectRatio="none" focusable="false">
+        <path d="M50 36 H450" class="track" />
+        <path d="M50 36 H450" class="trail" pathLength="100" :style="{ strokeDasharray: ((position-10)*1.25) + ' 101' }" />
+        <path d="M110 31l6 5-6 5m136-10 6 5-6 5m136-10 6 5-6 5" class="heads" />
+      </svg>
+      <div v-for="(node,i) of names" :key="node" class="node" :class="{ current: i === point }" :style="{ left: [10,36,64,90][i] + '%' }">
+        <div>
+          <img v-if="i === 0 || i === 3" alt="" :src="withBase('/portraits/' + (i === 0 ? 'robin' : 'pip') + '.png')" loading="lazy" width="46" height="46" />
+          <GlobeLock v-else-if="i === 1" :size="23" />
+          <Server v-else :size="22" />
+        </div>
+        <b>{{ node }}</b>
+      </div>
     </div>
-  </figure>
+    <div class="envelope" :class="{ open: endpoint }">
+      <strong>{{ visible[point] }}</strong>
+      <div v-if="endpoint" class="bubble">
+        <MessageCircle :size="21" aria-hidden="true" />
+        {{ en ? 'Meet you at the door.' : '门口见。' }}
+      </div>
+      <div v-else class="opaque">
+        <div><LockKeyhole :size="18" aria-hidden="true" />
+          {{ point === 1 ? (en ? 'Encrypted tunnel request' : '隧道内的请求已加密') : (en ? 'Encrypted chat packet' : '聊天包里的正文已加密') }}
+        </div>
+        <svg viewBox="0 0 320 22" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <g v-for="(dash, i) in [5,3,7,4,6,4,7,4,3,5,6,4,6,3,7,5]" :key="i">
+            <rect :x="i*20" width="16" height="7" rx="2" :opacity="(i * 3 + point) % 5 * .16 + .18" />
+            <rect :x="i*20" y="13" :width="dash*2+2" height="7" rx="2" :opacity="(i + point) % 4 * .19 + .21" />
+          </g>
+        </svg>
+      </div>
+    </div>
+  </DiagramPanel>
 </template>
+<style scoped>
+.journey { position: relative; height: 98px; max-width: 510px; margin: 0 auto 16px; }
+.journey > svg { width: 100%; position: absolute; inset: 0; height: 84px; fill: none; }
+path { vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-width: 2px; }
+.track { stroke: var(--vp-c-text-3); opacity: .48; stroke-dasharray: 3 4; }
+.trail { stroke: var(--vp-c-brand-1); stroke-width: 2.5px; }
+.heads { stroke: var(--vp-c-brand-1); stroke-linecap: round; }
+.node { display: grid; justify-items: center; position: absolute; top: 13px; transform: translateX(-50%); gap: 10px; color: var(--vp-c-text-2); }
+.node > div { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--vp-c-bg); box-shadow: inset 0 0 0 1px var(--doc-border); }
+.node img { border-radius: inherit; display: block; width: 100%; }
+.node b { font-size: 13px; font-weight: 520; white-space: nowrap; }
+.current { color: var(--vp-c-brand-1); }
+.current > div { outline: 2px solid currentColor; outline-offset: 3px; background: var(--doc-selected); }
+.current b { font-weight: 700; }
+.envelope { border: 1px solid var(--doc-border); border-radius: 12px; padding: 13px 16px 16px; background: var(--vp-c-bg); }
+.envelope strong { color: var(--vp-c-text-2); font-size: 13px; font-weight: 550; }
+.opaque, .bubble { margin-top: 7px; min-height: 86px; background: var(--doc-selected); color: var(--vp-c-brand-1); border-radius: 9px; padding: 12px 16px; display: grid; align-content: center; font-weight: 590; }
+.opaque > div, .bubble { display: flex; align-items: center; gap: 9px; }
+.bubble { font-size: 17px; background: var(--doc-success-bg); color: var(--doc-success); }
+.opaque > svg { margin-top: 10px; fill: currentColor; width: 100%; max-width: 360px; height: 22px; }
+.opaque div svg, .bubble svg { flex: none; }
+@container (max-width: 349px) {
+  .node { top: 17px; }
+  .node > div { width: 38px; height: 38px; }
+  .envelope { padding: 11px; }
+  .bubble, .opaque { font-size: 14px; padding: 11px; }
+}
+@media (prefers-reduced-motion: no-preference) { .trail { transition: stroke-dasharray .32s ease; } }
+</style>

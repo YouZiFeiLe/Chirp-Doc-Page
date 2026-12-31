@@ -1,0 +1,718 @@
+[
+  {
+    "zh": "隧道首包",
+    "en": "Start a tunnel",
+    "items": [
+      {
+        "path": "/session/profile",
+        "fields": "profile",
+        "limit": 32,
+        "zh": "声明 chirp-room-security-v1，等待原样回显，再发其他请求。",
+        "en": "Declare chirp-room-security-v1. Wait for an exact echo before any other request.",
+        "source": "internal/httpapi/server.go#L348"
+      }
+    ]
+  },
+  {
+    "zh": "申请、登录与删除账号",
+    "en": "Registration, login and deletion",
+    "items": [
+      {
+        "path": "/register",
+        "fields": "request, account, root, cert, name",
+        "limit": 262144,
+        "zh": "注册新账号，站点须已开放注册。保存申请号和指纹。",
+        "en": "Apply for a new account when registration is open. Keep the request ID and fingerprint.",
+        "source": "internal/httpapi/server.go#L604"
+      },
+      {
+        "path": "/recover",
+        "fields": "request, account, root, cert",
+        "limit": 262144,
+        "zh": "用原账号根申请登记新设备。关闭注册不影响恢复。",
+        "en": "Request a new device for the existing account root. Recovery works with registration closed.",
+        "source": "internal/httpapi/server.go#L604"
+      },
+      {
+        "path": "/request",
+        "fields": "request",
+        "limit": 262144,
+        "zh": "按原申请号查状态。提交结果不明时先查这里。",
+        "en": "Look up the original request ID. Check here first if submission was interrupted.",
+        "source": "internal/httpapi/server.go#L610"
+      },
+      {
+        "path": "/activate/challenge",
+        "fields": "account, device",
+        "limit": 262144,
+        "zh": "为已批准的新注册取激活挑战。",
+        "en": "Get an activation challenge after registration approval.",
+        "source": "internal/httpapi/server.go#L226"
+      },
+      {
+        "path": "/activate",
+        "fields": "mac, backup_confirmed=true",
+        "limit": 262144,
+        "zh": "激活账号。还要单独完成登录挑战。",
+        "en": "Activate the account. A separate login challenge follows.",
+        "source": "internal/httpapi/server.go#L253"
+      },
+      {
+        "path": "/login/challenge",
+        "fields": "account, device",
+        "limit": 262144,
+        "zh": "为当前隧道取新的登录挑战。",
+        "en": "Request a fresh login challenge for this tunnel.",
+        "source": "internal/httpapi/server.go#L226"
+      },
+      {
+        "path": "/login",
+        "fields": "mac, previous?, only_if_idle?",
+        "limit": 262144,
+        "zh": "普通登录会替换原登录。两种重连条件互斥。成功返回 32 字节 continuity 标记。",
+        "en": "Ordinary login replaces any prior login. The two reconnect conditions are mutually exclusive. Success returns a 32-byte continuity marker.",
+        "source": "internal/httpapi/server.go#L253"
+      },
+      {
+        "path": "/logout",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "结束本次登录，保留站点设备登记。",
+        "en": "End the current login. Keep the device registered.",
+        "source": "internal/httpapi/server.go#L242"
+      },
+      {
+        "path": "/account/delete/challenge",
+        "fields": "{}",
+        "limit": 128,
+        "zh": "为删除自己的站点账号申请一次性挑战。仅限当前隧道和本次登录，60 秒内有效，过期后重新申请。",
+        "en": "Get a single-use challenge to delete your account. Use it in the same tunnel and login within 60 seconds. Request another if it expires.",
+        "source": "internal/httpapi/server.go#L186"
+      },
+      {
+        "path": "/account/delete",
+        "fields": "mac",
+        "limit": 128,
+        "zh": "核对 200 和单字节 f6 回执。最后一位可用管理员无法自删。",
+        "en": "Check for 200 and a one-byte f6 receipt. The last available admin cannot delete their account.",
+        "source": "internal/httpapi/server.go#L186"
+      }
+    ]
+  },
+  {
+    "zh": "设备、授权与同步",
+    "en": "Devices, authorization and sync",
+    "items": [
+      {
+        "path": "/me",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "返回当前账号、设备、昵称和管理员标记。",
+        "en": "Read the current account, device, name and admin flag.",
+        "source": "internal/httpapi/server.go#L677"
+      },
+      {
+        "path": "/devices",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "列出本账号设备。这里的指纹是 48 字节串。",
+        "en": "List devices on this account. Fingerprints here are 48-byte strings.",
+        "source": "internal/httpapi/server.go#L686"
+      },
+      {
+        "path": "/revoke",
+        "fields": "device, statement",
+        "limit": 262144,
+        "zh": "提交签名声明，撤销本人另一台设备。",
+        "en": "Revoke another device on this account with a signed statement.",
+        "source": "internal/httpapi/server.go#L700"
+      },
+      {
+        "path": "/status/targets",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "流式读取站点授权目录。必须收齐终项并正常读到末尾。",
+        "en": "Read the authorization directory as a finite stream. Require its end item and clean EOF.",
+        "source": "internal/httpapi/server.go#L709"
+      },
+      {
+        "path": "/status",
+        "fields": "account, device, nonce",
+        "limit": 262144,
+        "zh": "用新的 32 字节随机挑战取得签名授权快照。",
+        "en": "Get a signed status snapshot with a fresh 32-byte challenge.",
+        "source": "internal/httpapi/server.go#L718"
+      },
+      {
+        "path": "/sync/get",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "读取加密好友表。初始 version 为 0，sealed 为 null。",
+        "en": "Read the encrypted trust store and version. The initial version is 0 and the value is null.",
+        "source": "internal/httpapi/server.go#L733"
+      },
+      {
+        "path": "/sync/put",
+        "fields": "version, sealed",
+        "limit": 262144,
+        "zh": "提交上次读到的版本号和新密文。409 时重新读取再编辑。",
+        "en": "Send the last version read and new ciphertext. On 409, read again before editing.",
+        "source": "internal/httpapi/server.go#L738"
+      }
+    ]
+  },
+  {
+    "zh": "资料和头像",
+    "en": "Profiles and avatars",
+    "items": [
+      {
+        "path": "/profiles",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "列出成员资料、资料版本和可选的头像版本。",
+        "en": "List member profiles with their revisions and optional avatar revisions.",
+        "source": "internal/httpapi/server.go#L744"
+      },
+      {
+        "path": "/profile/name",
+        "fields": "name",
+        "limit": 262144,
+        "zh": "更新自己的昵称，返回新资料。",
+        "en": "Change your name and get the updated profile.",
+        "source": "internal/httpapi/server.go#L749"
+      },
+      {
+        "path": "/profile/avatar",
+        "fields": "account, revision",
+        "limit": 262144,
+        "zh": "按头像版本取 PNG 字节串。",
+        "en": "Fetch PNG bytes for the specified avatar revision.",
+        "source": "internal/httpapi/server.go#L757"
+      },
+      {
+        "path": "/profile/avatar/set",
+        "fields": "image",
+        "limit": 262144,
+        "zh": "上传 240 × 240 像素 PNG，图片最多 240 KiB。",
+        "en": "Upload a 240 × 240 PNG up to 240 KiB.",
+        "source": "internal/httpapi/server.go#L766"
+      },
+      {
+        "path": "/profile/avatar/delete",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "删除自己的头像，返回新资料。",
+        "en": "Remove your avatar and get the updated profile.",
+        "source": "internal/httpapi/server.go#L778"
+      }
+    ]
+  },
+  {
+    "zh": "好友核验与本人配对",
+    "en": "Verification and device pairing",
+    "items": [
+      {
+        "path": "/sas/open",
+        "fields": "target, target_device, room_context / candidate",
+        "limit": 8192,
+        "zh": "房内邀请用第一组字段。配对时未登录的新机只传 candidate。",
+        "en": "Use the first set for a room invitation. A new device pairing before login sends only candidate.",
+        "source": "internal/httpapi/sas.go#L469"
+      },
+      {
+        "path": "/sas/join",
+        "fields": "id, room_context / id, hash",
+        "limit": 512,
+        "zh": "房内原样回传邀请方向。配对时旧机附候选材料摘要。",
+        "en": "Keep the original invitation direction in a room. For pairing, the existing device sends the candidate digest.",
+        "source": "internal/httpapi/sas.go#L510"
+      },
+      {
+        "path": "/sas/send",
+        "fields": "id, kind, wire",
+        "limit": 5120,
+        "zh": "按阶段中继 flight、tag 或配对专用的 claim。",
+        "en": "Relay a flight, tag or pairing-only claim at the matching stage.",
+        "source": "internal/httpapi/sas.go#L528"
+      },
+      {
+        "path": "/sas/next",
+        "fields": "id, watch?",
+        "limit": 256,
+        "zh": "省略 watch 取消息。核对数字时用 watch=true 监听会话结束，不取走消息。服务端最多等待 20 秒，客户端要留出接收响应的时间。收到 kind=\"wait\" 可再查，遇到 403 DENIED 就停止。",
+        "en": "Omit watch to receive messages. While comparing digits, watch=true monitors the end of the exchange without taking messages. The server waits up to 20 seconds. Allow time for the reply. Poll again on kind=\"wait\". Stop on 403 DENIED.",
+        "source": "internal/httpapi/sas.go#L541"
+      },
+      {
+        "path": "/sas/cancel",
+        "fields": "id",
+        "limit": 256,
+        "zh": "撤回邀请或终止自己参与的会话。",
+        "en": "Withdraw an invitation or end an exchange you joined.",
+        "source": "internal/httpapi/sas.go#L541"
+      },
+      {
+        "path": "/sas/decline",
+        "fields": "id",
+        "limit": 256,
+        "zh": "受邀人拒绝尚未接受的好友邀请。",
+        "en": "Decline a pending friend verification invitation as its recipient.",
+        "source": "internal/httpapi/sas.go#L502"
+      },
+      {
+        "path": "/pair",
+        "fields": "cert, box",
+        "limit": 262144,
+        "zh": "旧机登记子设备，取得 32 字节领取码。",
+        "en": "Register a child device from the existing one and obtain a 32-byte claim.",
+        "source": "internal/httpapi/server.go#L691"
+      },
+      {
+        "path": "/pair/pickup",
+        "fields": "claim",
+        "limit": 262144,
+        "zh": "新机领取证书链和加密材料。在领取期内可以重试。",
+        "en": "Collect the certificate chain and sealed material on the new device. Retriable during the pickup window.",
+        "source": "internal/httpapi/server.go#L620"
+      }
+    ]
+  },
+  {
+    "zh": "大厅、房间和信令",
+    "en": "Lobby, rooms and signaling",
+    "items": [
+      {
+        "path": "/state",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "取一次大厅快照，包含邀请和维护状态。",
+        "en": "Read one lobby snapshot including invitations and maintenance.",
+        "source": "internal/httpapi/server.go#L672"
+      },
+      {
+        "path": "/events",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "订阅大厅快照。每次用完整结果替换旧状态。",
+        "en": "Subscribe to lobby snapshots. Replace the whole view on each update.",
+        "source": "internal/httpapi/sessions.go#L46"
+      },
+      {
+        "path": "/room/preflight",
+        "fields": "room, password?, voice_profile",
+        "limit": 262144,
+        "zh": "检查能否申请入房，不占位置。",
+        "en": "Check eligibility to apply without taking a slot.",
+        "source": "internal/httpapi/sessions.go#L114"
+      },
+      {
+        "path": "/room/reserve",
+        "fields": "room, password?, voice_profile",
+        "limit": 262144,
+        "zh": "申请一个位置，直接返回文本入房号。等正式准入后再通信。",
+        "en": "Reserve a slot. Decode the entry ID as text. Wait for admission before communicating.",
+        "source": "internal/httpapi/sessions.go#L117"
+      },
+      {
+        "path": "/room/heartbeat",
+        "fields": "room, entry_id",
+        "limit": 262144,
+        "zh": "保留候场或正式位置，客户端通常约每两秒发送。",
+        "en": "Keep a waiting or admitted entry alive. Clients normally send this about every two seconds.",
+        "source": "internal/httpapi/sessions.go#L123"
+      },
+      {
+        "path": "/room/events",
+        "fields": "room, entry_id, platform?",
+        "limit": 262144,
+        "zh": "顺序接收状态、握手、切换和聊天。每个入房号限一条流。",
+        "en": "Read state, handshakes, switches and chat in order. One stream per entry.",
+        "source": "internal/httpapi/sessions.go#L135"
+      },
+      {
+        "path": "/room/signal",
+        "fields": "Chirp-Room, Chirp-Entry, Chirp-Media-SDK?",
+        "limit": 262144,
+        "zh": "正式入房后的双向信令。所列为请求头，正文是带长度前缀的帧。",
+        "en": "Duplex signaling after admission. Listed names are headers. The body contains length-prefixed frames.",
+        "source": "internal/httpapi/signal.go#L85"
+      },
+      {
+        "path": "/room/leave",
+        "fields": "room, entry_id",
+        "limit": 262144,
+        "zh": "撤回候场申请或离开房间。",
+        "en": "Withdraw a waiting request or leave the room.",
+        "source": "internal/httpapi/sessions.go#L125"
+      }
+    ]
+  },
+  {
+    "zh": "建组、轮换和聊天",
+    "en": "Group setup, rotation and chat",
+    "items": [
+      {
+        "path": "/room/group/state",
+        "fields": "room, entry_id",
+        "limit": 262144,
+        "zh": "读取当前房间快照。订阅事件之前也可以查。",
+        "en": "Read one room snapshot, even before subscribing to events.",
+        "source": "internal/group/hub.go#L713"
+      },
+      {
+        "path": "/room/group/report",
+        "fields": "room, entry_id, session, roster_revision, request_id, results",
+        "limit": 4096,
+        "zh": "订阅后报告与候场有关的设备资格。results 有 1 至 9 项，每项含 peer、device、seq 和 result。",
+        "en": "After subscribing, report eligibility for pending admission in 1 to 9 results, each with peer, device, seq and result.",
+        "source": "internal/group/waiting.go#L238"
+      },
+      {
+        "path": "/room/group/pair",
+        "fields": "room, entry_id, round, session, peer, flight, data",
+        "limit": 5120,
+        "zh": "向同一候选中的对端转交两两握手包。",
+        "en": "Relay a pairwise handshake packet to another entry in the candidate round.",
+        "source": "internal/group/hub.go#L727"
+      },
+      {
+        "path": "/room/group/abort",
+        "fields": "room, entry_id, round",
+        "limit": 262144,
+        "zh": "中止本次增员候选。要撤回入房申请，请用 /room/leave。",
+        "en": "Abort an add candidate. Use /room/leave to withdraw an entry.",
+        "source": "internal/group/hub.go#L784"
+      },
+      {
+        "path": "/room/group/offer",
+        "fields": "room, entry_id, round, data, package?",
+        "limit": 36864,
+        "zh": "发送提议。创建者省略 package，其他人提交最多 32 KiB 的一次性 KeyPackage。",
+        "en": "Submit an offer. The creator omits package. Others include a one-time KeyPackage up to 32 KiB.",
+        "source": "internal/group/round.go#L170"
+      },
+      {
+        "path": "/room/group/offers",
+        "fields": "room, entry_id, round",
+        "limit": 262144,
+        "zh": "收齐后按目标名单读取所有提议，核对自己提交的原文。",
+        "en": "Read all offers in target order once complete. Check your own bytes.",
+        "source": "internal/group/round.go#L198"
+      },
+      {
+        "path": "/room/group/consent",
+        "fields": "room, entry_id, round, data?",
+        "limit": 262144,
+        "zh": "按目标顺序排除自己，提交给其他人的同意标签。单人时省略 data。",
+        "en": "Send consent tags in target order, skipping yourself. Omit data when alone.",
+        "source": "internal/group/round.go#L207"
+      },
+      {
+        "path": "/room/group/consents",
+        "fields": "room, entry_id, round",
+        "limit": 262144,
+        "zh": "取其他设备发给本机的同意标签。",
+        "en": "Read the consent tags addressed to this device.",
+        "source": "internal/group/round.go#L223"
+      },
+      {
+        "path": "/room/group/packages",
+        "fields": "room, entry_id, round, peer",
+        "limit": 262144,
+        "zh": "创建者逐台读取其他设备的一次性 KeyPackage。",
+        "en": "As creator, fetch each other device’s KeyPackage in turn.",
+        "source": "internal/group/round.go#L226"
+      },
+      {
+        "path": "/room/group/publish",
+        "fields": "room, entry_id, round, data?",
+        "limit": 263168,
+        "zh": "创建者发布 Welcome，最多 256 KiB。单人也调用，省略 data。",
+        "en": "As creator, publish a Welcome up to 256 KiB. Call this even when alone, omitting data.",
+        "source": "internal/group/round.go#L237"
+      },
+      {
+        "path": "/room/group/welcome",
+        "fields": "room, entry_id, round",
+        "limit": 262144,
+        "zh": "其他设备取得 Welcome。尚未发布时返回 409。",
+        "en": "Fetch the Welcome as a non-creator. An early request gets 409.",
+        "source": "internal/group/round.go#L254"
+      },
+      {
+        "path": "/room/group/ready",
+        "fields": "room, entry_id, round, hash, data?, trust_boxes",
+        "limit": 4096,
+        "zh": "提交 48 字节确认摘要、就绪标签和核验报告。单人省略 data，仍传 trust_boxes=[]。",
+        "en": "Submit a 48-byte confirmation digest, readiness tags and verification reports. When alone, omit data and send trust_boxes=[].",
+        "source": "internal/group/round.go#L262"
+      },
+      {
+        "path": "/room/group/readies",
+        "fields": "room, entry_id, round, challenge?",
+        "limit": 4096,
+        "zh": "取发给自己的就绪材料。仅 rotate 必传 32 字节挑战。",
+        "en": "Fetch readiness data addressed to you. Only rotate requires the 32-byte challenge.",
+        "source": "internal/group/round.go#L289"
+      },
+      {
+        "path": "/room/group/accept",
+        "fields": "room, entry_id, round, hash, rotate_boxes?",
+        "limit": 4096,
+        "zh": "复核后确认同一摘要。仅 rotate 必传补充报告，单人轮换也要传 rotate_boxes=[]。",
+        "en": "Confirm the same digest after verification. Only rotate requires extra reports. Send rotate_boxes=[] for solo rotation.",
+        "source": "internal/group/round.go#L304"
+      },
+      {
+        "path": "/room/group/permit",
+        "fields": "room, entry_id, round, session, audio_boxes, trust_boxes",
+        "limit": 4096,
+        "zh": "用活动轮号申请或续订媒体许可。单人时两个数组都要传 []。",
+        "en": "Request or renew a media permit using the active round ID. Send both arrays as [] when alone.",
+        "source": "internal/group/hub.go#L729"
+      },
+      {
+        "path": "/room/group/chat",
+        "fields": "room, entry_id, round, data",
+        "limit": 17408,
+        "zh": "用活动轮号发送文字或附件描述，内部聊天包最多 16 KiB。",
+        "en": "Send text or a file description in the active round. The inner chat packet is at most 16 KiB.",
+        "source": "internal/group/hub.go#L731"
+      }
+    ]
+  },
+  {
+    "zh": "附件传输",
+    "en": "File transfers",
+    "items": [
+      {
+        "path": "/files/reserve",
+        "fields": "room, entry_id, id, round, size, sha384",
+        "limit": 262144,
+        "zh": "用活动轮号、密文大小与摘要预留，返回下一块上传票据。",
+        "en": "Reserve with the active round ID, ciphertext size and digest. Get a ticket for the next upload chunk.",
+        "source": "internal/httpapi/transfers.go#L59"
+      },
+      {
+        "path": "/files/ticket",
+        "fields": "room, entry_id, id, method, index?, range?",
+        "limit": 262144,
+        "zh": "取一张块票据。第 0 块省略 index，整块省略 range。",
+        "en": "Request a chunk ticket. Omit index for chunk zero and range for a whole chunk.",
+        "source": "internal/httpapi/transfers.go#L87"
+      },
+      {
+        "path": "/files/events",
+        "fields": "room, entry_id",
+        "limit": 262144,
+        "zh": "订阅目录修订号，收到通知后重读目录。",
+        "en": "Subscribe to catalog revisions and refresh the catalog after an update.",
+        "source": "internal/httpapi/transfers.go#L223"
+      },
+      {
+        "path": "/files/catalog",
+        "fields": "room, entry_id, id?",
+        "limit": 262144,
+        "zh": "列出本次入房可见的文件，或只查指定文件。",
+        "en": "List files visible to this entry, or look up a specific file.",
+        "source": "internal/httpapi/transfers.go#L45"
+      },
+      {
+        "path": "/files/state",
+        "fields": "room, entry_id, id",
+        "limit": 262144,
+        "zh": "读取文件状态和已提交块的摘要。",
+        "en": "Read file status and the digests of committed chunks.",
+        "source": "internal/httpapi/transfers.go#L92"
+      },
+      {
+        "path": "/files/pause",
+        "fields": "room, entry_id, id",
+        "limit": 262144,
+        "zh": "发送方暂停未完成的上传。",
+        "en": "Pause an unfinished upload as the sender.",
+        "source": "internal/httpapi/transfers.go#L108"
+      },
+      {
+        "path": "/files/complete",
+        "fields": "room, entry_id, id",
+        "limit": 262144,
+        "zh": "发送方确认所有块已上传，站点复核长度、块数与摘要。",
+        "en": "Finish the upload. The site checks the size, chunk count and digest.",
+        "source": "internal/httpapi/transfers.go#L113"
+      },
+      {
+        "path": "/files/cancel",
+        "fields": "room, entry_id, id",
+        "limit": 262144,
+        "zh": "取消未完成的上传。已经完成的文件不能撤回。",
+        "en": "Cancel an unfinished upload. A completed file can no longer be recalled.",
+        "source": "internal/httpapi/transfers.go#L108"
+      },
+      {
+        "path": "/files/received",
+        "fields": "room, entry_id, id, sha384",
+        "limit": 262144,
+        "zh": "原收件设备报告接收结果，附完整密文摘要。",
+        "en": "Report receipt from an original recipient with the full ciphertext digest.",
+        "source": "internal/httpapi/transfers.go#L106"
+      }
+    ]
+  },
+  {
+    "zh": "管理员查询",
+    "en": "Admin reads",
+    "items": [
+      {
+        "path": "/admin/settings",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "查看注册开关和维护窗口。",
+        "en": "Read registration settings and the maintenance window.",
+        "source": "internal/adminhttp/admin.go#L43"
+      },
+      {
+        "path": "/admin/requests",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "列出待审的注册和恢复申请。",
+        "en": "List registration and recovery requests awaiting review.",
+        "source": "internal/adminhttp/admin.go#L48"
+      },
+      {
+        "path": "/admin/members",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "按设备列出成员、指纹和禁用状态。",
+        "en": "List members by device, with fingerprints and restrictions.",
+        "source": "internal/adminhttp/admin.go#L50"
+      },
+      {
+        "path": "/admin/rooms",
+        "fields": "{}",
+        "limit": 262144,
+        "zh": "查看房间配置。/state 可查正式成员入房号。候场只显示人数和本人相关标记。",
+        "en": "Read room settings. Fetch /state for admitted entry IDs. Waiting entries have a count and an indicator for your own participation.",
+        "source": "internal/adminhttp/admin.go#L52"
+      }
+    ]
+  },
+  {
+    "zh": "管理员写入，须确认",
+    "en": "Admin writes with confirmation",
+    "items": [
+      {
+        "path": "/admin/registration",
+        "fields": "open",
+        "limit": 262144,
+        "zh": "开启或关闭新注册。关闭时显式传 false。",
+        "en": "Allow or close new registrations. Send false explicitly to close.",
+        "source": "internal/adminhttp/admin.go#L84"
+      },
+      {
+        "path": "/admin/approve",
+        "fields": "request, fingerprint",
+        "limit": 262144,
+        "zh": "批准与申请号和完整指纹相符的申请。",
+        "en": "Approve the request matching the ID and full fingerprint.",
+        "source": "internal/adminhttp/admin.go#L92"
+      },
+      {
+        "path": "/admin/reject",
+        "fields": "request, fingerprint",
+        "limit": 262144,
+        "zh": "拒绝所核对的这一份申请。",
+        "en": "Reject that specific request after checking it.",
+        "source": "internal/adminhttp/admin.go#L92"
+      },
+      {
+        "path": "/admin/reset-name",
+        "fields": "account",
+        "limit": 262144,
+        "zh": "为成员分配新的随机昵称。",
+        "en": "Assign a new random name to a member.",
+        "source": "internal/adminhttp/admin.go#L101"
+      },
+      {
+        "path": "/admin/ban-account",
+        "fields": "account",
+        "limit": 262144,
+        "zh": "永久禁用整个账号及其设备。",
+        "en": "Permanently disable the account and its devices.",
+        "source": "internal/adminhttp/admin.go#L101"
+      },
+      {
+        "path": "/admin/ban-device",
+        "fields": "account, device",
+        "limit": 262144,
+        "zh": "永久禁用指定账号的一台设备。",
+        "en": "Permanently disable one device on the specified account.",
+        "source": "internal/adminhttp/admin.go#L115"
+      },
+      {
+        "path": "/admin/room/kick",
+        "fields": "room, entry_id",
+        "limit": 262144,
+        "zh": "移除这一次候场或正式入房。",
+        "en": "Remove this waiting or admitted entry.",
+        "source": "internal/adminhttp/admin.go#L127"
+      },
+      {
+        "path": "/admin/room/create",
+        "fields": "name",
+        "limit": 262144,
+        "zh": "新建房间，返回配置。",
+        "en": "Create a room and return its settings.",
+        "source": "internal/adminhttp/admin.go#L145"
+      },
+      {
+        "path": "/admin/room/rename",
+        "fields": "room, name",
+        "limit": 262144,
+        "zh": "更改房间名称，返回新配置。",
+        "en": "Rename a room and return the new settings.",
+        "source": "internal/adminhttp/admin.go#L153"
+      },
+      {
+        "path": "/admin/room/description",
+        "fields": "room, description",
+        "limit": 262144,
+        "zh": "更新房间说明。留空恢复默认说明。",
+        "en": "Change the room description. Leave it blank to restore the default.",
+        "source": "internal/adminhttp/admin.go#L162"
+      },
+      {
+        "path": "/admin/room/password",
+        "fields": "room, password",
+        "limit": 262144,
+        "zh": "设置密码。已有的候场预留失效。",
+        "en": "Set a password. Existing waiting reservations lapse.",
+        "source": "internal/adminhttp/admin.go#L171"
+      },
+      {
+        "path": "/admin/room/clear-password",
+        "fields": "room",
+        "limit": 262144,
+        "zh": "清除密码。已有的候场预留失效。",
+        "en": "Clear the password. Existing waiting reservations lapse.",
+        "source": "internal/adminhttp/admin.go#L180"
+      },
+      {
+        "path": "/admin/room/delete",
+        "fields": "room",
+        "limit": 262144,
+        "zh": "删除房间，清除其预留和正式准入。不能删除 friends。",
+        "en": "Delete the room and all its entries. The friends room cannot be deleted.",
+        "source": "internal/adminhttp/admin.go#L180"
+      },
+      {
+        "path": "/admin/maintenance",
+        "fields": "revision, minutes",
+        "limit": 262144,
+        "zh": "用当前修订号开启或更新维护窗口，1 至 1440 分钟。传 0 才结束。",
+        "en": "Use the current revision to set a window of 1–1,440 minutes. Send 0 to end it.",
+        "source": "internal/adminhttp/admin.go#L191"
+      }
+    ]
+  }
+]

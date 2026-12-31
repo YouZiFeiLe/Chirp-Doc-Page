@@ -1,92 +1,106 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Test your mic before joining, check per-platform lock-screen, call-interruption, and audio-mixing rules, adjust 0%–200% per-peer volume, choose platform noise suppression presets, and manage avatars, nicknames, and account notes.
+updatedAt: '2027-01-01T01:34:05+08:00'
+description: "Test your mic, set one person’s volume and check what happens when you lock the screen. Try the voice activation demo or change your picture and name."
 ---
 
-# Audio & Profile
+<script setup>
+import VoiceThreshold from '../../.vitepress/theme/components/VoiceThreshold.vue'
+</script>
 
-Chirp V6 pairs real-time voice clarity with end-to-end encryption: pre-call microphone self-tests, platform-tuned noise suppression presets, 0%–200% per-peer volume, single-track crypto diagnostics, plus 240×240 avatars, nicknames, and account-level shared private notes.
+# Microphone, playback and profile
 
-<AudioPipelineDiagram />
+**Mute your mic when you want privacy.** On Apple devices and Windows, pausing playback only changes what you hear. Locking a phone, turning the volume down to zero or enabling voice activation can still leave your mic on.
 
-## 1. Pre-Call Audio Setup & Mic Test
+[Listen only](#mute) · [Test your mic](#test) · [Lock screen or close window](#background) · [Calls and headsets](#headset) · [One person’s volume](#one) · [Noise reduction](#presets) · [Voice activation](#threshold) · [Photo and name](#profile)
 
-Listening-only requires no microphone permission; permission is requested when joining with mic ON, unmuting, or starting a mic test.
+## Hear yourself before joining {#test}
 
-1. Outside a call, open audio settings:
-   - **iPhone / iPad**: **Me → Pre-Call Audio Settings** (during a call, use **Me → Audio Settings**; the bottom-bar output button switches playback routes).
-   - **Mac**: Press `⌘,` or open **Account & Settings → Audio & Microphone** under **Devices & Mic Test** (switches to **Devices & Volume** during a call).
-   - **Android / Windows**: Open **Audio Settings**.
-2. Choose input/output devices and your processing preset (persisted automatically).
-3. Tap **Start Test / Start Microphone Test**, speak briefly, and tap **Stop & Listen** within **10 seconds** to play back up to **3 seconds** of processed audio (on Mac, mic test is blocked while mic volume is `0%`; on iOS, speaker playback switches to normal playback mode for full volume). Samples stay strictly in RAM—never uploaded or saved to disk.
+**Just here to listen? Skip the mic test for now.** If you grant access for the test, Chirp can turn the mic on when you join without asking again. To keep audio private, disable Chirp’s microphone access in system settings or use hardware mute before joining. [Check the mic state](#mute) once connected.
 
-<figure class="product-figure">
-  <a href="/images/mac-sound-precall.png" aria-label="Open full macOS pre-call audio settings screenshot"><img src="/images/mac-sound-precall.png" loading="lazy" alt="Chirp V6 macOS Audio & Microphone settings showing Devices & Mic Test and Audio Processing tabs, Microphone 100% slider, Start Test button, Speaker & Headphones slider, and join/leave cues toggle" /></a>
-  <figcaption>macOS pre-call “Audio & Microphone → Devices & Mic Test”: tune independent Chirp mic/playback volumes (0%–200%) and audition noise suppression locally.</figcaption>
-</figure>
+When you’re ready to speak, put on the headphones you’ll use and open audio settings **outside a call**.
 
-## 2. Default Mic ON, Platform Lock-Screen / Call Rules & Per-Peer Volume (0%–200%)
+| Device | Where to go | Start recording |
+| --- | --- | --- |
+| iPhone and iPad | Me → Pre-call audio settings → Devices & Test | Start microphone test |
+| Mac | Account Settings → Sound and Microphone → Devices & Test | Test microphone |
+| Windows | System settings → Sound and microphone → Devices & test | Test microphone |
+| Android | Me → Audio settings | Start test |
 
-- **Mic ON by Default (Cancelable While Connecting)**:
-  - Joining or switching rooms requests microphone ON by default; tap **Cancel Mic** during connection if you prefer entering muted.
-  - Turning off **Listen to Room Audio** (deafen) or setting volume to `0%` **does not stop microphone capture**. Always click **Mute** when you want to stop transmitting.
+Say something in your usual voice. Within **10 seconds**, choose **Stop and listen**. On Windows the button is **Stop and play**. You’ll hear up to the last 3 seconds. The sample stays on this device. To compare two noise settings, say the same thing at the same distance from the mic.
 
-### Lock Screen, Background, Phone Calls & Output Routing by Platform
+<ClientShot screen="mac-audio" alt="Mac Devices &amp; Test pane with both volumes at 100% and the system defaults selected" caption="These sliders change only Chirp’s volume. Check the output device under Speakers &amp; headphones. If the playback volume is zero, turn it up before listening to your test." />
 
-Audio session and call-interruption behavior differs meaningfully across operating systems:
+## How do I mute my mic? {#mute}
 
-| Platform | Lock Screen / Background / Close Window | Calls or Mic Preemption | Output, Mixing & Route Switches |
+You can decline microphone access and still listen. By default, Chirp tries to turn on the mic when you join a call. While it’s starting, choose **Cancel** in the Apple call toolbar or **Cancel unmute** on Android and Windows.
+
+**The button tells you what tapping it will do.** Select **Mute** to turn off the mic. If you only want to listen, leave **Unmute** and **Retry Mic** alone. On Android, leave the **Mic** button alone. The icons on Mac and iPhone differ, so don’t rely on the slash alone.
+
+**Paused playback yourself?** Choose **Resume** in the call toolbar on Mac or Windows. On iPhone or iPad, open **Me → Audio settings → Devices & Listening** and turn on **Listen to room audio**. [System interruptions](#headset) use different controls.
+
+Still can’t hear anyone? See [audio troubleshooting](/en/guide/help#sound).
+
+## Can people still hear me if I lock the screen or close the window? {#background}
+
+| Action | What happens |
+| --- | --- |
+| Lock an iPhone or iPad, or switch apps | A live mic stays live. A muted one stays muted. Locking while waiting for permission cancels the request to turn it on |
+| Lock an Android phone or switch apps | An established call keeps its mic state. The first attempt to turn the mic on may be canceled. You can mute or hang up from the call notification |
+| Close the main window on Mac with its red button or `⌘W` | You stay in the call and the mic mutes. Unmute after reopening the window. Minimizing or hiding it keeps the previous mic state |
+| Close Chirp to the system tray on Windows (the default) | **The call and your mic stay as they were.** Choose **Return to call** from the tray, or **Check join progress** if you’re waiting |
+| Lock Windows, disconnect a desktop session or put the PC to sleep | Your login session and call are interrupted. Check your sign-in and rejoin the room when you return |
+
+### Phone calls and headset changes {#headset}
+
+- **iPhone and iPad** — When the system reports an incoming call, you leave the room even before answering. Outgoing calls and detected microphone takeovers also end the room call. Rejoin when you’re done. If a headset disconnects and you’re still in the room, tap **Resume audio** when offered. Your mic stays muted until you unmute. Music or video can play alongside room audio. The speaker is the initial default unless headphones are already connected.
+- **Android** — A system call or another app taking over recording makes you leave the room. Playing ordinary media alone won’t do that. Switching between the earpiece and speaker preserves your mic setting. Check the mic after changing inputs or headsets. For **Muted by system**, unmute in the system call controls first, then turn the mic back on in Chirp. If Android paused microphone access, turn the mic back on once it’s available. For [interrupted playback](/en/clients/android#background), tap **Resume listening**. Unmute when you want to speak.
+- **Mac** — After an interruption, select **Play on Resume**, then click **Resume audio**. Unmute when you’re ready to speak. Putting the Mac to sleep ends the call.
+- **Windows** — Switching audio devices in a call mutes your mic. If you’re still in the room and see **Audio paused**, choose **Resume audio**. Unmute when ready. Restarting Chirp restores the Windows default devices and keeps your microphone and playback volume settings.
+
+## Turn up just one person {#one}
+
+Open the person’s details. On a phone, tap their avatar. On Mac, click ⓘ on their card. On Windows you can also right-click the card. Raise their volume from 100% to as much as 200%. At 0%, only you stop hearing them.
+
+<ClientShot screen="mac-boost" alt="Pip’s Mac member details show playback volume at 175%, a reset to 100% and local audio reception details" caption="Pip is a little quiet, so we’ve turned up just Pip to 175%. Everyone else’s volume and your own mic stay the same." />
+
+If just one person is silent, check whether you’ve muted them locally, then ask if their mic is on. You can turn off arrival and departure sounds in audio settings. Verification invites and changes in security status have separate alerts. **Check who’s in the room even if you haven’t heard an alert.**
+
+## Which noise setting should I try? {#presets}
+
+Start with the default. If someone hears their own voice coming back, try headphones. Your mic could be picking up your speakers. To make changes, open **Processing** or audio settings and apply the new choice if prompted.
+
+| Device | For fans or keyboards | Lighter processing | Another option |
 | --- | --- | --- | --- |
-| **iPhone / iPad** | **Screen off, lock screen, and app switching do NOT auto-mute an active mic** (tap Mute explicitly; muted stays muted across lock/unlock; only a pending mic-permission request cancels if locked before granted) | Incoming/outgoing cellular or CallKit calls, or another app preempting the microphone, **automatically leave the room** (even before answering); rejoin manually afterward | First install **defaults to speaker** (connected headsets keep their route; manual choices persist). **Mixes room voice** with video/music played in other apps |
-| **macOS** | **Closing the main window (`⌘W` / red button) mutes the mic while keeping the call active**; minimizing/hiding preserves mic state | When audio is interrupted, an optional **Listen after recovery** toggle restores playback only—never auto-unmuting | Playback > 100% boosts voice/mic-test only while keeping cues at 100%; device disconnects show fallback notices |
-| **Android** | Requires manual re-unmuting after lock screen or background interruptions; call notification supports mute/hang-up | Telecom call takeover or external input changes require manual re-unmuting; waits for WebRTC read-thread callback before opening mic | Toggling **earpiece ↔ speaker** **preserves your active mic state**; Bluetooth/wired headset changes trigger protective mute |
-| **Windows** | Screen lock, session disconnect, or sleep **ends the active login and call**; closing to tray mutes mic while minimizing keeps mic state | Tray menu offers **Return to Room** (preserving mic state); network recovery never auto-rejoins rooms or unmutes | Defaults to software Sonora AEC3 + AGC2 + RNNoise with manual input gain |
+| iPhone and iPad | Enhanced Noise Reduction | Apple Voice Processing | WebRTC Echo Cancellation |
+| Mac | Enhanced Noise Reduction | Mac Standard | Alternate Echo Cancellation |
+| Windows | Windows + noise reduction (noisy places) | Windows only (noise-cancelling headset) | The default, Echo control & auto volume (recommended) |
+| Android | Strong noise reduction (Recommended) | Standard noise reduction | Natural voice (echo cancellation only) |
 
-- On a room downgrade from Fully Verified to Restricted, all four clients hold mic uplink up to `300 ms` while the bilingual warning plays.
+On Apple devices, Enhanced Noise Reduction uses RNNoise after Apple’s own processing. If your voice sounds muffled, try **Apple Voice Processing** on iPhone and iPad or **Mac Standard** on Mac. The alternate echo canceller uses WebRTC and still applies noise reduction.
 
-### Per-Peer Local Volume (0%–200%)
+## People miss the start of my sentences {#threshold}
 
-- Tap any member card (click `ⓘ` or right-click on Mac) to open **Member Details**, adjusting **0%–200%** in **5%** steps or locally muting/resetting to `100%`.
-- Setting a peer to `0%` continues normal reception while zeroing output gain. Stored per visit in RAM (survives rotations, resets on leave).
+Open **Processing** on Apple devices or Windows. The slider is called **Threshold** on Mac and **Activation level** on Windows. On Android, open **Audio settings → Voice activation → Detect speech**.
 
-<figure class="product-figure">
-  <a href="/images/mac-volume.png" aria-label="Open full macOS member details & per-peer volume screenshot"><img src="/images/mac-volume.png" loading="lazy" alt="Chirp V6 macOS Member Details dialog showing 175% local volume slider (0%–200%), Mute Peer, Reset to 100%, Local Voice Reception diagnostics, and Verified status" /></a>
-  <figcaption>Member Details & per-peer local volume (0%–200%, 5% steps): adjusts only your local playback while giving quick access to reception diagnostics and verification.</figcaption>
-</figure>
+Check whether voice activation is on. It’s off by default on Apple devices. While it’s off, changing the threshold won’t help. [Test the mic](#test) first. If it’s on, try lowering the threshold from −45 to −50 and repeating the same sentence. Raise it if room noise keeps triggering the mic. A value closer to zero requires a louder sound.
 
-- **Reading Card Icons**: Crossed mic/speaker icons mean the peer turned them off; a **question mark (`?`)** or “Audio status unknown” indicates no fresh encrypted `audio_boxes` yet (normal briefly on join or network hiccups, steady across seamless rotations).
+<VoiceThreshold />
 
-## 3. Noise Suppression Presets & VAD
+The example tests each sound on its own. In a real call, Chirp allows for brief pauses between words. With the mic on, it still captures audio to measure the level. **Mute to stop capture.**
 
-### Apple (macOS / iOS / iPadOS)
+<div class="shot-pair">
+  <ClientShot screen="ios-audio" alt="Pre-call audio settings on iPhone with input and output choices above Start microphone test" caption="Test before joining. With Speaker selected, people nearby may hear the sample too." />
+  <ClientShot screen="ios-threshold" alt="iPhone Processing pane shows a threshold of minus 45 dBFS and an active input level of minus 29 dBFS" caption="Here the input is above the threshold. During a call, use Me → Audio settings to adjust it." />
+</div>
 
-| Preset | AEC & AGC | Noise Suppression | Best For |
-| --- | --- | --- | --- |
-| **Apple System + RNNoise (Default)** | Apple VoiceProcessingIO | System + bundled RNNoise `0.2` | Everyday voice clarity & strong ambient rejection |
-| **Apple System Only** | Apple VoiceProcessingIO | System only | Natural voice tone or lower CPU use |
-| **WebRTC AEC + RNNoise** | WebRTC software DSP | RNNoise (WebRTC NS off) | Fallback when OS policy disables VoiceProcessingIO |
+## Change your photo or name {#profile}
 
-### Windows & Android
+Open **Me** on a phone or tablet, **Account Settings** on Mac, or **My account** on Windows. Choose **Edit profile** and check the result after saving.
 
-- **Windows**: Defaults to **Software Processing (Sonora AEC3 + AGC2 + RNNoise)** while keeping OS communications mode available as an option. Software AGC2 offers a **0–50 dB** cap in 1 dB steps (0 dB disables auto gain), plus manual input gain.
-- **Android**: Uses `libchirp_audio.so` bundled RNNoise with Android Core-Telecom call routing.
+- **Photo.** A still JPEG or PNG under 5 MB is the simplest choice. Keep each side within 8,192 pixels and the whole picture within 32 megapixels. Chirp crops a 240 × 240 square. The display is round but **the corners are uploaded too**. Crop anything private out first.
+- **Name.** Use 1 to 80 characters on one line. Avoid links and reserved names. If your choice is taken, the server may assign a different name. Check what was saved. Renaming doesn’t affect device verification or other people’s private labels for you.
 
-### Voice Activity Detection (VAD)
+Members of the same site can see your profile. To give someone a name that only you see, [edit a private note](/en/guide/rooms-and-friends#friends).
 
-Off by default; when enabled, defaults to **−45 dBFS** (adjustable **−80 to −10 dBFS**). Because mic capture remains active to meter levels, always tap **Mute** whenever you want zero capture.
-
-## 4. Troubleshooting One Silent Peer & Room Switching
-
-1. Confirm the call is ready, the peer isn’t muted, listening is enabled, the output device is correct, and local peer volume isn’t 0%.
-2. Expand **Local Voice Reception** inside that peer’s details panel to check subscription, network quality, packet loss, jitter, and **last cryptographically verified frame time** (receiving RTP packets alone does not mean decryption passed).
-3. If one track stalls for 3 seconds, tap **Retry Receiving Audio** to reconnect only that track without dropping everyone else.
-4. Switching rooms runs two `/room/preflight` checks (before and after confirming); if the second check fails, you stay in your original room.
-
-## 5. Avatars, Nicknames & Account Private Notes
-
-Open **Edit Profile** (*Me / Account & Settings → Edit Profile*):
-
-- **Avatar**: Single static **JPEG, PNG, or HEIC/HEIF** (< 5,000,000 bytes, ≤ 8,192 px/side, ≤ 32 MP). Clients auto-orient and center-crop to **240×240 PNG** (≤ 240 KiB); the server re-encodes pixels to strip EXIF and keys `avatar_revision` by PNG SHA-384. Note that full square corners are uploaded even though circles are displayed.
-- **Nickname**: `1–80` single-line characters (reserved words and URLs blocked), deduplicated via NFKC + case folding + whitespace collapse (immediately freed upon self-service account deletion; conflicts receive a random 8-char alphanumeric name).
-- **Account-Level Shared Private Notes**: After in-room PQ-SAS verification, set a `1–80` character private note shared across all verified devices of that friend’s account and encrypted-synced across your own devices. Local **Remove Trust** immediately hides the private note for that device.
+[Apple audio processing](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AudioPreset.swift) · [Android voice activation](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CaptureSettings.kt) · [Windows sound settings](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/SoundSettings.cs)

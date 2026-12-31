@@ -4,16 +4,22 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev docs",
-    "build": "vitepress build docs && node scripts/check-links.mjs",
+    "build": "vitepress build docs && node scripts/check-links.mjs && npm run check:search && node scripts/check-deployment.mjs --docs-only",
+    "check:search": "node scripts/check-search.mjs",
     "preview": "vitepress preview docs",
-    "sync:errors": "node scripts/sync-errors.mjs"
+    "sync:errors": "node scripts/sync-errors.mjs",
+    "check:api": "node scripts/check-api.mjs",
+    "check:deployment": "node scripts/check-deployment.mjs",
+    "check:registry": "node scripts/check-deployment.mjs --registry",
+    "check:source": "npm run sync:errors -- --check && npm run check:api && npm run check:deployment"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
     "@lucide/vue": "1.80.0",
-    "parse5": "^7.3.0",
+    "minisearch": "7.2.0",
+    "parse5": "^8.1.1",
     "vitepress": "1.6.4",
     "vue": "3.5.46"
   },

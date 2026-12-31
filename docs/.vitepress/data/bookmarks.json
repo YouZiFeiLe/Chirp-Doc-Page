@@ -1,0 +1,384 @@
+{
+  "/": {
+    "top": ["chirp-v6-知识库", "chirp-v6-documentation"],
+    "directory": ["文档目录", "documentation-directory"]
+  },
+  "/changelog/": {
+    "top": ["更新日志与版本发布", "release-overview-changelog"],
+    "current": ["当前主线版本-v6", "current-release-line-v6"],
+    "archive": ["历史版本归档-v5-·-仅供演进参考", "historical-archive-v5-·-reference-only"]
+  },
+  "/changelog/2027-01-01-b1-beta": {
+    "top": ["_2026-12-29-b1-alpha-·-webrtc-dtls-1-3-后量子传输与全四端体验完善", "_2026-12-29-b1-alpha-·-webrtc-dtls-1-3-hybrid-pq-four-platform-polish"],
+    "implementation": ["_1-webrtc-dtls-1-3-混合后量子-x25519mlkem768-与-livekit-1-14-1", "_4-共享内核、依赖升级与错误码精简", "_1-webrtc-dtls-1-3-hybrid-pq-x25519mlkem768-livekit-1-14-1", "_4-shared-core-dependencies-102-error-codes"],
+    "accounts": ["_2-全四端自助删除账号、cbor-null-回执与五平台隐私政策", "_2-all-platform-self-service-account-deletion-cbor-null-receipt-5-platform-privacy-policy"],
+    "calls": ["_3-全四端附件体验统一、客户端打磨与-android-chirp-osf-发布签名", "_3-unified-direct-attachment-sending-client-polish-android-chirp-osf-signing"]
+  },
+  "/clients/android": {
+    "top": ["android-客户端", "android-client"],
+    "pipeline": ["核心模块与原生库架构", "定制-livekit-2-32-0、dtls-1-3-后量子与语音路由", "core-modules-native-libraries", "patched-livekit-2-32-0-dtls-1-3-hybrid-pq-audio-routing"],
+    "background": ["coast-视觉、共享插画、动效与隐私遮罩", "coast-theme-shared-artwork-motion-privacy-mask"],
+    "pipeline>/development/clients#android": ["构建与检查环境", "build-toolchain"]
+  },
+  "/clients/apple": {
+    "top": ["apple-客户端-macos-ios", "apple-client-macos-ios"],
+    "capture": ["核心模块分层", "定制-livekit-swift-2-21-0-的五份补丁", "为什么要在-webrtc-原生层实现首帧保护与-40-ms-采集回看", "architecture-layers", "five-livekit-swift-2-21-0-patches", "first-frame-protection-40-ms-capture-lookback"],
+    "identity": ["非同步钥匙串、ios-体验精修与-macos-桌面特性", "keychain-isolation-ios-refinements-macos-desktop-capabilities"]
+  },
+  "/clients/shared-and-design": {
+    "top": ["海盐设计与共享内核", "salt-design-shared-core"],
+    "core": ["跨平台技术栈与共享边界", "共享-rust-后量子核心-chirp-frame-abi-2", "cross-platform-stack-shared-core-matrix", "shared-rust-post-quantum-core-chirp-frame-abi-2"],
+    "salt": ["「海盐-salt-v1-0-1」品牌视觉与色板", "海鸥图标核心五色", "三端界面浅色-深色语义色板", "自动化-wcag-对比度复查", "跨端共享的海鸥与海岸水彩原画", "salt-v1-0-1-brand-palette-visual-system", "seagull-mark-core-five-colors", "light-dark-semantic-tokens-across-platforms", "automated-wcag-contrast-verification", "shared-coastal-tide-watercolor-artwork"],
+    "status": ["跨平台统一交互与安全契约", "cross-platform-behavioral-contracts"]
+  },
+  "/clients/windows": {
+    "top": ["windows-客户端", "windows-client"],
+    "processes": ["双进程与多原生库架构", "dual-process-native-library-architecture"],
+    "hello": ["独立-roomsecurityv1-身份存储、自助删号与隐私防护", "isolated-roomsecurityv1-storage-account-deletion-privacy"],
+    "paste": ["界面演进、交互与快捷键规范", "ui-refinements-interactions-keyboard-shortcuts"],
+    "update": ["自包含安装程序-inno-setup-7-与安全卸载", "self-contained-installer-inno-setup-7"]
+  },
+  "/compliance": {
+    "top": ["合规与法律声明-compliance", "compliance-legal-notice-compliance"],
+    "operator": ["_1-项目定位与边界", "_1-project-positioning-and-boundary"],
+    "distribution": ["_2-密码学与出口管制", "_4-中国法律框架下的特别声明", "_2-cryptography-and-export-control", "_4-special-notice-under-prc-law"],
+    "dpia": ["_3-数据保护设计-gdpr-第-25-条对接", "_3-data-protection-by-design-gdpr-article-25-alignment"],
+    "support": ["_5-一般免责", "_5-general-disclaimer"]
+  },
+  "/developer-note": {
+    "top": ["开发者留言", "a-note-from-the-developer"]
+  },
+  "/development/building": {
+    "top": ["服务端构建与协议回归", "server-build-protocol-tests"],
+    "build": ["一、工具链与依赖要求", "二、编译并在空目录启动本机临时站", "_1-toolchain-requirements", "_2-build-run-a-temporary-local-site"],
+    "version": ["_1-编译并核对协议与-schema-版本"],
+    "local": ["_2-初始化并运行临时网关"],
+    "check": ["_3-在第二个终端检查端点-仅用-get-勿用-curl-i"],
+    "tests": ["三、全量核心、sqlite-与跨语言回归", "_3-core-sqlite-ci-regression-suites"],
+    "focus": ["四、按问题精准选用高价值测试用例", "_4-targeted-protocol-deniability-suites"],
+    "fixtures": ["五、跨语言二进制与-json-测试向量", "_5-cross-language-test-vectors"]
+  },
+  "/development/clients": {
+    "top": ["各平台客户端构建", "native-client-builds"],
+    "apple": ["一、apple-macos-ios-27", "_1-准备三项原生依赖", "_1-apple-macos-ios-27", "stage-native-dependencies"],
+    "swift": ["_2-工程检查、本地化与-swiftpm-测试", "project-localization-swiftpm-tests"],
+    "android": ["二、android-android-15-api-35–37", "_2-android-android-15-api-35–37"],
+    "windows": ["三、windows-windows-10-1809-win11-x64", "_3-windows-windows-10-1809-win11-x64"]
+  },
+  "/development/testing": {
+    "top": ["跨端联调与人工验收", "integration-manual-qa"],
+    "peers": ["一、隔离自动化联调-macos-开发机", "_1-isolated-integration-scripts-macos-dev-machine"],
+    "call": ["二、从建站到三台设备人工验收清单", "阶段-2-三台设备直接入房、房内核验、无感换轮与附件", "_2-three-device-end-to-end-manual-qa-checklist", "phase-2-three-device-direct-auto-join-in-room-sas-seamless-rotation-files"],
+    "backup": ["阶段-1-建站、首位管理员、头像与换机", "phase-1-site-setup-bootstrap-profiles-device-handoff"],
+    "quick": ["三、分清各测试手段的覆盖边界", "_3-respecting-what-each-suite-actually-covers"],
+    "report": ["四、测试报告与提交前检查", "_4-reporting-pre-commit-hygiene"]
+  },
+  "/guide/audio-and-profile": {
+    "top": ["音频调校与个人资料", "audio-profile"],
+    "test": ["一、入房前声音设置与麦克风试听", "_1-pre-call-audio-setup-mic-test"],
+    "background": ["二、默认开麦、各平台锁屏-来电规则与单人音量-0-200", "各平台锁屏、后台、来电与设备切换行为对照", "_2-default-mic-on-platform-lock-screen-call-rules-per-peer-volume-0-–200", "lock-screen-background-phone-calls-output-routing-by-platform"],
+    "one": ["调节单个成员本地音量-0-200", "四、排查「只有某一位成员没声音」与切房规则", "per-peer-local-volume-0-–200", "_4-troubleshooting-one-silent-peer-room-switching"],
+    "presets": ["三、降噪预设与语音激活-vad", "apple-平台-macos-ios-ipados-三档预设", "windows-与-android-音频处理", "_3-noise-suppression-presets-vad", "apple-macos-ios-ipados", "windows-android"],
+    "threshold": ["语音激活-vad", "voice-activity-detection-vad"],
+    "profile": ["五、头像、昵称与账号级私人备注", "自定义头像", "修改昵称与账号级私人备注", "_5-avatars-nicknames-account-private-notes"]
+  },
+  "/guide/chat": {
+    "top": ["聊天、文件与换钥明细", "chat-files-key-rotation"],
+    "open": ["一、发文字消息", "关键规则与交互细节", "_1-room-text-chat"],
+    "send": ["二、选定即发图片与附件-最高-100-mib", "大小限制与预览规则", "_2-direct-photo-file-sharing-up-to-100-mib"],
+    "save": ["接收、续传、另存与清理缓存", "downloads-voice-first-throttling-saving"],
+    "rotation": ["三、读懂「换钥明细」面板与无感换轮", "_3-reading-the-key-rotation-details-panel"]
+  },
+  "/guide/clients": {
+    "top": ["客户端安装与支持平台", "获取与安装方式", "client-installation-platforms", "where-to-get-clients"],
+    "platforms": ["支持平台与系统要求", "各平台安装与运行细节", "supported-platforms-system-requirements", "platform-installation-runtime-notes"],
+    "mac": ["macos-与-ios-ipados", "macos-ios-ipados"],
+    "android": ["android-与-chirp-osf-发布签名变更", "android-chirp-osf-release-certificate-change"],
+    "updates>/guide/first-call#top": ["安装完成后"]
+  },
+  "/guide/devices": {
+    "top": ["设备配对、恢复与账号注销", "路线选择-旧机还在-vs-旧机丢失", "device-pairing-recovery-account-deletion", "choosing-the-right-path"],
+    "pair": ["一、旧设备还能用-本人设备配对-chirp-pair", "_1-own-device-pairing-chirp-pair"],
+    "show-code": ["操作步骤"],
+    "interrupted": ["配对中断怎么办"],
+    "recover": ["二、旧设备不可用-使用-chirpkey-恢复账号", "_2-account-recovery-with-chirpkey"],
+    "revoke": ["三、永久撤销丢失设备与管理信任库", "_3-revoking-lost-devices-managing-trust-store"],
+    "delete-account": ["四、本人自助删除站点账号-全四端支持", "各平台入口位置", "删除流程与安全边界", "_4-self-service-account-deletion-all-four-platforms", "deletion-flow-guarantees"],
+    "sign-out": ["五、冷启动自动登录、退出登录与清空本机数据", "_5-auto-login-sign-out-clearing-local-data"]
+  },
+  "/guide/first-call": {
+    "top": ["第一次通话", "your-first-call"],
+    "connect": ["第一步-通过连接码连接站点", "step-1-connect-using-chirp-connect"],
+    "backup": ["第二步-注册账号、保存恢复文件与-20-位随机密码", "step-2-register-save-chirpkey-auto-generated-20-char-password"],
+    "activate": ["第三步-获批后在原设备激活并登录", "step-3-confirm-activate-on-the-original-device-after-approval"],
+    "call": ["第四步-直接加入房间开始通话-无需房外先加好友", "下一步阅读", "step-4-join-a-room-directly-no-pre-call-friend-add-needed", "next-guides"],
+    "call>/guide/rooms-and-friends#status": ["第五步-看懂房间安全等级-并在房内随时补做核验", "step-5-room-security-levels-in-room-pq-sas-verification"],
+    "call>/guide/rooms-and-friends#verify": ["在房间内发起三组短码核验-pq-sas", "running-in-room-pq-sas-verification"],
+    "call>/guide/rooms-and-friends#friends": ["安全降级警告与本地「移除信任」", "downgrade-warnings-local-remove-trust-blacklist"]
+  },
+  "/hosting/": {
+    "top": ["从零部署-chirp-v6", "发布方式对比-快速预构建镜像-vs-源码手工建站", "self-hosting-chirp-v6", "quick-prebuilt-deployment-vs-source-offline-media-initialization"],
+    "prepare>/reference/architecture#routes": ["双路径网络与组件拓扑", "two-path-network-component-topology"],
+    "prepare": ["选择-https-接入方式", "部署前的主机准备", "choose-an-https-entry-route", "host-prerequisites"],
+    "backup": ["关键动作-自动初始化后立即取回并销毁-root-backup", "critical-step-retrieve-destroy-root-backup-after-auto-init"],
+    "top>/hosting/manual#offline": ["源码构建与离线介质手工建站-进阶", "source-build-offline-media-initialization-advanced"],
+    "next": ["下一步", "next-steps"]
+  },
+  "/hosting/admin-console": {
+    "top": ["应用内空间管理", "in-app-space-management"],
+    "confirm": ["为什么每次修改都要二次确认-428-chirp-intent", "two-step-intent-confirmation-428-chirp-intent"],
+    "ban": ["操作级联影响一览", "永久撤权与误批处置", "cascade-effects-matrix", "permanent-revocation-bans"],
+    "approval": ["注册开关与注册-恢复审批", "registrations-recovery-approvals"],
+    "password": ["房间与目录管理", "创建一个带密码的私密房间", "各项房间字段与行为规范", "rooms-directory-governance", "creating-a-password-protected-room", "room-validation-rules"],
+    "nickname": ["重置成员昵称", "resetting-member-nicknames"],
+    "maintenance": ["维护窗口与在线证书到期提醒", "计划停机前后-维护窗口", "maintenance-window-30-day-certificate-alerts", "planned-maintenance"],
+    "maintenance>/hosting/renewal#dates": ["_30-天在线证书到期提醒", "_30-day-online-certificate-alert"]
+  },
+  "/hosting/app-review": {
+    "top": ["独立体验与送审站点-demo", "演示站点与常规生产站点的唯一区别", "三个预置演示账号的分工", "independent-demo-app-review-site-demo", "the-exact-security-boundary-between-demo-and-production", "three-pre-generated-demo-accounts"],
+    "setup": ["一键初始化与启动-deploy-init-demo-sh", "one-command-initialization-deploy-init-demo-sh"],
+    "test": ["自动化边界测试-testdemoreview", "automated-verification-testdemoreview"]
+  },
+  "/hosting/dns-01": {
+    "top": ["内置-nginx-·-dns-01-自动证书", "bundled-nginx-·-dns-01"],
+    "config": ["第一步-编写-env", "step-1-create-env"],
+    "credentials": ["第二步-预置-dns-api-凭据", "step-2-provision-scoped-dns-api-credentials"],
+    "start": ["第三步-启动并自动初始化", "step-3-launch-auto-initialize"],
+    "start>/hosting/#backup": ["第四步-立即取回并销毁-root-backup", "step-4-retrieve-delete-root-backup"]
+  },
+  "/hosting/existing-nginx": {
+    "top": ["接入已有-nginx-和证书", "existing-nginx-certificates"],
+    "start": ["第一步-配置-env-并启动服务", "step-1-configure-env-and-start-services"],
+    "upstream": ["第二步-根据反向代理位置调整上游地址", "step-2-choose-the-upstream-topology"],
+    "proxy": ["第三步-配置-nginx-v6-路由白名单", "各项转发要求核对", "step-3-add-the-v6-allowlisted-nginx-configuration", "proxy-checklist"],
+    "reload": ["第四步-放行防火墙并验收", "step-4-firewall-verification"]
+  },
+  "/hosting/http-01": {
+    "top": ["内置-nginx-·-http-01-自动证书", "bundled-nginx-·-http-01"],
+    "prepare": ["前置条件", "第一步-编写-env", "prerequisites", "step-1-create-env"],
+    "start": ["第二步-启动并自动初始化", "step-2-launch-auto-initialize"],
+    "renew": ["关于自动续期与-20-wait-for-nginx-预钩子", "第四步-查看证书签发日志-如超时", "built-in-renewal-pre-hook-20-wait-for-nginx", "step-4-inspecting-acme-logs-if-needed"],
+    "start>/hosting/#backup": ["第三步-立即取回并销毁-root-backup", "step-3-retrieve-delete-root-backup"]
+  },
+  "/hosting/maintenance": {
+    "top": ["升级、换证与灾备恢复", "upgrades-rotation-recovery"],
+    "upgrade": ["一、常规软件升级", "_1-routine-software-upgrades"],
+    "stop": ["_1-升级前准备", "before-upgrading"],
+    "images": ["_2-执行更新", "apply-the-update"],
+    "reopen": ["_3-恢复开放", "reopen-the-site"],
+    "rotate-online-key>/hosting/renewal#dates": ["何时轮换", "when-to-rotate"],
+    "rotate-online-key>/hosting/renewal#prepare": ["标准轮换步骤", "standard-rotation-procedure"],
+    "rotate-online-key>/hosting/renewal#interrupted": ["为什么轮换报错后不能盲目重跑", "why-errors-must-not-be-blindly-retried"],
+    "backup-and-check": ["哪些材料各自能恢复什么"],
+    "interrupted": ["_1-初始化中断"],
+    "rotate-online-key": ["_2-轮换中断-设停机前已确认代次为-g-目标为-n-g-1"]
+  },
+  "/hosting/operations": {
+    "top": ["命令、配置与数据目录", "cli-config-data-layout"],
+    "commands": ["chirp-cli-命令速查", "chirp-cli-reference"],
+    "config": ["环境变量对照表", "environment-variables"],
+    "app-env": ["go-服务端进程变量", "server-process-variables"],
+    "compose-env": ["compose-编排专用变量", "compose-only-variables"],
+    "paths": ["宿主机目录结构与权限规范", "host-directory-permission-layout"],
+    "binary": ["直接运行二进制-无-docker-场景", "direct-binary-execution-without-docker"]
+  },
+  "/hosting/troubleshooting": {
+    "top": ["故障排查", "按现象快速定位", "troubleshooting", "quick-symptom-index"],
+    "startup": ["not-running"],
+    "logs": ["where-are-logs", "常见服务端-jsonl-event-含义"],
+    "https": ["cannot-connect"],
+    "media": ["room-and-audio"],
+    "files": ["attachment-issues"]
+  },
+  "/hosting/verification": {
+    "top": ["验收与首位管理员引导", "verification-first-admin"],
+    "compare-discovery": ["一、上线核对-容器挂载与公开发现清单", "_1-verify-containers-public-discovery"],
+    "mounts": ["_1-检查运行状态与只读挂载", "check-running-containers-and-read-only-mounts"],
+    "invite": ["二、获取服务器连接码", "_2-generate-the-site-connection-code"],
+    "bootstrap": ["三、首位管理员引导-仅执行一次", "_3-bootstrap-the-first-administrator-one-time-only"],
+    "apply": ["_1-在申请设备上提交注册", "register-on-the-applicant-device"],
+    "verify-request": ["_2-在部署机核对指纹并批准", "approve-on-the-server-host"],
+    "activate": ["_3-回到原申请设备解锁登录", "常见首次引导卡点速查", "activate-sign-in-on-the-original-device", "common-bootstrap-errors"],
+    "first-room": ["四、双账号第一间房验收", "_4-verify-your-first-two-account-room"]
+  },
+  "/privacy": {
+    "top": ["隐私说明与官方商店分发", "一、隐私政策与数据处理边界-privacy-md", "privacy-official-store-distribution", "_1-privacy-policy-contact-privacy-md"],
+    "local": ["客户端如何处理各类数据", "how-the-app-handles-data"],
+    "permissions": ["系统权限与外部网络连接", "permissions-external-connections"],
+    "retention": ["数据保留、本机清理与全端自助删除站点账号", "retention-local-erasure-cross-platform-account-deletion"],
+    "contact": ["联系与反馈渠道", "contact-channels"],
+    "distribution": ["二、官方-apple-商店分发与许可说明-app-store-distribution-md", "_1-公开仓库开源许可保持不变", "_2-mac-app-store-与-app-store-官方免费分发安排", "_3-第三方组件声明与外部贡献", "_2-official-apple-store-distribution-app-store-distribution-md", "_1-public-repository-license-unchanged", "_2-free-official-mac-app-store-app-store-builds", "_3-third-party-components-contributions"]
+  },
+  "/reference/api": {
+    "top": ["v6-接口与原生-abi-参考", "v6-api-native-abi-reference"],
+    "public": ["一、外层公网路由-反向代理可见", "_1-outer-public-routes-visible-to-reverse-proxy"],
+    "profile": ["二、内层后量子隧道、应用协议锁定与-cbor-规则", "_1-内层-tls-1-3-严格参数", "_2-inner-post-quantum-tunnel-profile-pinning-cbor-rules", "_1-inner-tls-1-3-parameters"],
+    "encoding": ["_2-内层请求编码与体积上限", "_2-request-encoding-body-limits"],
+    "cose": ["_3-cose-sign1-签名对象格式-rfc-9052-tag-18", "_3-cose-sign1-objects-rfc-9052-tag-18"],
+    "routes": ["三、内层业务与管理端点全览", "_3-complete-inner-endpoint-catalog"],
+    "streams": ["room-signal-可选请求头-chirp-media-sdk", "optional-room-signal-header-chirp-media-sdk"],
+    "errors": ["四、http-状态码与业务错误映射", "_4-http-status-error-mapping"],
+    "abi": ["五、共享-rust-原生库-c-abi-chirp-frame-abi-2", "_5-shared-rust-native-library-c-abi-chirp-frame-abi-2"]
+  },
+  "/reference/architecture": {
+    "top": ["系统架构与后量子隧道", "system-architecture-pq-tunnel"],
+    "routes": ["系统模块与数据流全景", "隧道内与隧道外的路由边界", "modules-data-flows", "inside-vs-outside-the-tunnel"],
+    "pq-tunnel": ["内层握手与首包锁定约束", "inner-handshake-mandatory-first-request-rules"],
+    "streams": ["资格自动入房、平滑增员与四条通道", "四条并发事件流与目录查询通道", "eligibility-auto-admission-smooth-staging-four-streams", "four-concurrent-streams-directory-queries"],
+    "ids": ["标识符体系与双端存储模型", "核心标识符分工", "identifier-system-storage-semantics", "core-identifiers"],
+    "storage": ["服务端存储-sqlite-schema-102-与重启语义", "server-storage-sqlite-schema-102-restart-semantics"]
+  },
+  "/reference/attachments": {
+    "top": ["房间附件传输规范", "room-attachment-specification"],
+    "format": ["含钥描述、缩略图与记录-aad-精确公式", "keyed-descriptors-thumbnails-record-aad-formulas"],
+    "chunks": ["两层分块-256-kib-加密记录-vs-1-mib-外层网络块", "典型尺寸换算样例", "dual-chunking-256-kib-records-vs-1-mib-outer-chunks", "example-size-conversions"],
+    "limits": ["配额上限与「语音优先」带宽策略", "quotas-voice-first-bandwidth-controls"],
+    "resume": ["单次票据、断点续传、15-分钟-ttl-与清理", "single-use-tickets-15-minute-ttl-cleanup"]
+  },
+  "/reference/chirpkey": {
+    "top": ["恢复与根备份格式-v2", "recovery-root-backup-format-v2"],
+    "format": ["format-v2-二进制结构与精确密码参数", "format-v2-layout-exact-cryptographic-parameters"],
+    "find": ["注册时的自动备份与-5-秒确认流程-全端统一", "auto-generated-20-char-recovery-password-flow-all-platforms"],
+    "compare": ["两种备份的明文载荷对比", "payload-comparison"],
+    "compare>/guide/devices#top": ["换机优先选配对-vs-使用-chirpkey-恢复", "own-device-pairing-vs-chirpkey-recovery"],
+    "trouble": ["常见故障排查", "troubleshooting"]
+  },
+  "/reference/chirplog": {
+    "top": ["诊断日志与-chirplog", "diagnostic-logs-chirplog"],
+    "export": ["客户端-chirplog-开启、导出与生命周期", "client-chirplog-enabling-exporting-lifecycle"],
+    "events": ["_12-张固定白名单类别表与统一列", "_12-allowlisted-tables-unified-columns"],
+    "sql": ["本机安全只读查询-chirplog", "safe-read-only-inspection-with-sqlite3"],
+    "server": ["服务端与基础设施日志规范", "server-proxy-logging-policy"]
+  },
+  "/reference/deniability": {
+    "top": ["可否认性设计", "cryptographic-deniability"],
+    "signatures": ["三层签名与认证隔离架构", "three-layer-assertion-separation"],
+    "people": ["三人房场景拆解-同一句话-三个人各自能确信什么", "three-person-room-walkthrough"],
+    "live-checks": ["为什么每轮-openmls-建组与加密核验报告也不会破坏可否认性", "why-openmls-rounds-verification-reports-preserve-deniability"],
+    "copies": ["第三方可验证性边界矩阵", "third-party-verifiability-matrix"],
+    "evidence": ["代码中的两项可否认性验证实验", "_1-三人边界复核-rust-核心单测", "_2-十人单轮离线可否认性模拟-testroomdeniabilitysimulation", "two-automated-deniability-experiments-in-code", "_1-three-peer-boundary-check-rust-unit-test", "_2-ten-peer-offline-deniability-simulation-testroomdeniabilitysimulation"]
+  },
+  "/reference/e2ee-v6": {
+    "top": ["v6-后量子端到端加密", "四类房间内容的端到端保护总览", "v6-post-quantum-e2ee", "four-encrypted-content-types"],
+    "reports": ["房间安全等级与同名单无感换钥原理图", "三类定长加密核验报告-chirp-room-security-v1", "room-security-levels-seamless-rotation", "fixed-length-encrypted-verification-reports-chirp-room-security-v1"],
+    "group": ["从-pqkk-到-openmls-0x0022-精确派生公式", "_1-两两-pqkk-通道与建组上下文绑定", "from-pqkk-to-openmls-0x0022-exact-formulas", "_1-pairwise-pqkk-channels-round-binding"],
+    "dual-scale-ratchet": ["_2-全套本轮密钥派生表", "_2-per-round-key-derivation-table"],
+    "rotation": ["同名单无感换轮-chirp-voice-tree-v2", "seamless-same-roster-rotation-chirp-voice-tree-v2"],
+    "per-frame-voice": ["每帧语音棘轮与源轮核验", "per-frame-voice-ratchet-source-round-checking"],
+    "late": ["两套独立时钟与切换宽限", "dual-independent-clocks-switch-grace"],
+    "chat": ["群聊单链与逐接收者-mac-封包", "per-sender-chat-chain-per-recipient-macs"],
+    "bandwidth": ["语音加密与核验报告带宽估算", "bandwidth-overhead-estimates"],
+    "top>/reference/decisions#call": ["与-signal-协议架构的客观技术对比", "objective-comparison-with-the-signal-protocol"],
+    "dual-scale-ratchet>/reference/security#scope": ["单把密钥泄露的影响范围", "single-key-compromise-blast-radius"]
+  },
+  "/reference/error-codes": {
+    "top": ["客户端错误码", "v6-错误码全量检索-102-项", "client-error-codes", "full-v6-error-catalog-102-codes"],
+    "stop": ["容易误判的重点安全与协议错误码", "key-security-protocol-codes-that-are-easily-misread"]
+  },
+  "/reference/identity-and-pki": {
+    "top": ["站点-pki、设备信任与同步", "site-pki-device-trust-sync"],
+    "roots": ["站点与账号两套后量子-pki-体系", "two-post-quantum-pki-hierarchies"],
+    "site": ["_1-站点两级-pki-离线根-→-1-年期在线代次", "_1-site-pki-offline-root-→-1-year-online-generations"],
+    "device-keys": ["_2-账号根与三用途隔离的设备证书链-≤-8-层", "_2-account-root-three-role-device-certificate-chain-≤-8-levels"],
+    "codes": ["两种二维码与-uri-格式", "two-qr-code-uri-formats"],
+    "sas": ["房内四包承诺-pq-sas-与本人设备配对", "_1-仅限房内的好友-pq-sas-绑定-room-context", "in-room-4-packet-pq-sas-own-device-pairing", "_1-in-room-only-friend-pq-sas-room-context"],
+    "pairing": ["_2-本人新设备配对与-5-分钟领取", "_2-own-device-pairing-5-minute-pickup"],
+    "directory": ["有限-cbor-seq-授权目录与-60-秒挑战快照", "bounded-cbor-seq-directory-60s-status-snapshots"],
+    "sync": ["信任库-v1-trust-store-v1-、首次固定与账号级备注", "trust-store-v1-tofu-pinning-account-notes"],
+    "revoke": ["本地「移除信任」与只读「设备黑名单」", "永久撤销、管理员封禁与自助删除账号", "local-remove-trust-vs-read-only-blacklist", "permanent-revocation-admin-bans-self-service-account-deletion"]
+  },
+  "/reference/security": {
+    "top": ["加密边界与泄露影响", "security-boundaries-compromise-impact"],
+    "visibility": ["各方在正常运行中能看到什么", "visibility-matrix-under-normal-operation"],
+    "room": ["分清两件事-「端到端加密已就绪」vs「安全等级已就绪-受限」", "e2ee-ready-vs-fully-verified-restricted"],
+    "history": ["信任锚点与三份独立的本机防回退历史", "trust-anchors-three-local-anti-rollback-stores"],
+    "scope": ["完整材料失陷影响矩阵", "站点、账号与备份材料", "房间会话材料", "compromise-impact-matrix-single-material-compromised", "site-account-backup-materials", "room-session-materials"],
+    "respond": ["撤权生效窗口与安全事件响应清单", "revocation-windows-incident-response"]
+  },
+  "/reference/security-audit": {
+    "top": ["安全扫描与加密链路评估", "security-scan-cryptographic-chain-review"],
+    "runs": ["审计基线与工具链版本", "跨语言互操作测试向量覆盖", "baseline-locked-toolchain-versions", "cross-language-test-vector-coverage"],
+    "code": ["六层后量子防线源码审查结论", "six-layer-defense-chain-review"],
+    "limits": ["客观残留风险与已知边界", "candid-residual-risks-known-boundaries"]
+  },
+  "/changelog/2026-11-27-1": {
+    "top": ["_2026-11-27-1-·-原生客户端登录恢复与本机解锁", "_2026-11-27-1-·-native-client-login-resumption-local-unlock"],
+    "everyday": ["一、设计方案-为什么变更-用户能获得什么", "_1-design-rationale-user-experience"],
+    "resume": ["二、服务端接口、存储与签名实现原理", "_2-server-endpoints-storage-signature-mechanics"],
+    "api": ["_1-服务端接口与事务模型", "server-api-transaction-flow"],
+    "wire": ["_2-规范消息编码与跨端测试向量", "canonical-message-format-test-vectors"],
+    "privacy": ["三、安全性如何变化", "_3-security-impact-boundaries"],
+    "platforms": ["四、四端客户端实现细节", "_4-per-platform-implementation-details"],
+    "apple": ["_1-apple-macos-ios", "apple-macos-ios"],
+    "android": ["_2-android"],
+    "windows": ["_3-windows"],
+    "errors": ["_4-四端统一错误映射、诊断事件与附带改动", "shared-error-codes-diagnostic-events-bundled-improvements"],
+    "tests": ["五、实施结果、构建与验收记录", "_5-verification-release-readiness"],
+    "rollout": ["上线与跨端回归验收提示", "rollout-final-device-qa-notes"]
+  },
+  "/changelog/2026-11-29-2": {
+    "top": ["_2026-11-29-2-·-服务端性能与生命周期维护、v5-增量授权及跨端附件流控优化", "_2026-11-29-2-·-server-efficiency-maintenance-incremental-v5-auth-cross-platform-attachment-streaming"],
+    "highlights": ["一、跨端核心体验与服务端收益总览", "_1-release-highlights-impact-overview"],
+    "streaming": ["二、语音房附件分段限速下载与流控修复", "_2-segmented-attachment-downloads-media-lease-protection"],
+    "timeout": ["_1-问题背景-慢速下行下的媒体续租超时", "root-cause"],
+    "parts": ["_2-服务端与客户端分段协议升级", "server-cross-platform-implementation"],
+    "weak-link": ["_3-弱网联调与回归结果", "verification-summary"],
+    "history": ["三、v5-授权历史分行存储与四端增量验证", "_3-row-indexed-v5-authorization-history-cross-platform-incremental-sync"],
+    "storage": ["_1-服务端存储改造与并发隔离", "server-storage-concurrency-isolation"],
+    "receipt": ["_2-增量刷新协议与-receipt-摘要向量", "incremental-protocol-receipt-vectors"],
+    "timings": ["_3-各端实施位置、基准测试与跨版本互通数据", "client-implementations-benchmarks-interop-results"],
+    "presence": ["四、事件驱动在场同步与-livekit-webhook-对账", "_4-event-driven-presence-livekit-webhook-reconciliation"],
+    "buffers": ["五、服务端附件-i-o-提速与空闲状态回收", "_5-server-attachment-i-o-idle-state-retirement"],
+    "cleanup": ["六、头像处理限制调整与-sqlite-生命周期维护", "_6-avatar-processing-bounds-sqlite-lifecycle-maintenance"],
+    "avatars": ["_1-头像处理收敛与并发解耦", "avatar-area-cap-decoupled-concurrency"],
+    "database": ["_2-业务库自动化清理与-wal-维护", "automated-business-db-maintenance"],
+    "clients": ["七、四端细微调整、bug-修复与版本号同步", "_7-client-refinements-bug-fixes-version-bump-2026-11-29-build-2"],
+    "pictures": ["_1-跨端超大图片自动降级与错误码细化"],
+    "apple": ["_2-apple-macos-ios-细节改进"],
+    "android": ["_3-android-细节改进"],
+    "windows": ["_4-windows-细节改进"],
+    "contributing": ["_5-开源社区文档与协作规范"],
+    "compatibility": ["八、上线步骤、客户端策略与安全回退", "_1-服务端升级顺序-schema-23-原库平滑升级", "_2-客户端兼容性与发版建议", "_3-安全回退操作-务必区分授权库格式", "_8-rollout-compatibility-safe-rollback"]
+  },
+  "/changelog/2026-12-02-n5-alpha": {
+    "top": ["_2026-12-2-n5-alpha-·-破坏性架构大清洗、平滑入房与开麦意图保留", "_2026-12-2-n5-alpha-·-breaking-architecture-cleanup-smooth-room-join-microphone-intent"],
+    "highlights": ["一、破坏性清理与核心变更总览", "_1-breaking-cleanup-release-overview"],
+    "call": ["二、新特性-已互信设备平滑入房与开麦意图保留", "_2-new-features-smooth-room-join-microphone-intent-preservation"],
+    "audio": ["三、音频体验优化与跨平台问题修复", "_3-audio-ux-improvements-bug-fixes"],
+    "server": ["四、破坏性大清洗细则-服务端重构", "_4-breaking-server-refactor-details"],
+    "schema": ["_1-数据库-schema-24-与严格结构校验", "database-schema-24-strict-validation"],
+    "endpoints": ["_2-移除的旧-api、旧协议与安全增强", "removed-endpoints-hardened-protocol-checks"],
+    "clients": ["五、破坏性大清洗细则-客户端与工具链", "_5-breaking-client-toolchain-updates"],
+    "apple": ["_1-apple-ios-macos-2026-12-2-构建-5", "apple-ios-macos-2026-12-2-build-5"],
+    "android": ["_2-android-2026-12-2-构建-5", "android-2026-12-2-build-5"],
+    "windows": ["_3-windows-2026-12-2-构建-5", "windows-2026-12-2-build-5"],
+    "repository": ["_4-工程目录与测试夹具重构", "repository-asset-test-consolidation"],
+    "compatibility": ["六、升级与迁移操作指南", "_1-服务端升级前必看-schema-24-数据重建说明", "_2-客户端升级与本地身份检查", "_6-upgrade-migration-guide", "_1-server-upgrade-schema-24-clean-initialization", "_2-client-upgrade-recovery-readiness"]
+  },
+  "/changelog/2026-12-06-b1-alpha": {
+    "top": ["_2026-12-6-b1-alpha-·-服务可观测性、维护窗口、入房排队与全端体验革新", "_2026-12-6-b1-alpha-·-service-observability-maintenance-windows-join-queue-cross-platform-ux-overhaul"],
+    "highlights": ["一、核心变更总览", "_1-high-level-summary-of-changes"],
+    "server": ["二、服务端可观测性、通话质量监控与维护窗口", "_2-server-observability-livekit-call-quality-maintenance-windows"],
+    "rooms": ["三、群组入房排队、热路径优化与附件并发重构", "_3-room-join-queue-hot-path-optimization-attachment-concurrency"],
+    "clients": ["四、四大原生客户端与统一视觉体验升级-全端-2026-12-6-构建-1", "_4-native-client-cross-platform-ux-overhaul-all-platforms-2026-12-6-build-1"],
+    "shared": ["_1-四端统一新增能力", "_1-shared-cross-platform-capabilities"],
+    "apple": ["_2-apple-macos-ios-2026-12-6-构建-1", "_2-apple-macos-ios-2026-12-6-build-1"],
+    "android": ["_3-android-2026-12-6-构建-1-versioncode-26", "_3-android-2026-12-6-build-1-versioncode-26"],
+    "windows": ["_4-windows-2026-12-6-构建-1-2026-12-6-1", "_4-windows-2026-12-6-build-1-2026-12-6-1"],
+    "repository": ["五、仓库结构整理与升级迁移操作指南", "_5-repository-layout-upgrade-migration-guide"],
+    "documents": ["_1-产品源码仓库文档位置整理", "_1-upstream-repository-documentation-cleanup"],
+    "compatibility": ["_2-服务端升级前必看-schema-26-授权库-schema-2-重建说明", "_3-客户端同步升级提示", "_2-server-upgrade-guide-schema-26-auth-schema-2-reinitialization", "_3-client-synchronization-notes"]
+  },
+  "/changelog/2026-12-13-v6": {
+    "top": ["v6-·-全面后量子加密、可否认性与架构重构", "v6-·-full-post-quantum-deniability-overhaul"],
+    "architecture": ["一、v5-→-v6-架构与密码学全景对照", "v5-→-v6-architectural-summary"],
+    "today": ["二、核心亮点深入阅读", "deep-dives"]
+  },
+  "/changelog/2026-12-24-v6-room-security": {
+    "top": ["_2026-12-24-b1-alpha-·-房间安全-v1、同名单无感换轮与全端升级-source-preview", "_2026-12-24-b1-alpha-·-room-security-v1-seamless-rotation-client-updates-source-preview"],
+    "security": ["一、房间安全-v1-chirp-room-security-v1-把复杂留给幕后", "_1-room-security-v1-chirp-room-security-v1"],
+    "rotation": ["二、同名单无感换轮-chirp-voice-tree-v2-与共享-rust-核心", "_2-seamless-same-roster-rotation-chirp-voice-tree-v2-rust-core"],
+    "accounts": ["三、自助删除账号、独立送审站与-coast-站点首页", "_3-account-deletion-independent-demo-review-site-coast-homepage"],
+    "clients": ["四、四端原生客户端主要进展", "_4-native-client-highlights"]
+  }
+}

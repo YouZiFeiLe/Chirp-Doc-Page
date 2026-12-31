@@ -1,51 +1,62 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: 从源码构建 Chirp V6 Go 服务端与共享 Rust 核心，启动临时本机测试站，并运行竞态测试、SQLite 校验、跨语言向量与 10 人可否认性模拟。
+updatedAt: '2027-01-01T02:11:46+08:00'
+description: "从公开源码编译 chirp，在本机用空目录试运行，检查网关，再按改动选择 Go、Rust 和 SQLite 测试。"
 ---
 
-# 服务端构建与协议回归
+# 构建服务端
 
-本文命令均在 [`YouZiFeiLe/Chirp`](https://github.com/YouZiFeiLe/Chirp) **源码仓库根目录**执行。以下临时站点仅适用于本机开发验证，**切勿将生产站点目录带入测试**（`chirp serve` 启动时会自动重置旧会话与在途传输）。
+想先搭一间能和朋友说话的房间？用[预构建镜像部署](/hosting/)更快。这里适合要改服务端、跑测试，或想知道自己编出来的程序究竟是什么版本的人。
 
-## 一、工具链与依赖要求
+[编译](#build) · [启动临时站](#local) · [检查响应](#check) · [选测试](#tests) · [查样本](#fixtures)
 
-| 工具 | 仓库锁定版本 / 说明 |
-| --- | --- |
-| **Go** | **`1.27.5`**（[`go.mod`](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod)）；[`scripts/go.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/go.sh) 默认缓存于 `.build/go-mod` 与 `.build/go-cache` |
-| **Rust** | **`1.101.0`**（[`rust-toolchain.toml`](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml)），附 Cargo 与 `cc`；Go 跨语言互通测试通过 C 桥编译 [`Client/apple/MLS/native`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/apple/MLS/native) |
-| **Python 3** | `3.12+` 推荐（准备依赖、运行跨端测试脚本与项目自检脚本） |
-| **Docker** | 运行 Linux `amd64` 镜像测试与 [`deploy/Dockerfile`](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) 构建（Apple Silicon 需开启 amd64 模拟支持） |
+## 从公开仓库编译 {#build}
 
-::: tip SQLite 驱动与 `modernc.org/libc` 版本配对
-Go 服务端使用纯 Go 的 `modernc.org/sqlite v1.64.0`（SQLite `3.54.1`），其配套的 `modernc.org/libc v1.80.1` 须严格遵循上游驱动 `go.mod` 中声明的配对版本，**不要**单独超前升级 `modernc.org/libc`，以免在运行期触发 ABI 偏移或测试回归。
-:::
-
-## 二、编译并在空目录启动本机临时站
-
-### 1. 编译并核对协议与 Schema 版本
+在 macOS 或 Linux 上准备 Git 和 [Go 1.27.5](https://github.com/YouZiFeiLe/Chirp/blob/main/go.mod)。在一个没有 `chirp-dev` 子目录的位置执行。下面固定到本页引用的提交，首次编译要联网下载依赖。如果中途停止，先看报错，避免误用之前编译的程序。后面的命令都从这个仓库的根目录执行。
 
 ```sh
-mkdir -p .build
-sh scripts/go.sh build -o .build/chirp ./cmd/chirp
-.build/chirp help
+git clone https://github.com/YouZiFeiLe/Chirp.git chirp-dev &&
+cd chirp-dev &&
+git switch --detach 8dcbd9fcc4835536c38b27ce84103a1b42ba11c7 &&
+go version &&
+sh scripts/go.sh build -o .build/chirp ./cmd/chirp &&
+.build/chirp help &&
 .build/chirp version
 ```
 
-确认输出 JSON 中包含 **`"protocol":6`**、**`"profile":"chirp-room-security-v1"`** 与 **`"schema":102`**。
+[`scripts/go.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/go.sh)直接调用 Go。你没有指定缓存路径时，它会把模块和构建缓存放进仓库的 `.build` 目录。
 
-### 2. 初始化并运行临时网关
+### 为什么版本号会是 0.14.0-dev？ {#version}
 
-确认本机 `18115` 端口空闲，在第一个终端运行（交互提示输入两次 16～1024 字节测试口令）：
+[命令行入口](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go)给未标注版本的构建留了这个默认值。核对 `version` 输出的四个 JSON 字段，分别是 `"protocol":6`、`"profile":"chirp-room-security-v1"`、`"schema":102` 和 `"sqlite_target_version":"3.54.1"`。它们描述程序的预期，不能证明现有站点的数据可以直接升级。
+
+要让自己的二进制显示仓库 [VERSION](https://github.com/YouZiFeiLe/Chirp/blob/main/VERSION) 里的版本号，再编译一次，换个文件名方便对照。
+
+```sh
+(
+  set -eu
+  tag=$(cat VERSION)
+  test -n "$tag"
+  sh scripts/go.sh build -trimpath -ldflags "-X main.version=$tag" \
+    -o .build/chirp-tagged ./cmd/chirp
+  .build/chirp-tagged version
+)
+```
+
+现在显示的 `2027.1.1.B1-beta` 来自本地编译参数。要确认作者有没有发布，请看 [GitHub Releases](https://github.com/YouZiFeiLe/Chirp/releases)。自己构建容器时也要[传入版本号](/hosting/manual#build)。
+
+## 在空目录里启动临时站 {#local}
+
+先确认本机 `18115` 端口空闲。**不要指向正在使用的站点库。** 启动 `serve` 会清理上一进程留下的会话和进行中的传输。下面的命令在子 shell 里新建目录，只监听本机。终端会让你输入两遍临时根口令，长度为 16 到 1024 字节。
 
 ```sh
 (
   set -eu
   umask 077
   bin="$PWD/.build/chirp"
-  dir=$(mktemp -d)
-  printf '测试目录 %s\n' "$dir"
-  cd "$dir"
+  work=$(mktemp -d /tmp/chirp-dev.XXXXXXXX)
+  printf 'Chirp → %s\n' "$work"
+  cd "$work"
   export CHIRP_DATABASE_PATH="$PWD/data/chirp.db"
   export CHIRP_LISTEN_ADDR=127.0.0.1:18115 CHIRP_LOG_LEVEL=info
   unset CHIRP_ROOM_WAIT_IDLE CHIRP_ROOM_WAIT_BUILD
@@ -55,7 +66,13 @@ sh scripts/go.sh build -o .build/chirp ./cmd/chirp
 )
 ```
 
-### 3. 在第二个终端检查端点（仅用 `GET`，勿用 `curl -I`）
+连接码和二维码由 `invite` 生成，接下来 `serve` 才会尝试监听端口。**保持这个终端运行，确认进程没有报错退出。** 在刚打印的临时目录里打开当天的 `log/chirp-YYYY-MM-DD.log`，找到 `http.listening`，核对 `listen` 是 `127.0.0.1:18115`。如果提示端口已被占用，先停在这里，免得下一步测到别的服务。
+
+站点声明的地址是 `https://localhost`。这里只启动了 HTTP 网关，缺少 HTTPS 入口和 LiveKit。请保管好这个测试邀请。要测试真实通话，请用[独立测试站](/development/testing)。
+
+## 在第二个终端检查响应 {#check}
+
+回到同一个仓库根目录，发送 GET 请求。`healthcheck` 成功时没有输出。它固定访问 `127.0.0.1:18115/healthz`，如果自己改了监听端口，请直接用 `curl` 查对应端口。
 
 ```sh
 .build/chirp healthcheck
@@ -66,64 +83,58 @@ for endpoint in livez healthz .well-known/chirp/v6 rtc; do
 done
 ```
 
-预期结果：`/livez` `200`、`/healthz` `200`、`/.well-known/chirp/v6` `200 application/cbor`（长度 > 0）、`/rtc` **`404`**。结束后 `Ctrl+C` 停止并删除临时目录。
+| 请求路径 | 预期结果 | 能说明什么 |
+| --- | --- | --- |
+| `/livez` | 200 | 进程能响应请求 |
+| `/healthz` | 200 | 网关当前的健康检查通过 |
+| `/.well-known/chirp/v6` | 200，`application/cbor`，长度大于零 | 可以取到二进制站点发现信息 |
+| `/rtc` | 404 | 直连网关时，这个结果正常 |
 
-## 三、全量核心、SQLite 与跨语言回归
+客户端会在隧道内发送 `POST /room/signal` 来交换房间信令。上面的 GET 只能检查网关响应，不能测试通话。
+测试结束，在第一个终端按 `Ctrl+C`。核对开头打印的路径，只删除本次创建的整个临时目录。它包含数据库、日志、测试根备份和 `data/keys/` 目录里的在线私钥。要保留复现环境就把它当作含密钥的目录保管。
 
-日常修改可先跑短测试（会跳过需编译 Rust 库的互通测试）：
+## 按改动选择测试 {#tests}
+
+**日常改动**可以先跑短测试和静态检查。短模式会跳过需要构建原生库的一部分互通测试。
 
 ```sh
 sh scripts/go.sh test -short -count=1 ./...
+sh scripts/go.sh vet ./...
 ```
 
-涉及协议、加密、房间调度或 SQLite 改动时，依次运行完整回归套件：
+**身份、文件、数据库或房间行为有变**，还要跑原生库和 Go 的默认测试集。先准备 [Rust 1.101.0 与 Cargo](https://github.com/YouZiFeiLe/Chirp/blob/main/rust-toolchain.toml)、Git、C 编译器 `cc`。Go 竞态检测要求启用 cgo，并在[支持的平台](https://go.dev/doc/articles/race_detector)运行。Go 通过[测试桥接程序](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/bridge.go)启动原生库测试。发布的 Go 网关本身不需要打包这个客户端库。
 
 ```sh
-export CARGO_HOME="$PWD/.build/cargo-home" CARGO_TARGET_DIR="$PWD/.build/mls-native"
 cargo test --locked --manifest-path Client/apple/MLS/native/Cargo.toml
 sh scripts/test-sqlite.sh local
 ```
 
-- `cargo test`：运行 Rust 核心全部身份、恢复、OpenMLS 建组、26B/42B/35B 加密核验报告、同名单无感换轮、逐接收者 MAC 聊天与语音树乱序测试。
-- `sh scripts/test-sqlite.sh local`：执行 `go test -race -count=1 -timeout=30m ./...` 与 `go vet ./...`（覆盖 10 人并发房模拟、60 秒无感换轮、`TestDemoReview`、自助删号与 100 MiB 附件传输）；另有 `sh scripts/test-sqlite.sh docker` 在 Linux `amd64` 容器中复验。
+[`test-sqlite.sh local`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh)在独立文件上运行全部 Go 包的竞态测试，再执行 `go vet`。每个测试包的超时是 30 分钟。默认测试集没有开启 `integration` 和 `voice_soak` 这两个构建标签。部分测试会等到真实的换钥时间，看起来会有一阵子没有输出。
 
-## 四、按问题精准选用高价值测试用例
+也可以用 `sh scripts/test-sqlite.sh docker` 运行 [Dockerfile 的 test 阶段](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile)。需要能构建和运行 `linux/amd64` 镜像。这个阶段执行 Go 测试和 `vet`，单独的 Rust 单元测试仍要另跑。
+
+### 想只重现一个问题？ {#focus}
+
+第一组检查首位管理员的指纹确认，以及拒绝过期凭据、拒绝删除最后一位可用管理员的行为。第二组覆盖名单变化中的收发、十人房和审核演示环境。`TestDemoReview` 需要 `integration` 标签，运行后确认三项都显示 `PASS`。可以只保留正则表达式里需要的测试名。
 
 ```sh
-# 1. CLI、SQLite 事务与 HTTP 代理边界
-sh scripts/go.sh test -race -count=1 ./cmd/chirp ./internal/store ./internal/httpapi
+sh scripts/go.sh test -race -count=1 \
+  ./cmd/chirp ./internal/store \
+  -run '^(TestBootstrapRequiresLocalFingerprint|TestDeletionRequiresFreshProofAndSurvivingAdmin)$'
 
-# 2. Go ↔ Rust 身份、COSE_Sign1、恢复格式与内层 PQ TLS 握手互通
-sh scripts/go.sh test -race -count=1 -v ./internal/identity ./scripts/identity-vectors
-
-# 3. 满员 10 人模拟、平滑增员、跨轮内容、三人离房与附件向量
-sh scripts/go.sh test -race -count=1 -timeout=30m -v \
-  -run '^(TestRoomAdmissionAtCutover|TestAdditionPreservesNativeRound|TestContentAcrossAdmission|TestTenConcurrentReservations|TestTenMemberRoomSimulation|TestThreeMemberDeparture|TestAppleAttachmentVector)$' \
-  ./internal/testv6
-
-# 4. 房间安全报告、同名单无感换轮时钟与独立送审站测试
 sh scripts/go.sh test -race -count=1 -v \
-  -run '^(TestRotation|TestDemoReview)' ./internal/testv6
-
-# 5. 十人单轮离线可否认性模拟（含 26B/42B 加密核验报告，请勿加 -short）
-sh scripts/go.sh test -race -count=1 -timeout=30m -v -run '^TestRoomDeniabilitySimulation$' ./internal/testv6
-
-# 6. 复核 OpenMLS 传递性依赖树
-cargo tree --locked --manifest-path Client/apple/MLS/native/Cargo.toml -e normal -i ed25519-dalek
+  -tags=integration -timeout=30m ./internal/testv6 \
+  -run '^(TestContentAcrossAdmission|TestTenMemberRoomSimulation|TestDemoReview)$'
 ```
 
-## 五、跨语言二进制与 JSON 测试向量
+## 这些测试拿什么作对照？ {#fixtures}
 
-仓库锁定了五组跨语言测试向量（严禁为跑通测试而随意篡改预期向量）：
+| 要核对的行为 | 对照文件与代码 |
+| --- | --- |
+| 不同语言读取同一份身份数据 | [身份样本](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/identity/testdata)和 [Go 与原生库的互通测试](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/identity-vectors/interop_test.go) |
+| 候场、加人和切换时的消息格式 | [请求、状态和事件样本](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata)由[格式测试](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/waiting_test.go)逐项核对。还可查看[房间模拟](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_simulation_test.go) |
+| 信任记录、核验报告和换钥时钟 | [房间协议样本](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6/testdata/room-security-v1) |
+| 同一份附件描述能否读回 | [附件样本](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor)和 `TestAppleAttachmentVector` |
+| 语音帧和状态包 | [Rust 测试](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tests.rs)读取[逐帧样本](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-ratchet-vectors.json)和[状态样本](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-state-vectors.json)。[Go 的语音样本检查](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/voice_sample_test.go)另用测试中生成的十人房数据 |
 
-| 领域 | 向量文件 | 核验入口 |
-| --- | --- | --- |
-| **身份与恢复 v2** | [`internal/identity/testdata/v6.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/testdata/v6.cbor) 与 [`nist.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/testdata/nist.cbor) | `scripts/identity-vectors/interop_test.go`、Rust `tests.rs`、Swift `IdentityTests.swift` / `RecoveryVectorTests.swift` |
-| **房间安全 v1 与无感换轮（7 组）** | [`internal/testv6/testdata/room-security-v1/`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6/testdata/room-security-v1)（`directory` / `relay` / `reports` / `rotation` / `rotation-clock` / `three` / `trust-store` `.json`） | Go `internal/testv6/{reports,rotation,rotation_clock,rotation_echo}_test.go`、Rust `reports/` 与各客户端测试 |
-| **附件记录与缩略图** | [`internal/testv6/testdata/attachment.cbor`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor) | `TestAppleAttachmentVector` 与 Apple `AttachmentTests.swift` |
-| **逐帧语音与状态** | [`docs/voice-frame-ratchet-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-ratchet-vectors.json) / [`docs/voice-frame-state-vectors.json`](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-state-vectors.json) | Rust `include_str!` 与 Go `internal/testv6/voice_sample_test.go` |
-| **增员与切换事件流** | [`internal/group/testdata/{waiting,adding,switch}.json`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/group/testdata) | Go `TestReportWireSample` / `TestAdditionWireSample` / `TestSwitchWireSample` 与 Apple `GroupSessionTests.swift` |
-
----
-
-**参考源码**：[`cmd/chirp/main.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) · [`scripts/test-sqlite.sh`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-sqlite.sh) · [`scripts/identity-vectors`](https://github.com/YouZiFeiLe/Chirp/tree/main/scripts/identity-vectors) · [`internal/testv6`](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6)
+继续看[怎样构建客户端](/development/clients)或[三端互通和人工听测](/development/testing)。

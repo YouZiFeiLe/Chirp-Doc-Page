@@ -1,202 +1,192 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: Chirp V6 全面后量子端到端加密深度规范：OpenMLS 0x0022、chirp-room-security-v1 加密核验报告、chirp-voice-tree-v2 同名单无感换轮、16 层逐帧语音密钥树、带宽估算与 Signal 客观对比。
+updatedAt: '2027-01-01T02:24:27+08:00'
+description: "用一次三人通话看懂房间如何建组、换钥、接收乱序语音和传送文件。内含可操作的密钥树、逐包流量计算和实现公式。"
 ---
 
-# V6 后量子端到端加密
+# 房间里的端到端加密
 
-Chirp V6 将房间内全部通信内容切换为 **NIST 标准化后量子密码原语（[ML-KEM-1024](https://csrc.nist.gov/pubs/fips/203/final) + [ML-DSA-87](https://csrc.nist.gov/pubs/fips/204/final)）** 与 **256 位对称密码强度（[AES-256-GCM](https://datatracker.ietf.org/doc/html/rfc5116) + SHA-384 / [HKDF-SHA384](https://datatracker.ietf.org/doc/html/rfc5869) / HMAC-SHA384）**，并结合了两个针对实时多人语音房精心设计的升级：
+你和两位朋友在聊天。一句话分成许多语音包，晚到一两个包，大家通常还能听懂。换成三条文字，中间少了一条，客户端为什么不直接显示第三条？
 
-- **`chirp-room-security-v1`**：用服务端盲转的定长加密核验报告取代房外强制加好友门槛，让合法成员可直接进入端到端加密房间，同时精确感知全房的「安全等级受限 / 已就绪」状态。
-- **`chirp-voice-tree-v2`**：在保持每约 60 秒独立重建 [OpenMLS（RFC 9420）](https://datatracker.ietf.org/doc/html/rfc9420) 群组与每帧消耗一把二叉语音叶密钥的同时，让同名单例行换轮做到音频与界面零感知无缝交接。
+语音得赶上播放，文字得保住顺序。Chirp 在同一轮通话里，给它们选了两种不同的密钥用法。
 
-::: info 三层独立后量子防护边界
-在理解房间内容加密时，建议区分 Chirp V6 中相互独立的三道后量子防线：
-1. **内层控制隧道（客户端 ↔ Go）**：纯后量子 TLS 1.3，硬锁定 `ML-KEM-1024 + ML-DSA-87`，无经典回退。
-2. **WebRTC 媒体传输跳（客户端 ↔ LiveKit `1.14.1`）**：`7882/UDP` 优先协商 **DTLS 1.3 + `X25519MLKEM768`** 混合后量子密钥交换（保留 `X25519` 回退），详见[媒体传输与 DTLS 1.3 协商](/reference/architecture#media-dtls-pq)。
-3. **房间内容端到端加密（成员设备 ↔ 成员设备）**：由本页阐述的 **OpenMLS `0x0022` + `pqKK` + 16 层二叉语音树** 提供，与底层 DTLS 组完全解耦——即便传输跳回退到经典组，房间语音、文字与附件依然全程受纯后量子端到端密钥保护。
+| 房间内的操作 | 设备怎样处理 |
+| --- | --- |
+| [说一句话](#per-frame-voice) | 每个 Opus 编码包用一把密钥。发言人只上传一份，LiveKit 转给订阅者 |
+| [发一条文字](#chat) | 每位发送者有独立的消息链。正文加密一次，另给每位接收者一枚认证码 |
+| [发照片或文件](/reference/attachments#path) | 文件密钥单独随机生成，随加密描述传给当时的接收者。原件分块传，缩略图另派生密钥 |
+| [核验一位朋友](#reports) | 设备把自己的核验结果分别加密报告给其他成员。短码留在核验双方的设备上 |
+
+[怎样建组](#group) · [什么时候换钥](#rotation) · [动手拆一棵树](#binary-key-tree) · [算流量](#bandwidth)
+
+## 谁能拿到这一轮的密钥？ {#group}
+
+房间可以一直叫「海边小屋」，人却会来来去去。**一轮对应一份确定的设备名单和一次新的建组。** 你在候场时听不到房间里的声音。就算下一轮正在为你准备，也得等设备收到切换决定，确认自己正式加入。
+
+1. **核对名单。** 设备检查[证书和当前授权](/reference/identity-and-pki#directory)、记住的身份与永久拒绝记录。第一次相遇的合法设备也能参加。Go 服务端根据双方的通信资格和入房号确定候选名单。
+2. **两两建通道。** 三个人有三对设备。缺少现成通道的每一对，通过 Go 中继三包 `pqKK` 消息，用 ML-KEM-1024、设备互认密钥和临时密钥建立分方向的秘密。同一场通话里，入房号和完整身份都没变的设备对可以复用通道。
+3. **商定这次建组。** 各自生成新挑战和临时签名密钥。按入房号排序，第一位创组，其他人各交一份一次性的 KeyPackage。设备两两核对同意标签，确认彼此看到的建组提议一致。
+4. **在本机建组。** 创建者用 OpenMLS 添加成员，Go 转发加密的 Welcome。各端核对组编号、套件、树中位置、入房号和临时公钥，再导出本轮材料。Go 负责安排顺序，不是组成员。
+5. **等切换决定。** 本机检查通过并[记住新身份](/reference/identity-and-pki#sync)后，各端提交 `ready`。等 Go 开放 `verify_ready`，设备验证收到的就绪标签和逐人报告，再提交 `accept`。Go 收齐确认并复核名单，通过 `/room/events` 发出 `switch`。设备核对后才启用新轮，首次入房还要领媒体许可。
+
+候选设备在第 4 步就可能持有新材料。取消候选会让正常客户端丢弃这次准备的状态，无法收回已经交到其他设备上的副本。
+
+::: details 给实现者 · 建组摘要与方向标签
+
+Chirp 每轮新建一个组。当前共享核心固定使用 `0x0022`（ML-KEM-1024、AES-256-GCM、SHA-384、ML-DSA-87）。BasicCredential 使用入房号。单人组从 epoch 0 开始，多人组一次提交增员，到 epoch 1。界面上的轮次计数另算。
+
+下式中 `C` 表示确定性 CBOR，`H` 是 SHA-384，`M` 取 HMAC-SHA384 的前 32 字节。`||` 表示原字节拼接。`s` 和 `r` 是发送、接收入房号，`pair(s,r)` 是这个方向的两两密钥。
+
+```text
+S = ["chirp-room-security-v1", sid, origin, room_id, session]
+R = [[entry, account, device_id, cert_hash], ...]
+T = [kind, base, roster_revision]
+J = H(C(["chirp-voice-tree-v2", sid, origin, room_id,
+         session, candidate_id, [[entry, device_id, cert_hash], ...]]))
+B = H(C(["round", S, candidate_id, T, R, J]))
+
+intent = H("chirp-room-security-v1/intent" || B
+           || creator_entry || C(fingerprints) || C(offers))
+confirmation = H("chirp-v6-confirmation" || intent || epoch_authenticator)
+consent(s,r) = M(pair(s,r), "round_consent" || intent || s || r)
+ready(s,r) = M(pair(s,r), "round_ready" || confirmation || s || r)
+```
+
+- `origin` 和 `room_id` 是原样文本。会话、设备编号、入房号和摘要等使用原始字节，线上十六进制候选号先还原成 32 字节。`pqKK` 用原始场次 `session`。
+- 只有 `rotate` 在 `T` 中带当前轮号作为 `base`。其余用 `null`。`first`、`add` 的目标名单修订号为快照值加一，`rotate`、`rebuild` 取快照值。增员仍需另外核对实际基准轮。
+- `fingerprints` 是按入房号排列的完整证书摘要。`offers` 同序，每项为 `[entry, challenge, leaf_public_key, package_reference]`，创建者引用为空字节串。`intent` 同时是组编号。KeyPackage 上限 32 KiB，Welcome 上限 256 KiB。
 :::
 
-## 四类房间内容的端到端保护总览
+[两两握手](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/security.rs) · [OpenMLS 建组](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) · [Go 建组请求](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/round.go) · [Apple 房间会话](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/GroupSession.swift)
 
-| 内容类型 | 加密原语与密钥来源 | 传输路径 | 接收端核验条件 |
-| --- | --- | --- | --- |
-| **实时语音** | 每位发言者独享一棵 16 层二叉密钥树（65,536 槽），**每帧消耗一把独立 32B AES-256-GCM 叶密钥** | 客户端 ↔ LiveKit `7882/UDP`（保留 1B [Opus](https://datatracker.ietf.org/doc/html/rfc6716) 首字节 TOC 并纳入 AAD 认证） | 音轨绑定、允许轮次唯一命中、`chirp_voice_valid_source` 源轮余量、帧号未重放、115B AAD 与 16B GCM 标签 |
-| **房间文字** | 每位发送者维护一条单向消息链（HKDF-SHA384），**每条独立密钥** + **逐接收者 32B HMAC-SHA384** | 经内层隧道 `/room/group/chat` 由 Go 转发 | 事件来源、本轮确认摘要、严格连续序号、发给本机的对称 MAC 与 GCM 标签 |
-| **图片缩略图** | 由随机 32B 文件密钥经 HKDF-SHA384 派生独立 32B 子密钥（AES-256-GCM，≤ 6 KiB） | 随类型 `1` 聊天包内的文件描述先行送达 | 聊天层全部校验 + 缩略图独立 GCM 认证（AAD 含 `"thumbnail"`） |
-| **文件与原图** | 每个文件独立随机 32B AES-256-GCM 密钥，按 `256 KiB` 明文记录分段加密 | 文件密钥与整份密文 SHA-384 随类型 `1` 聊天包交付，密文按 `1 MiB` 块经外层 HTTPS 凭票续传 | 预留时锁定的正式名单摘要、分块 SHA-384、全文件密文 SHA-384 与每条记录 16B GCM 标签 |
+## 为什么有时显示「安全等级受限」？ {#reports}
 
-## 房间安全等级与同名单无感换钥原理图
+假设你和小满已经互相核验，海盐刚加入。三个人要核验三对关系，目前完成了 1 对。你和海盐核验后，还得等小满和海盐也核验，才能到 3/3。[试着改变核验进度](/guide/rooms-and-friends#pairs)，或[对照各平台提示](/guide/rooms-and-friends#status)。
+
+每个人只报告自己保存的核验结果。每对都要有**双向、仍有效**的肯定报告。任何一方明确报告未核验，这对就没完成。报告没收齐或过期时不能当成已核验。连接中、单人房间、等待报告和报告冲突也各有状态。许可决定现在能不能传声音，核验状态告诉你还有谁需要确认。
+
+| 何时发送 | 每位对端收到的内容 | 大小 |
+| --- | --- | ---: |
+| 建组 `ready` | 候选名单的核验报告 | 26 B |
+| 同名单换轮 `accept` | 绑定接收者新挑战的核验与音频补充报告 | 35 B |
+| 申请媒体许可 | 核验报告，从第一次请求就发送 | 42 B |
+| 已有许可后续期 | 音频状态、发送进度、本次报告序号和本机已核验的对方音频报告中的最大序号 | 37 B |
+
+这里量的是**加密后的报文**。密钥长度另算。Go 把各人交来的密文按收件人重新排列，跳过本人。首次普通申请还没有许可时，音频项用 `null`。一个人的房间，两种数组都是 `[]`。
+
+[报告格式](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/reports.rs) · [补充报告](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/reports/rotation.rs) · [房间状态判断](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/RoomSecurity.swift)
+
+## 60 秒到了，通话会停吗？ {#rotation}
+
+**通常还能继续说。** 原名单没变时，Go 会提前约 12 秒安排建组，尽量让新旧两轮接得上。第 60 秒是开始最后核对的目标时间。全员就绪后，还要交换新挑战、核对报告、收齐确认。网络慢或有人离开，仍可能听到短暂停顿。
 
 <RoomSecurityAndRotationDiagram />
 
-## 两层密钥体系与 60 秒 × 逐帧双尺度棘轮 {#dual-scale-ratchet}
+两个时间点尤其容易混淆。例行换轮从**上次切换**算。恢复调度和硬截止从**创建这一轮**算，客户端还从本机开始准备时独立计时。若建组耗时很长，创建后 90 秒的恢复时间可能先到。新人加入可提前换轮，成员离开要按剩余名单重建。
+
+### 新轮的第一份许可 {#permit}
+
+通常每秒续一次，每份最长 3 秒。例行同名单换轮可以把首份许可随切换决定送来，少等一次请求。Go 只有在还剩正的整毫秒时才附带许可。接收端还要检查原轮、名单、身份、连续授权和原许可。共享核心要求新许可在本机还剩 **超过 1,000 个整毫秒**，才能直接接上。
+
+就算这份许可来不及用，切换决定仍可能有效。恢复轮也会交换补充报告，但不附首份许可。这时客户端另领普通许可，拿到前不能发送新语音。
+
+| 切换时 | 旧轮还能做什么 |
+| --- | --- |
+| 名单不变或只增员 | 本机切换后不再用旧轮发声。原成员之间最多再收紧邻上一轮的 1 秒迟到语音，许可、授权或硬截止更早到就更早停 |
+| 减员、撤权、身份替换 | 受影响的旧轮没有这段接收余量 |
+| 聊天和文件 | 不接收迟到的旧聊天包。已显示的消息还在。仍有投递资格的原接收者可以继续传未过期的同一份文件密文 |
+
+[调度规则](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [切换决定](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [首份许可](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/rotation.go) · [客户端接受首份许可的条件](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [怎样看轮次](/guide/chat#rotation)
+
+## 每一轮里，语音还在逐帧换钥 {#dual-scale-ratchet}
+
+换轮为整个名单准备新材料。一轮之内，每个发送者又有自己的语音密钥树和文字消息链。三个人的房间里，你的设备维护一棵发送树、两棵接收树。重新订阅同一位成员的音轨不会把计数归零。
+
+::: details 给实现者 · 组材料和两两密钥怎样分工
+
+`Export` 从本轮 OpenMLS 组导出 32 字节。`K` 是 HKDF-SHA384，依次传盐、输入密钥、上下文和所需字节数。
+
+```text
+voice(s) = Export("chirp-v6-voice-tree-v1", confirmation || s)
+root(s)  = K(confirmation, voice(s), "chirp-voice-init-v1" || s, 32)
+chain(s) = Export("chirp-v6-chat-chain", s)
+
+auth   = Export("chirp-v6-chat-auth", confirmation)
+audio  = Export("chirp-v6-audio-status-v2", confirmation)
+mac(s,r) = K(auth, pair(s,r),
+             "chirp-v6-chat-mac" || confirmation || s || r, 32)
+status(s,r) = K(audio, pair(s,r),
+                "chirp-v6-audio-direction-v2" || confirmation || s || r, 32)
+```
+
+全组成员都能派生每个发言方向的语音材料和消息链起点。计算给某个人的聊天认证码或音频状态密钥，还需要对应的两两方向密钥。核验和轮换另用 `chirp-room-security-v1/trust` 与 `chirp-voice-tree-v2/rotate`。语音配置名是 `chirp-voice-tree-v2`，导出标签仍然是 `chirp-v6-voice-tree-v1`。
+:::
+
+### 树上为什么只要留几把钥匙？ {#binary-key-tree}
+
+一棵树覆盖帧号 0 到 65,535。每拆一层，左右各管一半。拆 16 层到达一片叶子，得到这一帧用的 32 字节密钥。试着选择不同的帧号，下图放大了最前面的 8 个位置。
 
 <KeyHierarchyAndRotation />
 
-## 从 `pqKK` 到 OpenMLS `0x0022`：精确派生公式
+发送端分配序号就消耗对应位置，失败也不重用。分配完帧号 65,535（本轮共 65,536 个帧号）后，这个方向要等换轮才能再发。实现会清理拆过的父节点、用完的叶子和临时路径。这个过程只管本机持有的材料。
 
-下文记 `C(x)` 为确定性 CBOR 编码，`H(x)` 为 SHA-384（48 字节），`M(k, m)` 为 HMAC-SHA384 的**前 32 字节**，`K(salt, ikm, info, n)` 为 HKDF-SHA384 输出 `n` 字节，`Export(label, context)` 为 OpenMLS 32 字节密钥导出，`||` 表示字节拼接，所有整数均为无符号大端。
+::: details 给实现者 · 拆分一个节点
 
-### 1. 两两 `pqKK` 通道与建组上下文绑定
-
-每当房内任意一对设备缺少本场次可复用的两两通道时，设备 ID 较小的一方发起三包 **`pqKK`** 握手（以 ML-KEM-1024 结合双方已验证的长期互认公钥与临时公钥，绑定 32B `session`、站点、双方 `entry_id` 与完整证书指纹），导出两个方向的独立秘密 `pair(s, r)` 与 `pair(r, s)`。同一场次中成员不变的例行换轮直接复用已建好的 `pqKK` 通道，不必每分钟重复 45 对握手。
-
-每一轮候选都从零创建全新的 OpenMLS 群组（强制锁定后量子草案套件 **`0x0022`**：`ML-KEM-1024 + AES-256-GCM + SHA-384 + ML-DSA-87`，**没有任何经典算法回退路径**）。成员按 `entry_id` 字节升序排列（首项创建组；单人组 `epoch = 0`，多人组合并一次 Add 提交后 `epoch = 1`），建组上下文严格绑定应用协议、语音套件、名单修订号与切换类型：
+`h` 为当前节点高度，树根为 16。`base` 是该节点覆盖区间的左端点。整数均为无符号大端，64 字节输出一分为二。
 
 ```text
-S            = ["chirp-room-security-v1", sid, origin, room_id, session]
-R            = [[entry, account, device_id, verified_cert_hash], ...]
-T            = [kind, base, roster_revision]
-               // 仅 kind="rotate" 时 base 为当前活动轮，first / add / rebuild 均为 null
-               // first / add 使用 roster_revision + 1，rotate / rebuild 使用当前 roster_revision
-J            = H(C(["chirp-voice-tree-v2", sid, origin, room_id, session,
-                    candidate_id, [[entry, device_id, verified_cert_hash], ...]]))
-B            = H(C(["round", S, candidate_id, T, R, J]))
-intent       = H("chirp-room-security-v1/intent" || B || creator_entry || C(fingerprints) || C(offers))
-               // intent 同时作为本轮 OpenMLS Group ID
-confirmation = H("chirp-v6-confirmation" || intent || epoch_authenticator)
-consent(s,r) = M(pair(s,r), "round_consent" || intent || s || r)
-ready(s,r)   = M(pair(s,r), "round_ready"   || confirmation || s || r)
+info = "chirp-voice-split-v1" || s || U8(16 - h) || U32(base)
+left || right = K(confirmation, parent_key, info, 64)
 ```
+:::
 
-每条提议编码为 `[entry, challenge(32B), ephemeral_leaf_pk, package_reference]`（创建者的引用为空字节串）。非创建者提交的 KeyPackage 上限 `32 KiB`、有效期上限 `120 秒`；创建者发布的 Welcome 上限 `256 KiB`。各端必须验完发给自己的全部 `ready(s, r)` 标签与候选加密核验报告后，才可提交 `accept`，并等待本机 `/room/events` 有序流下发 `switch`。
+[拆树与迟到窗口](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tree.rs) · [密钥容器](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/secret.rs)
 
-### 2. 全套本轮密钥派生表
+## 一帧语音从麦克风到耳机 {#per-frame-voice}
 
-设 `s` 为 32B 发送者入房号、`r` 为 32B 接收者入房号、`C` 为本轮 48B `confirmation`：
+编码器给出 100 字节的 Opus 包。保留首字节 TOC，后面 99 字节用 AES-256-GCM 加密。加上 16 字节认证标签、2 字节帧号和 12 字节随机数，得到 **130 字节**的受保护载荷。TOC 仍受认证。
 
 ```text
-// 1. 语音密钥树根（同组所有成员均可导出发送者 s 的方向，以支持 SFU 单发多转）
-material(s)  = Export("chirp-v6-voice-tree-v1", C || s)
-root(s)      = K(C, material(s), "chirp-voice-init-v1" || s, 32)
-
-// 2. 聊天发送链起点与逐条推进（文字与类型 1 文件描述共用此链）
-chain_0(s)   = Export("chirp-v6-chat-chain", s)
-next || msg  = K("", chain_i, "chirp-v6-chat-step", 64)   // next(32B), msgKey(32B)
-
-// 3. 逐接收者对称聊天认证密钥（仅 s 与 r 两端持有 pair(s,r)）
-auth         = Export("chirp-v6-chat-auth", C)
-macKey(s,r)  = K(auth, pair(s,r), "chirp-v6-chat-mac" || C || s || r, 32)
-
-// 4. 逐方向成员音频状态与进度加密密钥（37B audio_boxes）
-statusSalt   = Export("chirp-v6-audio-status-v2", C)
-status(s,r)  = K(statusSalt, pair(s,r), "chirp-v6-audio-direction-v2" || C || s || r, 32)
-
-// 5. 逐方向加密核验报告与同名单无感换轮密钥（26B / 42B / 35B）
-readyKey(s,r)  = K(C, pair(s,r), "chirp-room-security-v1/ready"  || C || s || r, 32)
-trustKey(s,r)  = K(C, pair(s,r), "chirp-room-security-v1/trust"  || C || s || r, 32)
-rotateKey(s,r) = K(C, pair(s,r), "chirp-room-security-v1/rotate" || C || s || r, 32)
+wire = TOC || ciphertext
+       || tag[16] || index[2]
+       || nonce[12]
+AAD  = "chirp-voice-frame-v1"
+       || confirmation || s
+       || TOC || index || nonce
 ```
 
-## 三类定长加密核验报告（`chirp-room-security-v1`）
+接收端还要核对音轨对应的入房号、绑定和来源轮。通过认证后，在交给解码器前用 `chirp_voice_valid_source` 再查交付回执。许可已经到期，即使刚才解得开，也不能继续交付。[媒体传输的两层保护](/reference/architecture#media-dtls-pq)
 
-为了让房内成员实时知道“全房 `N(N-1)/2` 对设备是否已完成双向核验”，同时**绝不把谁核验了谁泄露给服务端**，所有核验进度均封装在两两对称加密的定长密文盒中，由 Go 盲转：
+### 第 12 帧比第 11 帧先到 {#late}
 
-| 阶段与字段 | 长度 / 方向 | 明文与防重放结构 | 作用 |
-| --- | ---: | --- | --- |
-| **候选 `ready` (`trust_boxes`)** | **`26 B`** | `U64(row_rev) \|\| U16(mask)` + 16B GCM 标签（零 nonce） | 建组就绪即声明本机此刻的逐位核验位图（位 `i` 对应名单 `R[i]`，自身与未用位恒为 0） |
-| **活动 `permit` (`trust_boxes`)** | **`42 B`** | `U64(seq) \|\| GCM(U64(row_rev) \|\| U16(mask) \|\| U64(echo))` + 16B 标签 | 随每秒一次的许可续租互换，独立于 `37B audio_boxes`，用单调 `seq` 与回送 `echo` 校验实时新鲜度 |
-| **同名单换轮 `accept` / `switch` (`rotate_boxes`)** | **`35 B`** | `GCM(U64(row_rev) \|\| U16(mask) \|\| U8(audio_state) \|\| U64(base_audio_seq))` + 16B 标签（AAD 绑定全员有序随机挑战 `Q`） | 把本机核验位图、麦克风/收听开关与上一轮最新音频状态序号打包进同名单换轮确认，确保切换瞬间绿标与开麦图标不闪烁 |
+1. 上次收到 10。先来的是 12，认证成功后，接收端记下缺口 11，下一位置变成 13。
+2. 80 毫秒后，11 也到了。轮次和许可仍有效，就用暂存的密钥验证，成功后清掉它。再来一个 12，直接丢弃。
+3. 接收端只为最近 32 个位置里的缺口保留密钥。每个缺口从首次跳过时起计时，满 500 毫秒或滑出窗口就失效。这个窗口不能与换轮的 1 秒相加。
 
-**房间安全等级判定规则**：
-- 只有当房内**全部 `N(N-1)/2` 对设备**都收到了来自对方的双向、新鲜、认证通过的报告且对应位均为 `1` 时，界面才显示绿色的 **「安全等级已就绪」**（单人独自在房不展示 `0/0` 进度）。
-- 只要存在任意一对尚未核验，房间即显示琥珀色的 **「安全等级受限」**（仍处于完整端到端加密状态，可正常通话、聊天与收发文件）；任一方从「已就绪」降级为「受限」时，所有受影响设备立即播放当前语言的安全降级语音警告（替换普通加入提示音），并在播报起播前**暂挡本机麦克风上行至多 `300 ms`**，待收到首帧混音起播回执、失败或超时后再放行新帧，暂挡期间的实时语音帧直接丢弃。
+暂停收听时，设备还能从许可响应里的加密音频状态获知对方已经发到了哪一帧，验证后推进接收树。若后续语音和进度都没到，本机还没发现缺口，计时也就没有开始。
 
-## 同名单无感换轮（`chirp-voice-tree-v2`）
+[帧格式](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/frame.rs) · [进度更新](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/progress.rs) · [交付回执](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/Sources/ChirpMLS/Voice.swift)
 
-在早期实现中，每 60 秒例行换轮切换到新组后，各端需要重新申请一次媒体许可并等首轮回声往返，偶发极短暂的音频或状态图标抖动。`chirp-voice-tree-v2` 通过四步原子接力彻底消除了这一空档，同时没有放宽哪怕一条安全边界：
+## 文字为什么不能跳过一条？ {#chat}
 
-1. **阶段 A（开放确认 · 约 60 秒）**：候选新组进入 `verify_ready` 后，各端调用 Rust ABI `74 (ROTATE_CHALLENGE)` 生成一次性 32 字节随机挑战 `Q`，经 `/room/group/readies` 上报给 Go。
-2. **阶段 B（集齐挑战封装 35B 报告）**：Go 集齐全部成员的 `Q` 后，在房间状态中按名单顺序广播 `rotate_challenges`。各端调用 ABI `75 (ROTATE_REPORT)` 封装发给每位对端的 `35 字节` `rotate_boxes`（AAD 绑定本轮与全员 `Q` 列表），连同首份媒体许可请求一并经 `/room/group/accept` 提交。
-3. **阶段 C（`switch` 原子激活与首装许可）**：Go 事务提交换轮后，在有序 `/room/events` 的 `switch.rotate_init` 中把收到的 `rotate_boxes` 与首份媒体许可 `grant` 一并送达各端（**仅例行同名单换轮且剩余寿命 `> 1 ms` 才附带 `grant`；恢复轮一律 `grant: null`**）。客户端先锚定单调时钟（ABI `68`），再调用 ABI `76 (ROTATE_ACTIVATE)` 一次性安装新轮、首份许可（若提交瞬间仍剩余 **`> 1000 ms`**，否则退回常规首申请）以及初始状态证明（有效期取 `min(tQ + 5s, tS + 1s, 首份许可截止)`）。
-4. **阶段 D（四步快速回声接续）**：原子切换后，客户端立刻发起一次常规 `/room/group/permit`，随后按最小间隔 **`100 ms` / `200 ms` / `300 ms`** 补发最多 3 次快速续租，迅速收敛双向 `echo` 新鲜度，之后平滑恢复每秒一次的常规节律。
+假设你在同一轮里依次发了「到家了」、一张照片、「明天见」。它们在你的消息链上编号为 0、1、2。朋友的设备验过 1 的文件描述后，才能打开 2。大图还没下载完没关系。其他人接话用的是各自的链。
 
-在整个切换过程中，**采集与降噪流水线（AEC / AGC / RNNoise / Opus 编码器）仅在名单、媒体别名、音频输入与授权许可完全连续时才保持复用**；`rotate_boxes` 中附带的 `base_audio_seq` 则确保旧的切换包绝不会覆盖刚刚发生的静音/开关麦操作。
+**如果设备等的是 1，先到的 2 会被拒收。** 它不会先存着 2 等待补齐。接收消息的 Apple 设备在当前轮遇到这种[校验失败](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/GroupSession.swift)，会[结束通话并清空本次聊天](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/CallController.swift)。
 
-## 每帧语音棘轮与源轮核验
+如果你是发送者，还在房间里，只是不确定自己那条有没有发出去，先[和朋友确认](/guide/chat#send-status)，避免重复发送。
+
+每条消息从当前链密钥派生下一步和本条密钥。消息头绑定版本、确认摘要、入房号、序号和类型。发送端只加密一次正文，再为每位接收者追加 1 字节的名单位置和 32 字节的认证码。两位朋友就多 66 字节。
+
+收到消息的设备核对事件来源、自己的位置和认证码、下一条序号及正文，全部通过才推进。发送端封包成功就往前走，断网后不能倒回去再用同一把密钥。若恰好最后一条丢了，后面再也没有新消息，单看序号也发现不了。
+
+[消息封装](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) · [文件描述和原件](/reference/attachments#format) · [为什么文字和语音的来源判断不同](/reference/deniability)
+
+## 每小时要多用多少流量？ {#bandwidth}
 
 <AudioPipelineDiagram />
 
-### 二叉树密钥派生与原地置零 {#binary-key-tree}
+10 毫秒一包且持续发包，才对应每秒 100 包。Apple 只在协商条件允许、对方没指定包时长时才补上这个偏好。要估算自己的用量，请按实际收发包数计算。
 
-每棵语音树覆盖帧号区间 `[0, 65536)`（根高度 `h = 16`）。要取出第 `i` 帧的 32 字节 AES-256-GCM 叶密钥，从覆盖 `i` 的未用子树逐层向下拆分：
+另有许可流量。以五人房为例，每个方向都有完整报告时，音频数组占 `1 + 4 × (2 + 37) = 157` 字节，核验数组占 `1 + 4 × (2 + 42) = 177` 字节。假定每秒一问一答，两边都带齐，每台设备每小时光这两个数组就约 2.4 MB。
 
-```text
-info          = "chirp-voice-split-v1" || s || U8(16 - h) || U32(base)
-left || right = K(C, parent_key, info, 64)   // left(32B), right(32B)
-```
-
-- [`voice/tree.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tree.rs) 始终只保留 **至多 17 个未用前沿子树槽位**（$O(\log N)$）、16 个临时兄弟槽、1 片临时叶与 32 个乱序槽，所有密钥均由释放时原地 `zeroize` 置零的 `Secret` 持有，内存中不会出现明文密钥迁移副本。
-- 发送端每分配一次帧号便立刻销毁旧父节点与已用叶，**即便随后关麦或换轮未发出也绝不复用**；用满 `65,536` 帧后暂停发送直至下一轮，绝不回绕到 `0`。
-
-### 线上传输格式与 `chirp_voice_valid_source` 逐帧源轮守门 {#per-frame-voice}
-
-对于长度为 `N` 字节的 Opus 音频帧，保留 1 字节 `TOC` 供传输与解码感知并全部纳入 AAD 认证，每帧固定仅增 **`30 字节`**（Apple 限制封包后上行 ≤ `1100 B`，即原 Opus ≤ `1070 B`）：
-
-```text
-wire = TOC(1B) || AES-256-GCM_CT(N-1 B) || Tag(16B) || U16(i) || Nonce(12B)
-AAD  = "chirp-voice-frame-v1" || C(48B) || s(32B) || TOC(1B) || U16(i) || Nonce(12B)  // 115 B
-```
-
-- **32 槽 / 500 ms 乱序窗口**：接收端最多为每个方向暂存 32 个被跳过的帧位置，单个缺口自首次跳过起满 **500 ms** 自动销毁；重放帧与验签失败帧直接丢弃且绝不推进接收树。
-- **静音期进度推进（`37B audio_boxes`）**：每秒随 `/room/group/permit` 双向交换的 37 字节 `audio_boxes` 携带 `state || echo || sent_next`；即便听众暂未收听，也能按认证递增的 `sent_next` 向前清理已消耗的旧叶密钥。
-- **严防新许可延长旧音频**：原生音频桥在向播放队列交付解码帧前，调用新增的 **`chirp_voice_valid_source`** C 接口核验该帧真实的 `source_round[32]` 与精确剩余毫秒数 `remaining_ms`——旧轮迟到帧始终受限于旧轮截止时间，**绝不会因为新轮刚刚拿到许可而被意外续命**。
-
-### 两套独立时钟与切换宽限
-
-| 时钟起点 | 触发阈值与行为 |
-| --- | --- |
-| **上次切换后 `48s`** | 同名单在后台提前 12 秒预建下一轮新组 |
-| **上次切换后 `60s`** | 开放 `verify_ready`、交换 32B `Q` 与 35B 补充报告并原子 `switch` |
-| **轮次创建后 `90s`** | 未提交候选作废；活动轮若达此龄启动恢复建组（恢复轮 `grant = null`） |
-| **轮次创建后 `120s`** | 硬截止强制停用该轮（Go 与客户端各用休眠感知单调时钟独立计时） |
-| **切轮旧语音宽限** | **同名单或纯增员**：原成员间保留至多 **`1 秒`** 紧邻旧轮迟到语音接收（取宽限、旧许可、授权与 120s 硬截止最早值）；**减员、踢出、撤权或身份变更**：**`0 ms`** 立即截断 |
-
-## 群聊单链与逐接收者 MAC 封包
-
-每条文字或文件描述（总包上限 `16 KiB`，文字正文上限 `4096 字节` UTF-8）编码为确定性 CBOR 三元字节串数组：
-1. `header = C([6, C, sender_entry, sequence, kind])`（`kind = 0` 文字，`kind = 1` 含钥附件描述）
-2. `AES-256-GCM(key=msgKey, nonce=0x00*12, plaintext, aad=header)`（每条消耗独立 `msgKey`，绝不复用）
-3. 逐接收者拼接 `U8(recipient_index) || M(macKey(s, r), header || ct_with_tag || U8(recipient_index))`（每位接收者 `33 字节`，跳过发送者并保留原名单下标）
-
-封包完成后即永久销毁该步链钥；发送失败**绝不沿原链重发**，杜绝同一 `msgKey` + 零 nonce 加密不同明文的风险。
-
-## 语音加密与核验报告带宽估算
-
-每帧 Opus 额外增加的 **`30 字节`**（16B 标签 + 2B 帧号 + 12B Nonce，不含媒体本身与 UDP/RTP 头）在持续发言时消耗如下：
-
-| 打包周期 | 每秒包数 | 单路增加码率 | 单路每小时增量 | 5 人全双工（发 1 收 4）单机每小时增量 |
-| --- | ---: | ---: | ---: | ---: |
-| `10 ms`（Apple 无显式 `ptime` 偏好） | `100 pkt/s` | `24 kbit/s` | `10.8 MB` | `54.0 MB` |
-| `20 ms`（Opus 常见默认） | `50 pkt/s` | `12 kbit/s` | `5.4 MB` | `27.0 MB` |
-
-此外，在 5 人房中，每秒随 `/room/group/permit` 交换的 4 份 `37B audio_boxes` 与 4 份 `42B trust_boxes` 双向合计每小时仅约 **`2.4 MB`** 隧道控制流量，几乎不构成带宽负担。
-
-## 与 Signal 协议架构的客观技术对比
-
-[Signal 协议](https://zh.wikipedia.org/wiki/Signal%E5%8D%8F%E8%AE%AE)（PQXDH / Double Ratchet / Sender Keys）是异步即时通讯领域的行业标杆，而 Chirp V6 面向的是**自托管、强在线、最多 10 人的实时端到端加密语音与即时协作房间**。两者的设计目标与密码学取舍如下：
-
-| 维度 | Signal（PQXDH + Double Ratchet / Sender Keys） | Chirp V6（PQ Tunnel + OpenMLS `0x0022` + Voice Tree v2） |
-| --- | --- | --- |
-| **后量子覆盖面** | PQXDH 在初始建链使用**混合 ML-KEM-1024 + X25519**；后续棘轮与身份签名仍基于经典曲线（X25519 / Ed25519） | **全链路原生后量子**：内层 TLS 1.3、站点 PKI、设备链、PQ-SAS、`pqKK` 与每轮 OpenMLS `0x0022` 均锁定 ML-KEM-1024 / ML-DSA-87，无经典降级 |
-| **群组前向保密与失陷愈合（PCS）** | 群聊文本基于 Sender Keys（通常在成员变动时重分发）；语音通话使用相对长周期媒体密钥 | **时间 + 事件双触发强制重建**：哪怕成员不变，每 **60 秒** 自动无感重建全新 OpenMLS `0x0022` 群组（120 秒硬截止）；减员零宽限立即截断 |
-| **实时语音细粒度棘轮** | 实时语音帧通常共享单轮或单通通话的媒体密钥 | **每帧单向 16 层二叉密钥树**：每帧消耗一把独立叶密钥并原地置零，配合 32 槽 / 500 ms 乱序窗与静音进度推进 |
-| **群聊可否认性** | Sender Keys 群消息附带长期/半长期 Sender Signature Key 签名，接收方可向第三方验签 | 长期 ML-DSA-87 绝不签业务消息；OpenMLS 叶密钥每轮临时生成；聊天与核验报告均采用基于 `pqKK` 的**逐接收者对称认证**（详见[可否认性设计](/reference/deniability)） |
-| **适用边界与取舍** | 极擅长**大规模异步离线消息**与公开互联网社交 | Chirp V6 **不支持离线消息与云端漫游**，以强在线和 10 人小房间为前提，换取极窄的密钥暴露窗口与低运维成本 |
-
-## 单把密钥泄露的影响范围
-
-| 泄露材料（假设仅此项泄露） | 受影响的精确边界 |
-| --- | --- |
-| 单把语音叶密钥 | 仅限该轮、该发送者、**该单一帧号**（无法推算前后帧） |
-| 某段语音子树或树根 | 该子树覆盖的帧区间或该轮该发送方向全部未删帧 |
-| 单条文字 `msgKey` | 仅限该一条正文（若是类型 `1` 文件描述，则附带暴露对应文件密钥） |
-| 某发送者当前聊天 `chain_i` | 从步骤 `i` 到 **本轮结束（≤ 60～120s）** 该发送者的后续消息；已删历史链钥不可逆推 |
-| 单个附件文件密钥 | 仅限该文件记录及派生的缩略图；不受后续房间换轮收回 |
-| 整轮 OpenMLS 私有状态 | 可重新导出该轮各方向语音材料与聊天链起点，但仍不含两两 `pair(s, r)` 对称认证秘密，且无法推导下一轮 |
-
----
-
-**参考源码**：[`Client/apple/MLS/native/src/room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) · [`Client/apple/MLS/native/src/reports.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/reports.rs) · [`Client/apple/MLS/native/src/reports/rotation.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/reports/rotation.rs) · [`Client/apple/MLS/native/src/voice/tree.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tree.rs) · [`Client/apple/MLS/native/src/voice/frame.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/frame.rs) · [`internal/group/rotation.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/rotation.go)
+[Apple 协商逻辑](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/LiveKitSupport/AdmittedSignal.swift) · [许可和报告](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/reports.go) · [保护范围与处置建议](/reference/security)

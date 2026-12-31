@@ -1,61 +1,69 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useData } from 'vitepress'
+import { ArrowDown, AudioLines, Boxes, Cable, FileCheck2, Headphones, Laptop, Network, Smartphone, Users } from '@lucide/vue'
+import DiagramPanel from './DiagramPanel.vue'
 
 const { lang } = useData()
-const isEn = computed(() => lang.value.startsWith('en'))
+const en = computed(() => lang.value.startsWith('en'))
+const stage = ref(0)
+const layers = computed(() => {
+  const t = (zh: string, english: string) => en.value ? english : zh
+  return [
+    [
+      [Boxes, t('三端进程', 'Three processes'), 'Swift · Go · Kotlin/JNI'],
+      [Cable, t('临时网关和测试文件', 'Local gateway and test files'), t('聊天走房间，语音帧走临时文件', 'Chat uses the room. Test audio frames pass through temporary files.')],
+      [FileCheck2, t('核对结果', 'Compare results'), t('3 对设备 · 6 个方向 · 100 次⁠换⁠钥', '3 pairs · 6 directions · 100 key rotations')],
+    ],
+    [
+      [Smartphone, t('Apple 测试端', 'Apple test clients'), 'macOS · iOS Simulator'],
+      [Network, t('容器里的临时站点', 'Isolated Docker site'), 'Nginx · Go · LiveKit'],
+      [AudioLines, t('核对媒体和收件人', 'Check media and delivery'), t('测试音、成员变化与文件续传', 'Test tones, roster changes and file resume')],
+    ],
+    [
+      [Laptop, t('自己的设备', 'Your devices'), t('实际使用的客户端和网络', 'Your own builds and network')],
+      [Headphones, t('真实的声音', 'Real audio'), t('麦克风、耳机或扬声器', 'Microphone, headset or speakers')],
+      [Users, t('两个人轮流说话', 'Take turns speaking'), t('听句首、句尾、回声和换设备时的停顿', 'Listen for clipped words, echo and pauses')],
+    ],
+  ][stage.value] as [typeof Laptop, string, string][]
+})
+const notes = computed(() => en.value ? [
+  'Completed on one Mac. The Windows and Android participants were protocol engines. No physical microphone or speaker was involved.',
+  'Completed with test accounts. A decoded test tone tells you about that path in this setup. It cannot predict call quality on your network.',
+  'A suggested listening check for your installation. This review did not include a two-person listening test on physical devices.',
+] : [
+  '已在一台 Mac 上完成。Windows 和 Android 参与的是协议代码，全程没用实体麦克风或扬声器。',
+  '已用测试账号完成。接收端能解出测试音，说明这套环境里的路径跑通了。换到你的网络上，听感还要再试。',
+  '这是留给实际部署的试听建议。本次没有让两个人拿着真机互相试听。',
+])
 </script>
 
 <template>
-  <figure class="diagram-card" :aria-label="isEn ? 'Chirp V6 Six-Layer Post-Quantum Defense Chain' : 'Chirp V6 六道后量子端到端加密与可否认防线全景图'">
-    <div class="diagram-header">
-      <div class="diagram-title">{{ isEn ? 'V6 Six-Layer Post-Quantum Security & Deniability Defense Chain' : 'V6 六道后量子安全与可否认性防线全景' }}</div>
+  <DiagramPanel v-model="stage" :title="en ? 'What did the audio pass through?' : '这几种检查，声音实际走到了哪一步？'"
+    :choices="en ? ['Protocols', 'Apple media', 'Try it live'] : ['三端协议', 'Apple 媒体', '真机试听']"
+    :note="notes[stage]">
+    <div class="path">
+      <template v-for="([icon, label, detail], i) in layers" :key="label">
+        <ArrowDown v-if="i" :size="16" class="down" aria-hidden="true" />
+        <div class="row">
+          <component :is="icon" :size="20" aria-hidden="true" />
+          <div><strong>{{ label }}</strong><span>{{ detail }}</span></div>
+        </div>
+      </template>
     </div>
-
-    <div class="diagram-body">
-      <svg viewBox="0 0 760 286" class="topology-svg" role="img" :aria-label="isEn ? 'Six-layer V6 PQC security chain' : 'V6 六道后量子安全防线'">
-        <rect x="18" y="20" width="228" height="112" rx="8" class="diag-node diag-node-accent" />
-        <text x="132" y="42" text-anchor="middle" class="diag-node-title">{{ isEn ? '1. PQ TLS 1.3 Tunnel & Pinning' : '第 1 道：后量子隧道与站点锚定' }}</text>
-        <text x="132" y="61" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ ML-KEM-1024 + ML-DSA-87' : '✓ 内层 ML-KEM-1024 + ML-DSA-87' }}</text>
-        <text x="132" y="78" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ No resumption / 0-RTT / redirects' : '✓ 禁用会话恢复、0-RTT 与重定向' }}</text>
-        <text x="132" y="95" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Pin chirp-room-security-v1 first' : '✓ 首包锁定 chirp-room-security-v1' }}</text>
-        <text x="132" y="112" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Root bind + DTLS 1.3 X25519MLKEM768' : '✓ 根绑定 + 媒体 DTLS 1.3 混合后量子' }}</text>
-
-        <rect x="266" y="20" width="228" height="112" rx="8" class="diag-node diag-node-accent" />
-        <text x="380" y="42" text-anchor="middle" class="diag-node-title">{{ isEn ? '2. Site PKI & 3-Role Devices' : '第 2 道：离线根与三角色设备链' }}</text>
-        <text x="380" y="61" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Offline .chirproot → 1y online' : '✓ 离线根签发 1 年期在线委托' }}</text>
-        <text x="380" y="78" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Separate Sign/Login/Peer keys' : '✓ 签发 / 登录 / 互认三钥隔离' }}</text>
-        <text x="380" y="95" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ 60s challenged /status + sleep clk' : '✓ 60s 挑战状态快照 + 休眠时钟' }}</text>
-        <text x="380" y="112" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ 3 local anti-rollback stores' : '✓ 三项本机独立防回滚历史' }}</text>
-
-        <rect x="514" y="20" width="228" height="112" rx="8" class="diag-slot-1" />
-        <text x="628" y="42" text-anchor="middle" class="diag-badge-title">{{ isEn ? '3. TOFU, In-Room SAS & Reports' : '第 3 道：首次固定、房内核验与报告' }}</text>
-        <text x="628" y="61" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Pin on first BUILD (48B root_hash)' : '✓ 本地建组通过后首次固定身份' }}</text>
-        <text x="628" y="78" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ In-room 3×4-digit PQ-SAS' : '✓ 房内三组四位数字 PQ-SAS 互认' }}</text>
-        <text x="628" y="95" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Blind 26B/42B/35B trust boxes' : '✓ 盲转 26B/42B/35B 加密核验报告' }}</text>
-        <text x="628" y="112" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Downgrade audio cue + 300ms hold' : '✓ 降级双语警告与 300ms 语音暂挡' }}</text>
-
-        <rect x="18" y="152" width="228" height="112" rx="8" class="diag-success-box" />
-        <text x="132" y="174" text-anchor="middle" class="diag-time-success">{{ isEn ? '4. OpenMLS 0x0022 & Voice Tree v2' : '第 4 道：0x0022 与无感语音树 v2' }}</text>
-        <text x="132" y="193" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Pure PQ OpenMLS 0x0022/round' : '✓ 每轮独立建纯后量子 0x0022 组' }}</text>
-        <text x="132" y="210" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Seamless 60s rotate · 120s cap' : '✓ 60s 无感换轮 · 120s 硬截止' }}</text>
-        <text x="132" y="227" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ 16-level HKDF voice tree (65536)' : '✓ 16 层语音树逐帧销毁（65536）' }}</text>
-        <text x="132" y="244" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ chirp_voice_valid_source check' : '✓ 逐帧核验源轮与 3s 媒体许可' }}</text>
-
-        <rect x="266" y="152" width="228" height="112" rx="8" class="diag-amber-box" />
-        <text x="380" y="174" text-anchor="middle" class="diag-time-amber">{{ isEn ? '5. Deniable Chat & Attachments' : '第 5 道：可否认聊天与附件密文' }}</text>
-        <text x="380" y="193" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Per-msg chain + 32B peer MAC' : '✓ 每条消息换钥 + 逐人 32B HMAC' }}</text>
-        <text x="380" y="210" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Ephemeral leaf key (no author sig)' : '✓ 临时叶密钥，无长期作者签名' }}</text>
-        <text x="380" y="227" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ Random 32B file key + 256K rec' : '✓ 独立随机文件钥 + 256K 记录 AAD' }}</text>
-        <text x="380" y="244" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ 1-use ticket · 64K auth recheck' : '✓ 单次分块票据 · 每 64K 复查准入' }}</text>
-
-        <rect x="514" y="152" width="228" height="112" rx="8" class="diag-storage" />
-        <text x="628" y="174" text-anchor="middle" class="diag-node-title">{{ isEn ? '6. Backups & Host Hardening' : '第 6 道：离线备份与容器硬化' }}</text>
-        <text x="628" y="193" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ v2 CBOR Argon2id 64MiB + GCM' : '✓ v2 CBOR Argon2id 64MiB + GCM' }}</text>
-        <text x="628" y="210" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ scratch RO · UID 65532 · drop ALL' : '✓ scratch 只读 · 65532 · drop ALL' }}</text>
-        <text x="628" y="227" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ data/keys RO · log driver none' : '✓ 密钥只读挂载 · 关闭容器日志' }}</text>
-        <text x="628" y="244" text-anchor="middle" class="diag-node-sub">{{ isEn ? '✓ .chirplog 12-table allowlist' : '✓ .chirplog 12 表白名单脱敏' }}</text>
-      </svg>
-    </div>
-  </figure>
+  </DiagramPanel>
 </template>
+
+<style scoped>
+.path { display: grid; gap: 4px; }
+.row { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: 12px; padding: 10px 14px; background: var(--vp-c-bg); border: 1px solid var(--doc-border); border-radius: 10px; }
+.row div { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: baseline; justify-content: space-between; }
+span { color: var(--vp-c-text-2); }
+.row > svg { padding: 7px; box-sizing: content-box; border-radius: 9px; color: var(--vp-c-brand-1); background: var(--doc-selected); }
+.down { margin-left: 24px; color: var(--vp-c-text-2); }
+@container (max-width: 420px) {
+  .row { column-gap: 9px; padding-inline: 10px; }
+  .row div { display: grid; }
+  .down { margin-left: 19px; }
+}
+</style>

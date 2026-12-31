@@ -1,63 +1,86 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: "Chirp V6 Windows x64 (2026.12.27.4) client architecture: .NET 11.0.1+ WinUI 3 (Windows App SDK 2.7.2) + Go IPC child + Pion DTLS v4.0.4 X25519MLKEM768 + self-service account deletion + default software AEC3/AGC2/RNNoise."
+updatedAt: '2027-01-01T02:19:59+08:00'
+description: "Return from the tray, mute your mic, protect local accounts, update safely and follow a voice packet through the two Windows processes."
 ---
 
-# Windows Client
+<script setup>
+import DeviceAudioPath from '../../.vitepress/theme/components/DeviceAudioPath.vue'
+</script>
 
-Chirp for Windows V6 (**`2026.12.27.4`**) is a native **`x64`** desktop client targeting `net11.0-windows10.0.26100.0` (requiring a bundled self-contained **`.NET 11.0.1+`** release runtime and **Windows App SDK `2.7.2`**), supporting **Windows 10 1809 (`17763`)+** (including Enterprise LTSC 2019) and **Windows 11**.
+# Chirp for Windows
 
-## Dual-Process & Native Library Architecture
+**People may still hear you after you click ×.** By default, Chirp goes to the system tray and keeps your call and mic as they were. For privacy, click **Mute** in the call controls. To end a call, save any files you need, then leave the room.
 
-`Chirp.exe` (WinUI 3) communicates with its companion Go protocol engine `Chirp.Protocol.exe` strictly over inherited stdio streams (credentials and media never pass on the command line):
+[Install and check the file](/en/guide/clients#windows) · [First sign-in](/en/guide/first-call) · [Protect local accounts](#hello) · [Build for Windows](/en/development/clients#windows)
 
-```mermaid
-flowchart LR
-    UI["Chirp.exe<br/>.NET 11.0.1+ · WinUI 3 (WASDK 2.7.2)<br/>UI · Hello · WASAPI · Tray"] <-->|"Inherited Stdio<br/>Bounded JSON Control + Fast Audio Pipe"| GO["Chirp.Protocol.exe<br/>Go Protocol Engine<br/>Tunnel · RoomSecurityV1 · Rooms · Signal"]
-    UI --> AUD["chirp_windows_audio.dll<br/>Default SW Sonora AEC3 + AGC2"]
-    UI --> RNN["Chirp.RNNoise.dll + opus.dll"]
-    GO --> MLS["chirp_mls_native.dll<br/>Shared Rust 1.101.0 Core (ABI 1–76)"]
-    GO --> LK["Private LiveKit Go v2.20.1 Overlay<br/>Pion WebRTC v4.2.30 + DTLS v4.0.4 (PQ)"]
-```
+## Return to a call from the tray {#tray}
 
-| Component | Role & Recent Changes |
+Look for Chirp near the clock on the taskbar. Expand the hidden icons if necessary. Right-click the icon for the menu.
+
+| What you need | Choose |
 | --- | --- |
-| **`Chirp.exe`** | Single-instance WinUI 3 shell: integrated sidebar room list, bottom floating notifications, yellow verification envelope beside rotation ring, direct attachment send, self-service account deletion, Windows Hello, taskbar hover privacy preview, WASAPI audio, tray “Return to Room”, *About Chirp*, Privacy links, and third-party notices |
-| **`Chirp.Protocol.exe`** | Go protocol child: locks `chirp-room-security-v1` on `/session/profile`, streams `/status/targets`, runs 26B/42B/35B trust boxes and seamless 60s rotation, sends `Chirp-Media-SDK: windows`, and handles `/account/delete` challenge + exact CBOR `null` receipt ([`engine/account_deletion.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/account_deletion.go)) |
-| **`chirp_mls_native.dll`** | Shared Rust `1.101.0` core from `Client/apple/MLS/native` (Ops `70–76` & `chirp_voice_valid_source`) |
-| **Private LiveKit Go + Pion DTLS v4 Overlay** | Built in `.build/winui-native` by [`Prepare-LiveKit.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Prepare-LiveKit.py) with private `windows.mod` / `windows.sum`, wiring LiveKit Go SDK `v2.20.1` and Pion WebRTC `v4.2.30` to **Pion DTLS `v4.0.4`** (pinned via `dtls.sum`), preferring **`DTLS 1.3 + X25519MLKEM768`** (`X25519MLKEM768 → X25519 → P-256 → P-384`; ICE/STUN still transitively reference DTLS v3) |
-| **`chirp_windows_audio.dll` + `Chirp.RNNoise.dll`** | **Software processing is the default preset**: **Sonora AEC3** + **AGC2** (`0–50 dB` in 1 dB steps; `0 dB` disables auto gain while keeping AEC3 & limiter) + **RNNoise**, with OS communications mode and manual input gain still selectable |
+| I’m waiting to be admitted | Check join progress |
+| I’m already in a call | Return to call. The menu also shows your mic state |
+| Just open the window | Open Chirp |
+| Quit before updating | Exit Chirp |
 
-- **Windows Media Hint & DTLS Role**: [`Client/windows/engine/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/signal.go) sends `Chirp-Media-SDK: windows` on `/room/signal`, mapped by Go to `ClientInfo.GO` so LiveKit `1.14.1` answers as DTLS server while Windows initiates `DTLS 1.3 + X25519MLKEM768` (while remaining interoperable with `X25519`-only peers). **Upgrade the Go gateway and LiveKit `1.14.1` before shipping newer Windows builds.**
+Closing the window while Chirp is still checking your request can cancel it. If the menu offers no progress option, choose **Open Chirp** and check the room list. The mic stays off while you wait for admission. When you join a room in the foreground, Chirp tries to turn the mic on as you connect. [Learn how to listen without transmitting audio.](/en/guide/audio-and-profile) If the call connects while Chirp is in the tray, check your mic when you return. Unmute to speak.
 
-## Isolated `RoomSecurityV1` Storage, Account Deletion & Privacy
+To quit when you close the window, turn off **Minimize to tray on close** in **System settings**. Minimizing also preserves your mic state. **Locking Windows, disconnecting a Remote Desktop session or putting the PC to sleep interrupts your login and call.** Check your sign-in and rejoin the room when you return.
 
-- **Dedicated Namespace**: Local private keys, site pins, and anti-rollback stores are encrypted via Windows [DPAPI](https://en.wikipedia.org/wiki/Data_Protection_API) (plus optional Windows Hello) under **`%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\RoomSecurityV1`** (`identities.room-security-v1`), with preferences in **`HKCU\Software\cn.youzifeile.Chirp\Windows\RoomSecurityV1`** and an exclusive lock file preventing concurrent writes.
-- **Self-Service Account Deletion**: Available at the bottom of **My account** or **System settings**. After verifying server/nickname/account ID, acknowledging irreversibility, and passing Windows authentication, `Chirp.Protocol.exe` submits `/account/delete` and clears local identity **only upon receiving exact CBOR `null`** (preserving local identity and disabling auto-login if uncertain).
-- **Parallel NTP & Conservative Auto-Login**: Checks `time.windows.com`, `ntp.aliyun.com`, and `time.cloudflare.com` at startup and periodically while running (2s drift gate). Optional startup login defaults off and uses `only_if_idle`.
-- **Lock-Screen & Taskbar Hover Privacy**: Ends active login and call on Windows lock, session switch, or sleep; hovering over the taskbar icon renders a privacy placeholder (“Window content hidden”).
+The taskbar preview hides the window contents. Before sharing your screen, put away private chats, account details and pairing codes.
 
-## UI Refinements, Interactions & Keyboard Shortcuts
+## Sign in on this PC {#hello}
 
-- **Integrated Sidebar Rooms & Responsive Layout**: At `≥ 760 DIP`, navigation merges with the complete server-ordered room list (removing redundant room search/filter controls). Wide windows split System Settings into two columns and display members beside chat (~43.5% width).
-- **Verification Envelope & Bottom Floating Notices**: Incoming in-room verification invites appear as a yellow envelope next to the rotation ring (flashing three times then staying lit; collapsed verifications display a countdown in place). Global notifications float at the bottom of the content area (`Notices.cs`) clear of call controls and chat input without shifting layout.
-- **Direct Attachment Send & Unified Coastal Art**: Clicking **Send** (or double-clicking) in the Windows file picker sends photos/files immediately (roster changes during selection halt sending for re-selection). Login, approved confirmation, SAS verification, room covers, and settings share the seagull and coastal watercolor art set, with mint-green confirm buttons and red danger confirmations defaulting focus to Cancel.
-- **Window & Tray**: Opens centered at `1184 × 780 DIP`; closing defaults to **protective mute and minimize to tray** (minimizing keeps mic state); the tray menu now includes **Return to Room** (preserving mic state).
-- **No Global `Ctrl` Shortcuts**: All app-level global `Ctrl+...` shortcuts stay removed to prevent system/IME conflicts:
+If you see **Continue**, select **Switch server or account**. If you’re already in the account picker, choose **Switch server** beside the site address. On the connection screen you’ll find **Settings** and **Scan from image**.
 
-| Shortcut | Scope & Behavior |
+- **An invite arrived as a picture.** Choose **Scan from image** with one QR code per image. Light codes on dark backgrounds also work. Check the full link and site before continuing. [Compare the site root fingerprint](/en/guide/first-call#connect).
+- **Let your phone authorize the PC.** Connect to the same site on the PC. In the account picker, expand **Add another account** if it’s shown, then choose **Pair this PC**. Open **Me** on your own phone, select the option to authorize a new device and scan the PC’s code. [Compare the numbers on both screens](/en/guide/devices#pair).
+- **Still talking on your phone?** Automatic sign-in at launch leaves an active account alone. Choosing **Continue** manually can bring the account back to the PC and end the phone call. New identities have **Sign in automatically next time** selected by default.
+- **Sharing a PC?** Use separate Windows accounts. Even with automatic sign-in off, someone using the same Windows account might still get in by clicking **Continue**. Avoid saving a Chirp identity on a borrowed PC.
+- **Require another local check.** Enable **Windows Hello** in settings to protect all Chirp accounts saved by this Windows user. Before resetting Windows Hello, make sure you have another device or [a working recovery path](/en/guide/devices#recover). Deleting a site account requires system verification even if sign-in protection is off.
+
+## Pasting a picture in chat can send it immediately {#paste}
+
+Check who’s in the room first, especially when you’ve just switched back from another window.
+
+| Key | In the message field |
 | --- | --- |
-| `←` / `→` / `Home` / `End` | Navigate between focused tabs or list items |
-| `Enter` / `Shift+Enter` | Send chat message (main & numpad Enter) / insert newline (honors IME composition) |
-| `Alt+Space` / `Alt+F4` | Standard Windows system menu / close window (follows tray setting) |
+| Enter | Send text. An input method composing characters gets Enter first |
+| Shift + Enter | New line |
+| Ctrl + V or Shift + Insert | Paste text if available. Without text, a single supported image may be sent immediately |
 
-## Self-Contained Installer (Inno Setup 7)
+Pasted images must be previewable and fit within 20 MiB and 60 megapixels. For larger pictures, click the paperclip and **Choose a file** to send the original, up to 100 MiB.
 
-- [`Build-Installer.ps1`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Build-Installer.ps1) builds `.build/releases/Chirp-Windows-<ver>-x64-Setup.exe` verified by [`Check-Payload.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Check-Payload.py) (enforcing `.NET 11.0.1+` non-preview runtime consistency between `Chirp.runtimeconfig.json` and `Chirp.deps.json`, PE architecture, MSVC x64 CRT, DLL exports, and four license digests), installing per-user to `%LOCALAPPDATA%\Programs\Chirp`.
-- **Dev Overwrite Note**: The legacy `retired-sdk.sha256` cleanup list has been removed—use a clean installation directory when testing dev builds.
-- Uninstalling cleanly removes Windows Hello credentials and the `RoomSecurityV1` vault (explicitly skipping symlinks) while leaving exported `.chirpkey`, password `.txt`, files, and logs untouched.
+**Want to keep a file you received?** Choose **Download now** or **Resume download** if shown. Once the download is complete, select **Save → Choose folder**. [Transfers and receipts](/en/guide/chat#transfer)
 
----
+## Adjust audio {#audio}
 
-**Source references**: [`Client/windows`](https://github.com/YouZiFeiLe/Chirp/tree/main/Client/windows) · [`Client/windows/Chirp/Chirp.csproj`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Chirp.csproj) · [`Client/windows/Directory.Packages.props`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Directory.Packages.props) · [`Client/windows/engine/signal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/signal.go) · [`Client/windows/engine/account_deletion.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/account_deletion.go) · [`Client/windows/scripts/Prepare-LiveKit.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Prepare-LiveKit.py) · [`Client/windows/scripts/Check-Payload.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Check-Payload.py)
+Before joining, open **System settings → Sound and microphone → Devices & test**. In a call, that tab becomes **Devices & volume**. Use this tab for **Microphone volume**. For **Chirp playback volume**, open **Playback & alerts**. **Setting microphone volume to zero leaves the mic active. Click Mute to stop capture.**
+
+Switching devices mutes your mic. Unmute to speak again. Restarting Chirp brings back the system default devices and keeps your microphone and playback volume settings.
+
+The default under **Processing** is **Echo control & auto volume (recommended)**. Only that mode shows **Maximum boost for quiet voices**. If a quiet cough gets amplified too much, try lowering this setting. It goes from 0 to 50 dB. At 0, echo control and noise reduction stay on while adaptive boost turns off. If only one friend is too loud, right-click their card and [change their volume](/en/guide/audio-and-profile#one).
+
+## Update without uninstalling {#update}
+
+Chirp checks at launch. To check manually, open [**Settings** before sign-in](#hello) or **System settings** afterwards. Under **About Chirp**, select **Check for updates** by the version number. If there’s a newer build, choose **Open download page**. [Verify the installer](/en/guide/clients#windows), exit from the tray and install over the existing copy.
+
+**Uninstalling removes this PC’s device identities, Chirp’s Windows Hello key, settings and cache.** Complete any first activation on this PC before uninstalling. For active accounts, pair another device and make sure you can sign in. Files and logs exported elsewhere are yours to manage. Uninstalling leaves the [site account](/en/guide/devices#delete-account) in place.
+
+## Why does Task Manager show two processes? {#processes}
+
+`Chirp.exe` handles the window, audio devices and microphone. It starts `Chirp.Protocol.exe` from the same folder to handle the connection, rooms and media transport. Both should be running. Ending just the second process cuts the connection the call needs.
+
+<DeviceAudioPath platform="windows" />
+
+::: details Source guide for developers
+The [WinUI 3 project](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/Chirp.csproj) targets x64 and ships with .NET 11 and the Windows App SDK. The [window layout](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DesktopState.cs) aims for 1,184 × 780 device-independent pixels with a minimum of 1,120 × 700. Both can shrink to fit the work area.
+
+- The desktop process handles [devices and audio encoding](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/AudioService.cs). The default uses [Sonora](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/audio/src/lib.rs) for echo control, gain and limiting, then RNNoise.
+- The [process bridge](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/ProtocolClient.cs) passes line-delimited UTF-8 JSON over the child process’s standard input and output. Audio doesn’t wait for a UI redraw. The [Go engine](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/voice.go) calls the [shared Rust library](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/abi_windows.go) for voice frame protection. A [build script](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Prepare-LiveKit.py) prepares LiveKit Go 2.20.1, Pion WebRTC 4.2.30 and DTLS 4.0.4 specifically for Windows.
+- The [local directory](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/DesktopStorage.cs) is `%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\RoomSecurityV1`. The [identity store](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/vault.go) uses the current user’s [Windows data protection API](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/protect_windows.go). Use pairing or recovery to move to another PC. Copying this directory won’t transfer the identity.
+:::
+
+[Window and tray](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/MainWindow.xaml.cs) · [Windows Hello](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/LocalProtection.cs) · [Installer and uninstaller](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/installer/Chirp.iss)

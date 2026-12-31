@@ -1,7 +1,9 @@
 {
   "repository": "YouZiFeiLe/Chirp",
   "release": "2026.12.24.B1-alpha",
-  "snapshot": "2026.12.29.B1-alpha",
-  "revision": "4dfd4ab76a6be2fd06e649a63d1c93adda2232f4",
-  "date": "2026-12-29"
+  "snapshot": "2027.1.1.B1-beta",
+  "notes": "/changelog/2027-01-01-b1-beta",
+  "revision": "8dcbd9fcc4835536c38b27ce84103a1b42ba11c7",
+  "imageDigest": "sha256:ec6a8b4edb9777256945365564e23b4cc49a21ba463f2aae272f269e763e0030",
+  "date": "2026-12-31"
 }

@@ -1,89 +1,123 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-24T21:42:00+08:00'
-description: Chirp V6 客户端诊断日志（.chirplog）12 表结构、24 小时 UTC 分片与溢出折叠、只读 sqlite3 排查查询，以及服务端每日 JSONL 日志与 logging driver none 规范。
+updatedAt: '2027-01-01T02:21:07+08:00'
+description: "怎样在 Mac、iPhone、iPad、Android 和 Windows 上录一小段诊断日志，读懂 .chirplog，区分连接、登录、话筒和传输问题。"
 ---
 
-# 诊断日志与 `.chirplog`
+# 导出和阅读诊断日志
 
-Chirp V6 的诊断体系严格区分**客户端默认关闭的 12 表 `.chirplog` 诊断库**与**服务端每日滚动的 JSONL 日志**。两端均以“不记录消息正文、密钥、音频或密码”为基线，但时间线、操作顺序与网络参数仍具隐私敏感性，**切勿将未脱敏日志直接发往公开讨论区**。
+朋友说「听不见」，先看[麦克风和输出设备](/guide/help#sound)。如果每次换耳机都会重现，可以让 Chirp 记下换耳机前后发生了什么。**不用录下通话内容。**
+
+[开启和导出](#export) · [读两段示例](#examples) · [在本机查询](#sql) · [按现象找事件](#events) · [保留和清理](#retention) · [查服务器](#server)
+
+## 只记录一次复现过程 {#export}
+
+1. 记下时间、时区、设备和应用版本。客户端默认不开启诊断记录。登录前就能从「设置」进入，登录后按下表找入口。
+2. 打开记录，复现一次，**等操作完成或看到错误提示再关闭**。查 Windows 语音时，留出一个统计周期（约 5 秒）。关掉记录不会清空已有事件，关得太早却可能漏掉结果。
+3. 导出到自己控制的文件夹。`.chirplog` 是**未加密的 SQLite 数据库**，可能包含这台设备上不同账号的操作。先检查内容，求助时只摘录需要的几行。
+
+| 客户端 | 登录后的入口 | 记录开关与导出按钮 |
+| --- | --- | --- |
+| Mac | 账号设置 → 日志管理 | 记录客户端日志 → 导出日志 |
+| iPhone、iPad | 我的 → 日志管理 | 记录客户端日志 → 导出日志 |
+| Android | 我的 → 诊断日志 | 记录诊断日志 → 导出日志 |
+| Windows | 系统设置 → 日志管理 | 记录客户端日志 → 导出到文件夹 |
+
+<ClientShot screen="mac-settings" alt="Mac 登录前的设置窗口，外观下方有日志管理和许可声明" caption="还没连上站点也能查。Mac 登录窗口右上角点「设置」，在「外观」下方找「日志管理」。" />
+
+Android 上如果保存位置不能保留 `.chirplog` 后缀，可以换一个位置，或点「保存到本机“下载”文件夹」。用完记得检查下载目录和云端副本。
+
+## 排查故障，先看哪一行？ {#examples}
+
+下面是两份**隔离测试**的导出片段。按同一记录段内的 `seq` 从小到大排列，省略了时间和随机段号。切换到 Windows 可以看到只有事件名、没有错误码的故障。
 
 <ChirpLogDiagram />
 
-## 客户端 `.chirplog`：开启、导出与生命周期
+第一份来自 [Apple 登录前测试](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Tests/ClientLogTests.swift)。第二份用 [Windows 引擎的日志接口](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/log_actions.go)在 Mac 上写入模拟的采集、播放和另存事件。统计值是测试输入，不能用来判断设备性能。
 
-- **默认关闭、全账号生效**：开启、导出和清除均覆盖该设备上本应用的全部本地账号。未登录前可在登录页右上角「设置」中开启（排查连接故障必须在输入连接码前开启，过去事件无法补录）；登录后在「我的 / 账号与设置 → 日志管理」操作。
-- **UTC 小时分片与 24 小时滚动**：应用在本地排除备份目录（Apple：`Application Support/Chirp/ClientLogs`；Windows：`%LOCALAPPDATA%\cn.youzifeile.Chirp\Windows\RoomSecurityV1` 对应日志目录；Android：应用私有目录）按 **UTC 小时** 切分 SQLite 分库，启动、每分钟与导出时自动回收超过 24 小时的旧记录，启用 `PRAGMA secure_delete`。
-- **导出为未加密 SQLite**：点击「导出日志」会抓取当前时刻回溯 24 小时的记录生成未加密的 `<平台>_YYYY-MM-DD_HHMMSSZ.chirplog`（UTC 时间），**应用绝不自动上传**。注意「清空本机所有账号数据」**不会**清除客户端日志；排查完毕后需单独点「清除日志」并手动删除导出副本。
-- **队列防爆与 `storageOverflow`**：当异步批量写入队列攒满 **`2048` 行** 时，再写入新行会把最早的 **`512` 行** 折叠为一条 `application.storageOverflow` 记录（在 `details.count` 中累计省略行数），确保高负载下不阻塞通话；其中 `application.recordingEnabled` 事件会记录本次环境的 `protocol=6` 与 `profile=chirp-room-security-v1` 等非敏感协议元信息。
+## 在自己的电脑上查看 {#sql}
 
-### 12 张固定白名单类别表与统一列
-
-所有表均采用统一 9 列（`time_ms`、`segment`、`seq`、`event`、`outcome`、`error_code`、`http_status`、`duration_us`、`details`），类别固定为：
-
-`application` · `navigation` · `account` · `identity` · `network` · `room` · `call` · `audio` · `crypto` · `chat` · `attachment` · `settings`
-
-| 常见故障排查目标 | 重点查询的表与事件 | 解读要点 |
-| --- | --- | --- |
-| 连接 / 登录失败 | `network.connect`、`account.login` | 区分 `connect` 成功但 `login` 返回 `REGISTRATION_PENDING` 等状态 |
-| 文字发不出 | `chat.compose`、`chat.sendMessage` | 离房清聊天后日志仍保留操作事件；发送成功不代表对方已读 |
-| 文件卡顿或导出 | `attachment.upload/download/exportAttachment`、`network.uploadChunk/downloadChunk` | 单次传输含多次分块重试，单块失败不代表整文件失败 |
-| 麦克风异常 | `audio.captureInitialized`、`audio.captureFailed` | 查看 `details` 中的采样率、声道数与降噪预设 |
-| 换钥期声音断续 | `crypto.voiceDecrypt`、`crypto.voiceDropsWhileStaged` | `voiceDecrypt` 统计纳秒级 `total_ns` / `max_ns`；`voiceDropsWhileStaged` 统计准备下一轮期间进入原生逐帧层的接收失败尝试（含早到新轮包或重复包，**不可直接等同于网络丢包率**） |
-| 日志出现空窗 | `application.storageOverflow` | 检查 `details.count` 中因队列溢出省略的条数 |
-
-## 本机安全只读查询 `.chirplog`
-
-查看导出的 `.chirplog`（特别是分析他人提交的文件）时，务必在受控环境使用 **`-readonly`** 并显式开启 `PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;`，禁止加载扩展或执行外来脚本。
-
-**1. 校验魔数与版本**（必须依次输出 `1128813136` 即 ASCII `CHRP` 和 `1`，不符立即停止）：
+准备 [SQLite 命令行工具](https://www.sqlite.org/cli.html)。在终端或 PowerShell 里进入存放自己导出副本的文件夹，替换文件名后执行。保留文件名两边的引号。手机上可横滑看完命令，点「复制」可取整段。
 
 ```sh
-sqlite3 -readonly "./sample.chirplog" <<'SQL'
-PRAGMA query_only=ON;
-PRAGMA trusted_schema=OFF;
-PRAGMA application_id;
-PRAGMA user_version;
-SQL
+sqlite3 -readonly -header -column "./sample.chirplog"
 ```
 
-**2. 跨 12 张表检索最近 50 条失败、错误码或队列溢出记录**：
+出现 `sqlite>` 后，在同一个窗口依次粘贴下面的 SQL。先检查格式。两项值应为 `1128813136` 和 `1`。如果不同，就停在这里。它们只能识别格式，不能证明文件来源。
 
-```sh
-sqlite3 -readonly -header -column "./sample.chirplog" <<'SQL'
-PRAGMA query_only=ON;
-PRAGMA trusted_schema=OFF;
-WITH events AS (
-  SELECT 'application' AS source, * FROM application
-  UNION ALL SELECT 'navigation', * FROM navigation
-  UNION ALL SELECT 'account', * FROM account
-  UNION ALL SELECT 'identity', * FROM identity
-  UNION ALL SELECT 'network', * FROM network
-  UNION ALL SELECT 'room', * FROM room
-  UNION ALL SELECT 'call', * FROM call
-  UNION ALL SELECT 'audio', * FROM audio
-  UNION ALL SELECT 'crypto', * FROM crypto
-  UNION ALL SELECT 'chat', * FROM chat
-  UNION ALL SELECT 'attachment', * FROM attachment
-  UNION ALL SELECT 'settings', * FROM settings
-)
-SELECT strftime('%Y-%m-%dT%H:%M:%fZ', time_ms/1000.0, 'unixepoch') AS utc,
-       source, event, outcome, error_code, http_status, duration_us,
-       CASE WHEN event='storageOverflow' THEN details END AS overflow
-FROM events
-WHERE outcome='failed' OR error_code IS NOT NULL OR event='storageOverflow'
-ORDER BY time_ms DESC, segment, seq DESC LIMIT 50;
-SQL
-```
+<<< @/.vitepress/snippets/log-format.sql
 
-## 服务端与基础设施日志规范
+### 核对版本，分清连接和登录 {#session}
 
-| 组件 | 存放位置与隐私策略 |
+<<< @/.vitepress/snippets/log-session.sql
+
+第一组结果列出最近五条环境记录。手动打开记录时看 `settings.recordingEnabled`。Windows 和 Android 保持记录开启、重启应用后，新记录段看 `application.launch`。按复现时间和 `segment` 匹配。Apple 能记录平台、系统和可取得的应用版本。Android 和 Windows 还可看到 `protocol`、`profile`。
+
+起始行可能已经过期。开着记录清空日志，也会另起一段。找不到同一段的环境信息时，可先关掉记录再开启，重新操作一次。
+
+第二组按时间倒序显示最近 20 条连接与登录记录。`connect` 成功后，`login` 仍可能因为[等待审批或本机身份问题](/guide/help#login)失败。Windows 命令通常只记返回结果，不必先找一行 `started`。
+
+### 查最近的失败和遗漏 {#failures}
+
+查询覆盖 12 张事件表，列出最近 50 条匹配的失败、错误码、采集与播放故障或队列溢出。按 `segment` 和 `seq` 与其他表对照。队列溢出时，`omitted` 列的 JSON 里有 `count`，表示省略了多少条。找到 `error_code` 可以[查询客户端提示](/reference/error-codes)。列为空，只表示这次没有记录相应的值。
+
+<<< @/.vitepress/snippets/log-errors.sql
+
+### 换耳机时发生了什么？ {#output}
+
+换了设备也可能没有错误码。按复现时间看下面的记录。Apple 手动选输入或输出时看 `selectInput`、`selectOutput`、`preferOutput`。Windows 的 `deviceChanged` 也会记录重置异常，还要对照之后的采集和播放记录才能判断是否切换成功。Android 通话中看 `call` 表的 `lifecycle` 事件，核对 `details` 中的 `event` 是否为 `audioRouteChanged`。
+
+<<< @/.vitepress/snippets/log-output.sql
+
+### 看语音收发统计 {#voice}
+
+[Windows 的语音统计](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/voice_diagnostics.go)约每 5 秒汇总一次，通话结束时也会汇总。只有取到样本或计数为正的项目才有记录。如果想看最后一段，保持记录直到通话结束、汇总写入，再关闭并导出。
+
+<<< @/.vitepress/snippets/log-voice.sql
+
+**发送**　`voicePayloadTooLarge` 的 `count` 是本机因帧太大而跳过发送的次数。
+
+**接收**　`voiceDecrypt` 的 `frames` 是计时的解密尝试次数，包含失败的尝试，`total_ns` 和 `max_ns` 以纳秒计。`voiceDropsWhileStaged` 是准备下一轮密钥时记录的一部分接收失败。提前到达或重复的帧都可能计入，没到达这层的帧不会计入。**不能用这个数计算网络丢包率。**
+
+### Android 为什么没能开麦？ {#mic}
+
+应用拒绝开麦时，原因可能只写在 `microphone` 的 `details` 里。只查失败标记会错过它。下面取最近 50 条相关记录。如果没看到点按的那一刻，把 `WHERE` 那一行换成 `WHERE event = 'microphone'` 再查。
+
+<<< @/.vitepress/snippets/log-mic.sql
+
+### Windows 另存的聊天附件成功了吗？ {#save}
+
+`prepareExport` 在选择目录之前就会出现。中途取消选择，可能没有后面的 `exportAttachment`。按时间和序号找同一次操作，后者的 `outcome` 为 `succeeded` 时再到所选目录找原件。`settings.exportLogs` 指导出日志，和另存附件无关。只有开着记录，Windows 才会在导出结束后写入结果，所以刚导出的文件里找不到这次的结果。
+
+<<< @/.vitepress/snippets/log-save.sql
+
+看完输入 `.quit` 回车。请勿把文件交给在线 SQLite 查看器。
+
+## 按现象找事件 {#events}
+
+| 现象 | 去哪里看 |
 | --- | --- |
-| **Go 核心服务 (`app`)** | Docker Compose 显式设置 **`logging: { driver: none }`**（`docker logs app` 无内容）；应用按香港时区写入部署目录 `log/chirp-YYYY-MM-DD.log`（JSONL，`CHIRP_LOG_LEVEL` 默认 `info`），自动保留**当天及前 6 天共 7 天** |
-| **LiveKit (`livekit`)** | Docker 日志驱动同为 **`none`**；配置默认 `level: error`。注意即便 `error` 级仍可能含 SDP 与临时 ICE 凭据，切勿在生产环境长期开启 `info` |
-| **反向代理（Nginx / SWAG）** | 官方配置模板均已关闭访问日志（`access_log off`）；如使用前置 WAF / CDN / 集中日志系统，须确认未采集传输 URL、Authorization Bearer 票据、连接码或请求正文 |
+| 换耳机后听不到 | [查输入与输出变化](#output)。对照复现时间和记录段，别只找失败行 |
+| Android 点开麦没有反应 | [查开麦记录](#mic)。`details` 里 `action=rejected` 时查 `reason`。`open` 表示应用接受了请求，`captured` 才确认本机采集。`microphoneSender` 可继续跟踪发送状态 |
+| Windows 上找不到另存的聊天附件 | [查保存结果](#save)，看有没有 `exportAttachment`，再去所选目录核对 |
+| 文件传到一半停了 | 对照 `attachment` 表的传输和 `network` 表的 `uploadChunk`、`downloadChunk`。一个分块失败后可能重试成功 |
+| 启动时没看到更新提醒 | 自动检查失败可记为 `network.automaticUpdateCheck`。官网下载的 macOS 版最多尝试四次，Windows 和 Android 最多三次。全部失败且记录已开启时，只记一次失败。没有这条记录不能证明版本最新 |
+| 日志少了一段 | `application.storageOverflow` 的 `details.count` 表示待写队列中省略的条数。也要考虑记录开关、清理和应用中断 |
 
----
+表中 `network.connect` 这样的写法表示 `network` 表里名为 `connect` 的事件。`time_ms` 是 Unix 毫秒时间，查询结果标成 UTC。`duration_us` 以微秒计。同一个 `segment` 内可跨表比较 `seq`。不同段的序号可能相同。
 
-**参考源码**：[`Client/apple/Shared/ClientLog.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientLog.swift) · [`Client/apple/Shared/ChirpLogStore.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ChirpLogStore.swift) · [`Client/windows/engine/journal.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/journal.go) · [`internal/logging/daily.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/daily.go)
+## 记录会留多久？ {#retention}
+
+客户端按 UTC 小时存放，导出时取本机当前时间往回 **24 小时**内仍在的记录。挂起、时钟变化、清理或写入失败都会影响实际留存。队列超过 2048 条时，最早的 512 条会合并成一条遗漏提示。
+
+这套日志不保存消息正文、录音、账号标识或密钥。即使离开房间后聊天已清空，某时发过消息、何时换过设备等线索仍可能留在记录里。日志没有用户签名，也不能证明某个人说过什么。
+
+点「清除日志」会影响这台设备上**所有账号**的应用内日志。导出的文件、发出去的副本和备份要另行处理。
+
+## 管理员查哪里？ {#server}
+
+官方镜像把应用日志按香港日期写入 `log/chirp-YYYY-MM-DD.log`，正常清理保留当天和前六天。与客户端 UTC 时间对照时，先换算到同一时区。仓库的 Compose 配置关闭了应用与 LiveKit 的 Docker 日志记录。[查看服务器日志命令](/hosting/troubleshooting#logs)
+
+客户端的记录开关不会关闭反向代理或其他监控。分享前检查完整 URL、地址和临时凭据，别直接贴原始信令。另见[隐私说明](/privacy)。
+
+[Apple 记录器](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/ClientLog.swift) · [Android 事件表](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/LogEvent.kt) · [Windows 队列](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/journal.go) · [站点日志](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/logging/daily.go)

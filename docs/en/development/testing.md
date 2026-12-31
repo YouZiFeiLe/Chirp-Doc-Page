@@ -1,84 +1,148 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2026-12-29T03:00:00+08:00'
-description: "Chirp V6 isolated integration scripts and pre-release manual QA checklist: auth/login integration, Docker 10-member calls, 3-device QA flow, coverage limits, and pre-commit checks."
+updatedAt: '2027-01-01T02:19:59+08:00'
+description: "A three-person call checklist, repeatable commands for integration tests and a guide to what static checks, protocol processes, simulators and hardware can establish."
 ---
 
-# Integration & Manual QA
+<script setup>
+import CallTestChecklist from '../../.vitepress/theme/components/CallTestChecklist.vue'
+</script>
 
-Run every reset, outage, revocation, invalid-input, and load test exclusively against a **disposable test site** — never reuse production identities, `.chirpkey`, or `.chirproot` backups.
+# Integration tests
 
-## 1. Isolated Integration Scripts (macOS Dev Machine)
+If the Windows engine opens a test voice frame sent by a Mac, the two agree on how to handle that frame. To find out whether a friend’s Bluetooth headset played it, ask your friend to put the headset on.
 
-With Apple dependencies, iOS 27+ simulators, Docker, and OpenSSL (`req -addext`) ready, run the two integration suites **sequentially** (they share `.build` staging):
+[Try a call](#call) · [Quick checks](#quick) · [Three engines](#peers) · [Apple and Docker](#apple) · [Review site](#review) · [Report a problem](#report)
 
-1. **Identity, Activation & Foreground Recovery**:
-   ```sh
-   python3 scripts/test-apple-api.py authorization
-   ```
-   Verify macOS Swift test pass and `.build/stage4-identity/` iOS logs (cold-start recovery + background disconnect recovery).
+## Try a call with two friends {#call}
 
-2. **Docker Room Voice, Rotation & Attachment Suite** (retains legacy filename while testing full **V6**; quit running Mac Chirp first and ensure `~/Library/Caches/ChirpRoomChecks` does not exist):
-   ```sh
-   python3 scripts/test-v5-docker.py
-   ```
-   Confirm both `macOS.log` and `iOS.log` under `.build/room-checks/` report `PASS Stage 5`, `Test roomThroughDocker() passed`, and `** TEST EXECUTE SUCCEEDED **`.
+Set up a [separate site](/en/hosting/) and three different test accounts. Use at least two platforms. If you only have a development machine, start with the [quick checks](#quick). Keep account deletion, revocation, data removal and shutdown tests off a live site.
 
-3. **Three-Platform Room Interop** (runs Apple Swift, Windows Go engine, and Android Kotlin/JNI together in one room for staging, encrypted trust reports, and seamless rotation):
-   ```sh
-   python3 scripts/test-apple-peers.py
-   ```
+Check an item only after observing the expected result. The selections last for this page visit. **Copy the notes before leaving.** The button copies the checklist and your selections to the clipboard. Fill in the device and build information yourself.
 
-4. **Go ↔ Apple Smooth-Join Fixtures, Demo Site & Static Route Checks**:
-   ```sh
-   sh scripts/go.sh test -count=1 -v -run 'TestReportWireSample|TestAdditionWireSample|TestSwitchWireSample' ./internal/group
-   sh scripts/go.sh test -race -count=1 -v -run 'TestDemoReview' ./internal/testv6
-   swift test --package-path Client/apple \
-     --filter 'waitingMatchesGoSnapshotsAndReportBytes|additionMatchesGoTargetAndPairBytes|switchAndPermitsMatchGoBytes'
-   ```
-   Static route verification now covers **82** inner tunnel paths (adding `/account/delete/challenge` and `/account/delete`).
+<CallTestChecklist />
 
-5. **WebRTC DTLS 1.3 Hybrid PQ (`X25519MLKEM768`) Verification**:
-   - Against **`livekit/livekit-server:v1.14.1`** and the matching Go gateway, verify all three platforms send `Chirp-Media-SDK: swift | android | windows` on `/room/signal` and negotiate **`DTLS 1.3 (0xFEFC)` + `X25519MLKEM768 (0x11ec)`** (`1120`-byte server share in `ServerHello`).
-   - On Windows, run verification with `-RequireHybridDTLS` alongside classical `X25519` fallback peer interop; on Android and Apple, verify `150.7871.10` + FFI `0.20.0` handshakes on device.
+Compare your results with [lock and window behavior](/en/guide/audio-and-profile#background), [verification progress](/en/guide/rooms-and-friends#pairs) and [file saving](/en/guide/chat#save). Switching devices still leaves just one active session per account. Use separate accounts to compare what two devices hear.
 
-## 2. Three-Device End-to-End Manual QA Checklist
+### What should I check during signup? {#backup}
 
-Prepare a fresh test site and three devices on three distinct accounts (Admin Alice, Member Bob, Member Carol — **never sign two devices into the same account to simulate two users**):
+| Device | Saving and reading the backup |
+| --- | --- |
+| Mac, iPhone or iPad | Choose a folder once. The app writes and reads both files. Use test files to check for name collisions and the option to pick another folder after a save failure |
+| Windows | The app saves and checks the files in Documents. Choose **Open folder** and look for both the recovery file and the password file |
+| Android | Save both files and look for **Backup ready**. If **Verify backup files** is still available, tap it. If prompted to choose files again, try an unrelated test file to check the warning, then choose the original files |
 
-### Phase 1: Site Setup, Bootstrap, Profiles & Device Handoff
-- [ ] Initialize site, verify `chirp.db`, `data/keys/1/`, `livekit.keys`, offline `.chirproot`, and `chirp invite` root fingerprint.
-- [ ] Bootstrap first admin: save `.chirpkey` and the auto-generated 20-char recovery password `.txt` separately, intentionally select a mismatched file first to verify read-back rejection, then select the real file and wait out the 5-second countdown before submitting; approve via `chirp admin bootstrap` (96-hex fingerprint) and confirm the **Check Status → Approved → Activate & Sign In** flow on the original device.
-- [ ] Confirm bootstrap cannot run twice; test closing registrations, passworded rooms, and **self-service account deletion across all four platforms (macOS, iOS/iPadOS, Windows, Android)** on disposable accounts (confirm exact CBOR `null` receipt on `200 /account/delete`, nickname release, old `.chirpkey` invalidation, and `409 LAST_ADMIN` protection on the final admin).
-- [ ] Relaunch and cancel biometric unlock to verify auth does not bypass; test landscape/portrait/oversized avatar upload & removal without altering account private notes or fingerprints.
-- [ ] Pair a backup admin device and test Space Management; practice `.chirpkey` recovery on a member account and confirm old devices remain until manually revoked.
+Store the checked files separately. Complete activation on the original device. [Set up the first administrator](/en/hosting/verification#bootstrap) once on an empty site. After that, have [an administrator approve new members](/en/hosting/admin-console#approval). Test lost-device recovery with a separate regular account and an available admin.
 
-### Phase 2: Three-Device Direct Auto-Join, In-Room SAS, Seamless Rotation & Files
-- [ ] Alice and Bob join directly without pre-call friend adds (mic ON by default), confirm amber “Security Level Restricted” and send `"before join"`; complete in-room 3×4-digit PQ-SAS with account note and verify the green “Security Level Ready” upgrade and recovery chime.
-- [ ] Carol joins the verified room directly: verify Alice and Bob hear the bilingual downgrade warning (replacing regular join chime, uplink held ≤ `300 ms`), the banner drops to Restricted, and Carol never sees `"before join"`. Complete in-room PQ-SAS to restore green; test local **Remove Trust** and confirm it hides the note and drops the banner **without interrupting the call**.
-- [ ] **Voice & Seamless Rotation**: Speak across two 60s automatic rotations (>2 minutes) verifying zero audio dropout and steady green/mic badges; test per-peer volume (`65%`, >100% keeping cues at 100%, `0%` mute) and per-platform audio boundaries (desktop close-window mutes, Android screen-lock & external headset swap mute while earpiece↔speaker preserves mic, and **iOS/iPadOS screen-lock/background keeps mic active while incoming/outgoing cellular or system calls or mic preemption auto-leave the room and other media apps mix cleanly**).
-- [ ] **Chat & Files**: Send an exact `4096 B` non-blank message, then verify `4097 B` preserves draft; send an empty file, an image, and a `> 1 MiB` file (verifying immediate direct send on all four platforms and safe re-pick cancellation if the formal roster changes mid-pick), checking pause/resume, voice-first throttling, byte-identical export, and `Confirmed / Waiting / Skipped` counters.
-- [ ] **Kick, Takeover & Permanent Revocation**: Kick Carol, send `"after leave"`, verify old entry receives nothing; on a disposable test device verify session takeover and permanent self-revocation (revoked/banned devices appear in the read-only Blacklist and cannot sign in again).
+## Start with quick checks {#quick}
 
-## 3. Respecting What Each Suite Actually Covers
-
-| Question | Test Harness | Scope Limit |
-| --- | --- | --- |
-| Does slot #11 get rejected and do rotations + files survive at 10 members? | Go + Rust `TestTenMemberRoomSimulation` | Protocol & crypto state machine only — **no real mics or speakers** |
-| Do macOS & iOS negotiate and play synthetic audio at 10 members? | `scripts/test-v5-docker.py` | Synthetic audio over selected paths — not physical acoustics or Bluetooth |
-| Decode-gap spikes during 5-member churn? | 5-member churn harness (asserts max decode gap `< 100 ms`) | Harness-specific assertion; still test on real public networks |
-| Real acoustic quality, Bluetooth, lock screen & lossy WAN? | Physical devices (iOS/Mac/Android/Windows) | Log exact commit, OS, audio preset, network conditions, and first anomaly |
-
-## 4. Reporting & Pre-Commit Hygiene
-
-- Verify tests actually ran (watch for `no tests to run`, `0 tests`, or `-short` skips).
-- Always sanitize `.chirplog` exports before sharing and remove temporary sites/containers afterward.
-- Run formatting hygiene before committing:
+Run these examples from the [public repository root](/en/development/building#build) in a macOS or Linux shell. Use Go 1.27.5 and Python 3.11 or later. Go needs to download modules on the first run.
 
 ```sh
-git diff --check
+sh scripts/go.sh test -count=1 -v ./internal/group \
+  -run '^(TestReportWireSample|TestAdditionWireSample|TestSwitchWireSample)$'
+python3 scripts/check-android.py
+python3 -X utf8 Client/windows/scripts/Check-Static.py
 ```
 
----
+- **Go** checks [wire samples](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/waiting_test.go) for waiting, additions and switches.
+- **The Android checker** compares Go’s tunnel paths with Android’s and Apple’s separately. This revision has 82 paths in each comparison. It also checks resources, permissions and interface declarations. Matching paths alone can’t establish that the requests and responses work.
+- **The Windows checker** compares XAML, control commands, protocol events and native interfaces. You can run it on a Mac. For Windows Hello, tray behavior and system audio, [run the app on Windows](/en/development/clients#windows).
 
-**Source references**: [`scripts/test-apple-api.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) · [`scripts/test-apple-peers.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-peers.py) · [`scripts/test-v5-docker.py`](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-v5-docker.py) · [`internal/testv6/room_simulation_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_simulation_test.go) · [`Client/apple/Scripts/Stage5Integration.swift`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Scripts/Stage5Integration.swift)
+For gateway or database changes, add the [race and native tests](/en/development/building#tests).
+
+## Connect three engines on one Mac {#peers}
+
+The [peer test](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-peers.py) starts a temporary gateway and three processes. They run Swift client logic, the Windows Go engine and Android Kotlin/JNI code. They compare chat content, pass test voice frames in six directions, check all three verification pairs and exchange data around scheduled rotations.
+
+Use a [Mac that can run the Apple client](/en/development/clients#apple) with Apple silicon, macOS 27 or later and full Xcode with Swift 6.4 support. Install Go, Rust, Git, Python 3.12 or later, and a desktop JDK with JNI headers. JDK 27 matches the project. First set `JAVA_HOME` to the JDK home directory. If no Java version appears, check the path and JNI headers.
+
+```sh
+export JAVA_HOME &&
+  test -f "$JAVA_HOME/include/jni.h" &&
+  "$JAVA_HOME/bin/java" -version &&
+  python3 scripts/test-apple-peers.py --rotations 2
+```
+
+`--rotations` accepts 0 to 100 and defaults to 2. Zero covers initial communication and verification only. Each scheduled rotation takes about a minute on the real timer. Allow extra time for the initial build.
+
+For the two-rotation run, wait for a successful exit and the complete line below.
+
+```text
+PASS Swift, Windows engine and Android JVM, 3 verified pairs, 6 directions, 2 rotations
+```
+
+If it fails, see `apple.log`, `windows.log` or `android.log` under `.build/apple-peers/`. A new run overwrites the logs. Record the platform, time and rotation first. Test frames travel between processes here. The exercise doesn’t involve a headset, physical mic or public media path.
+
+## Apple apps, the simulator and Docker {#apple}
+
+Prepare all three [Apple dependencies](/en/development/clients#mac-app), then install an iOS 27 or later simulator runtime in Xcode. Make sure `openssl`, `xcrun` and `xcodebuild` work in your shell. Run the tests one at a time because they share build directories.
+
+**For authorization, signup and sign-in**, start here. The script starts a local Go gateway and temporary HTTPS service. It runs Swift tests on Mac, then creates an iOS simulator for the signup UI and sign-in flows. Leave that simulator alone while the test runs.
+
+```sh
+python3 scripts/test-apple-api.py authorization
+```
+
+Check for a successful exit and the final message `iOS restored the background login after tunnel loss and authorization expiry without Face ID`. If only the Mac tests passed, open `.build/stage4-identity/`. Check `ios-identity-ui.log` for registration, `ios-build.log` for compilation and `ios-identity.log` for sign-in.
+
+**For room admission or attachments**, the local Docker engine must support mounting the working directory and running LiveKit for `linux/amd64`. The clients need access to the mapped TCP and UDP ports on the host. The script creates an iPhone 17 Pro simulator and uses a temporary site with Nginx and LiveKit.
+
+[The two commands](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-apple-api.py) select different Swift tests, then run the same room exercise. **Both use `.build/room-checks/`.** If you run both, wait for a successful exit, check the logs below and save a copy before starting the second test.
+
+**Room admission**
+
+```sh
+python3 scripts/test-apple-api.py admission
+```
+
+**Attachments**
+
+```sh
+python3 scripts/test-apple-api.py attachments
+```
+
+**Check the logs after each run**
+
+- Both `macOS.log` and `iOS.log` must contain `PASS Stage 5`, `Test roomThroughDocker() passed` and `** TEST EXECUTE SUCCEEDED **`.
+- Also look for `PASS waiting across two scheduled rotations` in `macOS.log`. It confirms the waiting participant stayed through two scheduled key changes.
+
+For the five-member rejoin test, start a fresh shell and set only the rejoin count for this command. Choose 1 to 30. Leave rotation and network simulation options unset. Read the `.build/room-five-…` directory printed after `Five-member test logs` for this run.
+
+```sh
+CHIRP_ROOM_REJOINS=1 python3 scripts/test-apple-api.py admission
+```
+
+### Take turns listening on a Mac and iPhone {#listening}
+
+The [hardware test](https://github.com/YouZiFeiLe/Chirp/blob/main/scripts/test-room-devices.py) also needs Docker. Check that Xcode can sign the test bundle `cn.youzifeile.chirp.join3acheck` and clear any `CHIRP_ROOM_*` variables in this shell. Replace the variables below with the UDID of a paired, unlocked test iPhone, your team ID, the UDID of a dedicated running simulator and the Mac’s private IPv4 address reachable from the phone.
+
+```sh
+python3 scripts/test-room-devices.py \
+  --device "$IPHONE_UDID" --team "$TEAM_ID" \
+  --helper "$SIMULATOR_UDID" --address "$MAC_LAN_IPV4" \
+  --visitor iOS --scenario listening
+```
+
+1. Allow microphone access and keep the same audio devices throughout. The Mac turns on its mic automatically. The iPhone is a listen-only visitor. Three other members share the simulator. The test panel uses Chinese labels. On the iPhone, tap **加入五人试听房** (join the five-person listening room) as soon as it appears.
+2. The test waits about 12 seconds after the visitor joins before starting verification. When both devices show the code, compare all three groups of digits side by side. Only if all match, tap **三组一致** (all three match) on both devices in quick succession. Otherwise choose **不一致，结束测试** (mismatch, end test).
+3. Speak into the Mac right after confirming. The simulator also sends a test tone. Note how the tone and voice each sound on the iPhone. The test ends automatically. A successful run prints `PASS five-member device room iOS listening`. Run again with `--visitor macOS` to switch roles.
+
+If the iPhone build fails, read `iOS-build.log` in the folder printed after `Device room results`.
+
+## Check review-site recovery {#review}
+
+Prepare the [Go race test environment](/en/development/building#tests) with Cargo, a C compiler and cgo enabled. The [review-site test](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/demo_test.go) requires the `integration` tag. Confirm you see `--- PASS: TestDemoReview`. A package name and `ok` alone can appear when no test matched.
+
+```sh
+sh scripts/go.sh test -race -tags=integration -count=1 -v -timeout=30m \
+  -run '^TestDemoReview$' ./internal/testv6
+```
+
+Before submitting an app, walk through the [separate review site](/en/hosting/app-review) with the actual submission build. Keep demo accounts and data off ordinary sites.
+
+## Make a problem reproducible {#report}
+
+Record the revision, builds, platforms, devices, audio outputs and networks. Then describe what you did, what you expected and exactly when it went wrong. For example, “Both listeners were using wired headsets. When the third member joined, the Mac heard the whole sentence and the iPhone missed the first two words. It didn’t happen on the second try.”
+
+Review [diagnostic logs](/en/reference/chirplog) before sharing. Leave out invites, backups, recovery passwords, device private keys, verification digits and full-screen captures containing real account details.

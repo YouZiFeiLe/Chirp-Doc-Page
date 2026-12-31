@@ -1,84 +1,62 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2026-12-24T22:24:00+08:00'
-description: "Deep dive into Chirp V6 cryptographic deniability: message-source deniability vs. participation anonymity, three-layer key separation, third-party verifiability matrix, and the 3-peer & 10-peer offline simulations."
+updatedAt: '2027-01-01T01:58:24+08:00'
+description: "Can someone outside a room prove who wrote a message? Follow a chat, a voice packet and a photo to see what device authentication establishes."
 ---
 
-# Cryptographic Deniability
+# Message origin and deniability
 
-**What is [cryptographic deniability](https://en.wikipedia.org/wiki/Deniable_authentication)?** A message is deniable when **the recipient in the room can be confident right then and there that it came from the sender’s device, yet cannot take the protocol transcript afterward to an absent third party and mathematically prove “this specific person definitely sent these words.”**
+You write “See you at ten.” On iPhone, Pip taps the bubble to check the sending device in the [message details](/en/guide/chat#open). Pip returns to the chat and takes a screenshot of the message before leaving. The next day Pip shows the screenshot to a friend who missed the call.
 
-Any honest discussion of deniability in voice rooms must separate two distinct questions:
+The screenshot shows the text. It leaves out the authentication tag the devices use to check the message. Even if the friend also had that tag, could it prove you wrote the message the way a signature on a document might?
 
-1. **Message-Source Deniability**: Even if everyone agrees Alice was in the room, can the chat log, voice frames, or trust reports mathematically prove that Alice’s device sent a specific sentence or photo? — **Chirp V6 systematically designs for this.**
-2. **Participation Deniability**: If Alice denies ever visiting the site or joining the room at all, what can server records and certificates show? — **Chirp does not promise participation anonymity** (device certificates remain verifiable, the server observes login and room-membership metadata, and peers can always record audio or take screenshots). For the candid philosophy behind this trade-off, see [A Note from the Developer](/en/developer-note).
-
-## Three-Layer Assertion Separation
-
-Chirp V6 draws a hard cryptographic boundary between **long-term identity issuance** and **every in-call content or status assertion**:
+**The message tag alone cannot establish that.** Pip’s device can check the tag addressed to it because it also holds the key needed to compute that tag. This distinction is where message deniability starts in Chirp.
 
 <DeniabilityDiagram />
 
-### Three-Person Room Walkthrough
+## One message, three perspectives {#people}
 
-Suppose Alice sends “See you at 10” to Bob and Carol; the next day Bob shows the packet and his local keys to Eve, who was never in the room:
+| Who’s looking? | What they can check |
+| --- | --- |
+| You | Your device checks the roster and round, encrypts the body once, then calculates separate tags for Pip and Sal |
+| Pip | The room event identifies the sending device by the ID it got when it joined. Pip’s device checks the roster position, its own tag and the next expected sequence number. Sal can read the body but lacks the directional key you share with Pip |
+| Pip’s friend outside the room | They may see screenshots and files you share. Even with the extra material needed to check Pip’s tag, the tag alone cannot tell them whether your device or Pip’s computed it |
 
-- **Why is Bob convinced live?** Alice encrypts the message once and appends two separate 32-byte HMAC-SHA384 tags computed with `macKey(Alice, Bob)` and `macKey(Alice, Carol)`. Bob knows *he* did not craft the packet, and neither Carol nor the server holds `pair(Alice, Bob)`. Once sender, sequence, MAC, and GCM checks pass, Bob trusts it came from Alice’s device.
-- **Why can’t Eve prove authorship from the transcript?** Bob also holds `msgKey` and `macKey(Alice, Bob)`—he could have forged an identical ciphertext and valid `MAC_B` offline. Even if Eve recomputes the tag and sees a match, math alone cannot distinguish Alice’s calculation from Bob’s.
-- **What if Carol testifies too?** Bob alone cannot forge `MAC_C`. If both Bob and Carol preserve their respective directional secrets and present them together—alongside testimony, EXIF data, or sequence continuity—that becomes strong out-of-band corroboration, yet the protocol still carries **zero long-term ML-DSA-87 author signatures**.
+**A voice frame has no separate tag for each listener.** In a round, subscribers receive the same encrypted payload. Every group member can derive the key for the speaker’s direction. The app checks the track, entry ID, active round and permit too. A frame tag alone cannot identify the person behind the microphone. [Voice frames](/en/reference/e2ee-v6#per-frame-voice) · [Chat tags](/en/reference/e2ee-v6#chat)
 
-### Why OpenMLS Rounds & Verification Reports Preserve Deniability
+## What actually gets signed? {#signatures}
 
-- **Long-term ML-DSA-87 never touches room traffic**: Long-term device signing keys strictly sign child device certificates and self-revocation statements. Activation, login, and self-service account-deletion challenges use **ML-KEM-1024 + symmetric HMAC-SHA384** (which the server itself could compute), and admin `428` confirmations carry no long-term user signature.
-- **Per-round OpenMLS leaf keys are ephemeral and uncertified**: Every round generates fresh ML-DSA-87 leaf keys that are **never signed by the device’s long-term signing key**, and room chat never uses leaf-signed MLS Application Messages.
-- **Verification & rotation reports stay purely symmetric**: All `26B / 42B / 35B` encrypted trust and rotation boxes under `chirp-room-security-v1` use pairwise symmetric keys derived from `pair(s, r)`, carrying no long-term signatures.
-- **Orthogonal to ratcheting**: 60-second rotations and per-frame voice trees provide **forward secrecy and post-compromise security (PCS)**; deniability addresses the separate case where an honest recipient deliberately keeps plaintext and transcripts.
+Someone encountering a device certificate later needs to check who issued it. Chat has a different audience. The devices receiving a message need to check it during that conversation.
 
-## Third-Party Verifiability Matrix
+| Record | What you can check |
+| --- | --- |
+| [Site delegation and manifest](/en/reference/identity-and-pki#site) | Which generation of online key the site root authorized. The server signature inside TLS covers the handshake. Later messages fall outside it |
+| [Device certificate](/en/reference/identity-and-pki#device-keys) | Which account root or parent device issued it. A certificate can predate approval and tells you nothing about the time of sign-in |
+| [Device status and revocation](/en/reference/identity-and-pki#directory) | The site’s online signature covers a challenge and the device status. Revocation by the owner has a separate signed statement. An administrator ban has no such statement from the owner |
+| [Group setup](/en/reference/e2ee-v6#group) | KeyPackage and GroupInfo have temporary signatures. The tree identifies an entry in this call. The long-term device key signs neither a separate certificate for each temporary leaf key nor each message |
 
-| Record Obtained by Third Party | Mathematically Verifiable Facts | Facts NOT Provable From Record Alone |
-| --- | --- | --- |
-| **Site delegation, manifest & inner TLS** | Which site root or online ML-DSA-87 key signed the delegation, manifest, or handshake | Inner TLS uses **no client certificates**, proving nothing about user login or speech |
-| **Device COSE certificate chain** | Site, account, device ID, parent-child issuance, and 3 role public keys | Devices can self-sign before approval; certificates contain no approval or login timestamps |
-| **Status snapshots & revocations** | Online-signed challenged status; self-revocations include issuer statement & chain | Timestamps come from the server; target may be offline; admin bans carry no user signature |
-| **Activation, login & deletion replies** | Recomputable 48B HMAC given the shared secret and TLS exporter | **The server itself can compute the exact same reply**; no long-term user signature exists |
-| **Admin `428` intent confirmation** | Server checked admin login, route, SHA-384 digest, and 60s challenge at the time | **No long-term admin signature**; third parties cannot verify actions offline |
-| **Group setup (`pqKK` / KeyPackage / Welcome)** | Ephemeral leaf signatures (bounded by KeyPackage lifetime); `intent` cites public cert hashes | Anyone holding public certs can cite their hashes without proving long-term key approval; peers verify only their own pairwise `consent` / `ready` MACs |
-| **Room text & file descriptors** | AES-256-GCM ciphertext on sender’s chain + per-recipient HMAC | No long-term author or MLS leaf signature; each recipient could recompute its own MAC |
-| **Real-time voice frames** | Symmetric AES-256-GCM tag, round, permit, and frame index | **All members** of the round share the sender-direction voice material with no per-peer MAC—even weaker authorship proof than chat |
-| **Audio & trust boxes (`37B / 26B / 42B / 35B`)** | Pairwise symmetric encryption and monotonic sequence/echo freshness | Either endpoint of the pair can forge valid boxes; switches and masks are self-reported |
-| **Attachment chunks & `/files/received`** | Anyone with the file key can verify every record GCM tag and thumbnail | Every recipient holds the file key and can craft valid tags; `/files/received` proves neither key possession nor actual download |
+Checking the GroupInfo inside a Welcome also requires access to the decrypted material. A single pairwise handshake cannot establish participation in every later round. A pair can keep its channel during the same call while the room creates fresh groups.
 
-## Two Automated Deniability Experiments in Code
+[Certificates, status and revocation](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/identity/protocol.go) · [Temporary signatures and message format](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs)
 
-### 1. Three-Peer Boundary Check (Rust Unit Test)
+## What remains after a live check? {#live-checks}
 
-Verifies that three members share sender-direction content keys yet require separate activation and per-recipient chat MACs ([`Client/apple/MLS/native/src/room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs)):
+- **Sign-in.** The device answers a challenge bound to this TLS tunnel. The site can compute the expected reply and check it at the time. A saved reply carries no long-term user signature. [Login transaction](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/login.go)
+- **Friend verification and pairing.** The short code and tags serve that comparison. Both devices can calculate the tags. They cannot establish whether both people actually read the digits. Pairing your own phone also produces a signed child certificate. [Verification and pairing](/en/reference/identity-and-pki#sas)
+- **Administration.** The site checks the session, permissions, request and limited-time challenge. A saved challenge alone cannot recreate all those checks or serve as the administrator’s signature on a document. [Why two requests are necessary](/en/reference/api#intent)
+- **Photos and files.** `received` records one recipient’s report. `delivered` means the whole transfer has no pending recipients, even if some were skipped. Neither tells you that Pip opened the photo. [Understanding receipts](/en/reference/attachments#receipts)
 
-```sh
-export CARGO_HOME="$PWD/.build/cargo-home"
-export CARGO_TARGET_DIR="$PWD/.build/mls-native"
-cargo test --locked --manifest-path Client/apple/MLS/native/Cargo.toml three_members_share_content
-```
+## What about screenshots, recordings and logs? {#copies}
 
-### 2. Ten-Peer Offline Deniability Simulation (`TestRoomDeniabilitySimulation`)
+**Assume that someone in the room may save what you share.** People can record, take screenshots, save files or witness the conversation. An original photo may include its location. A signed document keeps its author’s signature. Who created the file and who forwarded it are separate questions.
 
-Implemented in [`internal/testv6/deniability_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/deniability_test.go) and [`internal/testv6/deniability.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/deniability.rs) (omit `-short`):
+The site may also associate sign-ins, entries, times and file recipients. [Diagnostic logs](/en/reference/chirplog#events) can provide further clues. Leaving, revoking a device or rotating keys cannot erase copies that someone else kept. [Who sees what](/en/reference/security#visibility)
 
-```sh
-sh scripts/go.sh test -race -count=1 -timeout=30m -v -run '^TestRoomDeniabilitySimulation$' ./internal/testv6
-```
+## What do the tests cover? {#evidence}
 
-**Design**: Using the exact same 10 public device certificates and fixing member #5 as target (acting as both initiator and responder across pairwise links, non-creator), the test builds two full 10-peer transcripts checked by the identical strict verifier:
-- **Control transcript**: Uses member #5’s real long-term peer private key through the shared core across all 45 `pqKK` pairs, offers, KeyPackages, Welcome, `consent`/`ready` MACs, candidate 26B & active 42B encrypted trust reports, 3 chat messages, and a 2-record attachment.
-- **Target-absent offline transcript**: **Never touches member #5’s private key or re-signs its certificate**, forging an indistinguishable 45-pair round complete with 26B/42B verification reports, chat, and attachment solely from public certificates and fresh ephemeral randomness.
+| Test | Scope |
+| --- | --- |
+| [Three members in the shared core](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs#L1791) | Separates possession of candidate material from media activation and checks that each recipient verifies their own chat tag and sequence. No live audio track is involved |
+| [Offline test with ten members and one round](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/deniability_test.go#L21) | Applies the same checks to two specific samples. The test retains private join state that production clients have no switch to export. Even if both samples pass, this cannot establish that all observers would find the records indistinguishable |
 
-::: info Honest Scope of the Simulation
-`TestRoomDeniabilitySimulation` proves offline constructibility for a chosen single-round cryptographic transcript—not invisibility against real-world metadata:
-- Server databases, reverse-proxy timing logs, exported `.chirplog` files, screenshots, audio recordings, embedded EXIF/document signatures, and witness testimony all remain outside cryptography.
-- Forward erasure applies only once devices actually wipe spent keys; copies already saved by another participant cannot be revoked remotely.
-:::
-
----
-
-**Source references**: [`internal/testv6/deniability_test.go`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/deniability_test.go) · [`internal/testv6/deniability.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/deniability.rs) · [`Client/apple/MLS/native/src/room.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs) · [`Client/apple/MLS/native/src/reports.rs`](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/reports.rs)
+These tests do not reproduce every device, network event, recording or witness in a real call. See [checks and evidence](/en/reference/security-audit) for the scope of the runtime checks.
