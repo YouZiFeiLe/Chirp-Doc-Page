@@ -19,14 +19,14 @@ const to = (path: string) => withBase((en.value ? '/en' : '') + path)
         {{ en ? 'Put a lock on your voice.' : '为你的声音加上一把锁。' }}
       </h1>
       <p v-if="en" class="hero-lines">
-        <span class="hero-line">Joining an existing server? You’re just a few steps away.</span>
-        <span class="hero-line">Want full control? Deploying your own server is just as easy.</span>
-        <span class="hero-line">End-to-end post-quantum encryption for voice, chat, and files—complexity stays in Chirp, ease stays with you.</span>
+        <span class="hero-line">Joining a friend’s server? You’re just a few steps away.</span>
+        <span class="hero-line">Want full control? Deploy a private server in 5 minutes.</span>
+        <span class="hero-line">Built on post-quantum end-to-end encryption—Chirp never compromises on security.</span>
       </p>
       <p v-else class="hero-lines">
-        <span class="hero-line">想加入一个现成的服务器？几步就可以搞定。</span>
-        <span class="hero-line">想自己掌控一切？也可以轻松部署一台服务器。</span>
-        <span class="hero-line">语音、聊天与文件全程后量子端到端加密，复杂留给 Chirp，轻松留给你们。</span>
+        <span class="hero-line">想加入朋友的服务器？几步就可以搞定。</span>
+        <span class="hero-line">想自己掌控一切？5 分钟轻松部署私有服务器。</span>
+        <span class="hero-line">基于后量子端到端加密设计，Chirp 从不为安全妥协。</span>
       </p>
       <div class="actions">
         <a :href="to(quickLinks[0].href)"><AudioLines :size="18" aria-hidden="true" />
