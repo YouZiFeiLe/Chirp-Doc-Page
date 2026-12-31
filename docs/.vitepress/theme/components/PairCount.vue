@@ -20,14 +20,14 @@ const note = computed(() => {
   const left = pending.value
   const n = size.value
   if (n === 2 && mode.value) return en.value
-    ? 'With two devices there’s just one pair to check in either case.'
-    : '只有两台设备时，两种情况都只需要核对一对。'
+    ? 'With only two devices in the room, there is just one pair to verify either way.'
+    : '房里只有两台设备时，无论哪种情况都只需核对这一对。'
   if (en.value) return mode.value
-    ? 'Device 1 has ' + left + ' new pairs to check. The other devices have already verified each other.'
-    : 'Each device has ' + (n - 1) + (n === 2 ? ' peer. ' : ' peers. ') + 'Count each pair once.'
+    ? 'Device 1 only needs to verify ' + left + ' new pairs, since the other devices already trust each other.'
+    : 'Each device pairs with ' + (n - 1) + (n === 2 ? ' other device, ' : ' other devices, ') + 'counting every pair once.'
   return mode.value
-    ? '1 号要和另外 ' + left + ' 台设备逐一核对。其他设备之间已经完成的核验可以继续用。'
-    : '每台设备要和另外 ' + (n - 1) + ' 台核对。同一对只算一次。'
+    ? '新加入的 1 号只需与其余 ' + left + ' 台设备逐一核对，其他设备之间已有的核验记录可直接沿用。'
+    : '每台设备都要与其余 ' + (n - 1) + ' 台设备核对，同一对只计一次。'
 })
 </script>
 

@@ -1,7 +1,7 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T01:34:05+08:00'
-description: "Test your mic, set one person’s volume and check what happens when you lock the screen. Try the voice activation demo or change your picture and name."
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "Test your mic, tweak individual volumes, see what happens when you lock your screen or close a window, try voice activation, and update your profile."
 ---
 
 <script setup>
@@ -10,15 +10,15 @@ import VoiceThreshold from '../../.vitepress/theme/components/VoiceThreshold.vue
 
 # Microphone, playback and profile
 
-**Mute your mic when you want privacy.** On Apple devices and Windows, pausing playback only changes what you hear. Locking a phone, turning the volume down to zero or enabling voice activation can still leave your mic on.
+**When you want privacy, mute your mic first.** On Apple devices and Windows, pausing playback only silences what *you* hear—locking your phone, turning system volume to zero, or turning on voice activation won’t mute your mic for you.
 
 [Listen only](#mute) · [Test your mic](#test) · [Lock screen or close window](#background) · [Calls and headsets](#headset) · [One person’s volume](#one) · [Noise reduction](#presets) · [Voice activation](#threshold) · [Photo and name](#profile)
 
 ## Hear yourself before joining {#test}
 
-**Just here to listen? Skip the mic test for now.** If you grant access for the test, Chirp can turn the mic on when you join without asking again. To keep audio private, disable Chirp’s microphone access in system settings or use hardware mute before joining. [Check the mic state](#mute) once connected.
+**Just dropping in to listen? Skip the mic test for now.** Once you grant microphone access for the test, Chirp can turn on your mic automatically when you join a room without asking again. If you want to be certain nothing goes out, turn off Chirp’s mic permission in OS settings or use your headset’s hardware mute before joining, then [check your mic state](#mute) once connected.
 
-When you’re ready to speak, put on the headphones you’ll use and open audio settings **outside a call**.
+When you’re ready to talk, put on the headphones you plan to use and open audio settings **outside a call**:
 
 | Device | Where to go | Start recording |
 | --- | --- | --- |
@@ -27,48 +27,48 @@ When you’re ready to speak, put on the headphones you’ll use and open audio 
 | Windows | System settings → Sound and microphone → Devices & test | Test microphone |
 | Android | Me → Audio settings | Start test |
 
-Say something in your usual voice. Within **10 seconds**, choose **Stop and listen**. On Windows the button is **Stop and play**. You’ll hear up to the last 3 seconds. The sample stays on this device. To compare two noise settings, say the same thing at the same distance from the mic.
+Speak a quick sentence at your normal volume, and within **10 seconds** select **Stop and listen** (**Stop and play** on Windows) to play back up to the last 3 seconds. Everything stays strictly on your device—nothing is uploaded. To compare two noise-reduction presets fairly, say the same phrase from the same distance.
 
-<ClientShot screen="mac-audio" alt="Mac Devices &amp; Test pane with both volumes at 100% and the system defaults selected" caption="These sliders change only Chirp’s volume. Check the output device under Speakers &amp; headphones. If the playback volume is zero, turn it up before listening to your test." />
+<ClientShot screen="mac-audio" alt="Mac Devices & Test pane with both volumes at 100% and the system defaults selected" caption="These sliders change only Chirp’s volume. Check the output device under Speakers & headphones. If the playback volume is zero, turn it up before listening to your test." />
 
 ## How do I mute my mic? {#mute}
 
-You can decline microphone access and still listen. By default, Chirp tries to turn on the mic when you join a call. While it’s starting, choose **Cancel** in the Apple call toolbar or **Cancel unmute** on Android and Windows.
+You can always decline microphone permission and still listen in. By default, Chirp tries to unmute as soon as you join; while it’s starting up, choose **Cancel** in the Apple call toolbar or **Cancel unmute** on Android and Windows to stop it.
 
-**The button tells you what tapping it will do.** Select **Mute** to turn off the mic. If you only want to listen, leave **Unmute** and **Retry Mic** alone. On Android, leave the **Mic** button alone. The icons on Mac and iPhone differ, so don’t rely on the slash alone.
+**Read the button label—it tells you what tapping it will do next.** Tap **Mute** to turn the mic off; if the button already says **Unmute** or **Retry Mic** (**Mic** on Android), your mic is off, so leave it alone. Mac and iPhone draw their mic icons differently, making the label much more reliable than looking for a slash.
 
-**Paused playback yourself?** Choose **Resume** in the call toolbar on Mac or Windows. On iPhone or iPad, open **Me → Audio settings → Devices & Listening** and turn on **Listen to room audio**. [System interruptions](#headset) use different controls.
+**Paused playback yourself and ready to hear everyone again?** Click **Resume** in the call toolbar on Mac or Windows, or open **Me → Audio settings → Devices & Listening** on iPhone or iPad and toggle **Listen to room audio** back on. [System interruptions](#headset) use separate controls.
 
-Still can’t hear anyone? See [audio troubleshooting](/en/guide/help#sound).
+Still hearing nothing at all? Head over to [audio troubleshooting](/en/guide/help#sound).
 
 ## Can people still hear me if I lock the screen or close the window? {#background}
 
 | Action | What happens |
 | --- | --- |
-| Lock an iPhone or iPad, or switch apps | A live mic stays live. A muted one stays muted. Locking while waiting for permission cancels the request to turn it on |
-| Lock an Android phone or switch apps | An established call keeps its mic state. The first attempt to turn the mic on may be canceled. You can mute or hang up from the call notification |
-| Close the main window on Mac with its red button or `⌘W` | You stay in the call and the mic mutes. Unmute after reopening the window. Minimizing or hiding it keeps the previous mic state |
-| Close Chirp to the system tray on Windows (the default) | **The call and your mic stay as they were.** Choose **Return to call** from the tray, or **Check join progress** if you’re waiting |
-| Lock Windows, disconnect a desktop session or put the PC to sleep | Your login session and call are interrupted. Check your sign-in and rejoin the room when you return |
+| Lock an iPhone or iPad, or switch apps | A live mic stays live and a muted mic stays muted; locking while waiting on a permission prompt cancels the unmute request |
+| Lock an Android phone or switch apps | An established call keeps its current mic state, though a first-time unmute still in progress may cancel; you can mute or hang up straight from the call notification |
+| Close the main window on Mac with its red button or `⌘W` | You stay in the call and your mic mutes automatically (unmute after reopening the window); minimizing or hiding the window leaves your mic as it was |
+| Close Chirp to the system tray on Windows (the default) | **Both the call and your mic keep running as-is.** Use **Return to call** from the tray, or **Check join progress** if you’re waiting |
+| Lock Windows, disconnect a desktop session or put the PC to sleep | Both your sign-in session and the call are interrupted; verify your sign-in and rejoin once you’re back |
 
 ### Phone calls and headset changes {#headset}
 
-- **iPhone and iPad** — When the system reports an incoming call, you leave the room even before answering. Outgoing calls and detected microphone takeovers also end the room call. Rejoin when you’re done. If a headset disconnects and you’re still in the room, tap **Resume audio** when offered. Your mic stays muted until you unmute. Music or video can play alongside room audio. The speaker is the initial default unless headphones are already connected.
-- **Android** — A system call or another app taking over recording makes you leave the room. Playing ordinary media alone won’t do that. Switching between the earpiece and speaker preserves your mic setting. Check the mic after changing inputs or headsets. For **Muted by system**, unmute in the system call controls first, then turn the mic back on in Chirp. If Android paused microphone access, turn the mic back on once it’s available. For [interrupted playback](/en/clients/android#background), tap **Resume listening**. Unmute when you want to speak.
-- **Mac** — After an interruption, select **Play on Resume**, then click **Resume audio**. Unmute when you’re ready to speak. Putting the Mac to sleep ends the call.
-- **Windows** — Switching audio devices in a call mutes your mic. If you’re still in the room and see **Audio paused**, choose **Resume audio**. Unmute when ready. Restarting Chirp restores the Windows default devices and keeps your microphone and playback volume settings.
+- **iPhone and iPad** — As soon as iOS reports an incoming call, you leave the room even if you don’t pick up; outgoing calls and detected mic takeovers end the room call too, so rejoin when you’re free. If you’re still in the room after a headset disconnect or brief audio hiccup, tap **Resume audio** when offered and unmute when you’re ready to speak. Music or video can play alongside room audio, and output defaults to the speaker unless headphones are already connected.
+- **Android** — System phone calls or another app taking over recording will remove you from the room, while regular media playback won’t. Switching between earpiece and speaker preserves your mic state, though it’s worth checking the mic after changing inputs or plugging in a headset. If you see **Muted by system**, unmute in Android’s system call controls first, then unmute inside Chirp; if Android paused mic access, simply turn the mic back on once it’s free again. For [interrupted playback](/en/clients/android#background), tap **Resume listening**, then unmute whenever you want to speak.
+- **Mac** — After a system interruption, check **Play on Resume**, click **Resume audio**, and unmute manually when ready. Putting your Mac to sleep ends the call.
+- **Windows** — Switching audio devices mid-call automatically mutes your mic; if you’re still in the room and see **Audio paused**, choose **Resume audio** and unmute when ready. Restarting Chirp returns to your Windows default devices while keeping your mic and playback volume sliders intact.
 
 ## Turn up just one person {#one}
 
-Open the person’s details. On a phone, tap their avatar. On Mac, click ⓘ on their card. On Windows you can also right-click the card. Raise their volume from 100% to as much as 200%. At 0%, only you stop hearing them.
+Open that friend’s member details—tap their avatar on a phone, click ⓘ on their card on Mac, or right-click their card on Windows—and boost their volume from 100% up to 200%. Dragging them to 0% silences them only on your end.
 
 <ClientShot screen="mac-boost" alt="Pip’s Mac member details show playback volume at 175%, a reset to 100% and local audio reception details" caption="Pip is a little quiet, so we’ve turned up just Pip to 175%. Everyone else’s volume and your own mic stay the same." />
 
-If just one person is silent, check whether you’ve muted them locally, then ask if their mic is on. You can turn off arrival and departure sounds in audio settings. Verification invites and changes in security status have separate alerts. **Check who’s in the room even if you haven’t heard an alert.**
+If just one person seems quiet, double-check that you haven’t set them to 0% locally before asking whether their mic is on. You can quiet arrival and departure chimes in audio settings, while verification invites and security-status changes keep their own alerts—**still, glance at the member list yourself rather than waiting on a chime.**
 
 ## Which noise setting should I try? {#presets}
 
-Start with the default. If someone hears their own voice coming back, try headphones. Your mic could be picking up your speakers. To make changes, open **Processing** or audio settings and apply the new choice if prompted.
+Start with the default. If friends hear themselves echoing back, try throwing on headphones first—your mic may simply be picking up your speakers. When you do want to experiment, open **Processing** or audio settings and apply your choice if prompted:
 
 | Device | For fans or keyboards | Lighter processing | Another option |
 | --- | --- | --- | --- |
@@ -77,17 +77,17 @@ Start with the default. If someone hears their own voice coming back, try headph
 | Windows | Windows + noise reduction (noisy places) | Windows only (noise-cancelling headset) | The default, Echo control & auto volume (recommended) |
 | Android | Strong noise reduction (Recommended) | Standard noise reduction | Natural voice (echo cancellation only) |
 
-On Apple devices, Enhanced Noise Reduction uses RNNoise after Apple’s own processing. If your voice sounds muffled, try **Apple Voice Processing** on iPhone and iPad or **Mac Standard** on Mac. The alternate echo canceller uses WebRTC and still applies noise reduction.
+On Apple devices, **Enhanced Noise Reduction** layers RNNoise on top of Apple’s built-in processing. If your voice sounds a bit muffled, try switching to **Apple Voice Processing** on iPhone/iPad or **Mac Standard** on Mac; the alternate option swaps in WebRTC echo cancellation while keeping noise reduction active.
 
 ## People miss the start of my sentences {#threshold}
 
-Open **Processing** on Apple devices or Windows. The slider is called **Threshold** on Mac and **Activation level** on Windows. On Android, open **Audio settings → Voice activation → Detect speech**.
+Open **Processing** on Apple devices or Windows (the slider is named **Threshold** on Mac and **Activation level** on Windows), or go to **Audio settings → Voice activation → Detect speech** on Android.
 
-Check whether voice activation is on. It’s off by default on Apple devices. While it’s off, changing the threshold won’t help. [Test the mic](#test) first. If it’s on, try lowering the threshold from −45 to −50 and repeating the same sentence. Raise it if room noise keeps triggering the mic. A value closer to zero requires a louder sound.
+First check whether voice activation is actually enabled—it starts off by default on Apple devices, so sliding the threshold won’t change anything while it’s off ([test your mic](#test) first instead). If it *is* on, try nudging the threshold from −45 down to −50 and repeating the same line, or raise it back up if background noise keeps opening the mic. Closer to zero means a louder sound is needed to trigger:
 
 <VoiceThreshold />
 
-The example tests each sound on its own. In a real call, Chirp allows for brief pauses between words. With the mic on, it still captures audio to measure the level. **Mute to stop capture.**
+The demo evaluates each sound in isolation; during a real call, Chirp holds the gate open briefly across natural pauses between words. Remember that while the mic is live, Chirp still captures audio locally to measure volume—**mute the mic whenever you want capture to stop completely.**
 
 <div class="shot-pair">
   <ClientShot screen="ios-audio" alt="Pre-call audio settings on iPhone with input and output choices above Start microphone test" caption="Test before joining. With Speaker selected, people nearby may hear the sample too." />
@@ -96,11 +96,11 @@ The example tests each sound on its own. In a real call, Chirp allows for brief 
 
 ## Change your photo or name {#profile}
 
-Open **Me** on a phone or tablet, **Account Settings** on Mac, or **My account** on Windows. Choose **Edit profile** and check the result after saving.
+Open **Me** on a phone or tablet, **Account Settings** on Mac, or **My account** on Windows, then choose **Edit profile** and double-check how things look after saving.
 
-- **Photo.** A still JPEG or PNG under 5 MB is the simplest choice. Keep each side within 8,192 pixels and the whole picture within 32 megapixels. Chirp crops a 240 × 240 square. The display is round but **the corners are uploaded too**. Crop anything private out first.
-- **Name.** Use 1 to 80 characters on one line. Avoid links and reserved names. If your choice is taken, the server may assign a different name. Check what was saved. Renaming doesn’t affect device verification or other people’s private labels for you.
+- **Photo.** A still JPEG or PNG under 5 MB is the easiest pick, staying within 8,192 pixels on each side and 32 megapixels overall. Chirp crops it into a 240 × 240 square—even though avatars display as circles, **the square corners are uploaded too**, so crop out anything private beforehand.
+- **Name.** Use 1 to 80 characters on a single line, steering clear of links and reserved names. If someone else already has that name, the server may assign another, so glance at what saved. Changing your name never breaks device verification or overwrites the private labels other people gave you.
 
-Members of the same site can see your profile. To give someone a name that only you see, [edit a private note](/en/guide/rooms-and-friends#friends).
+Everyone on the same site can see your public profile; if you only want a personal nickname for a friend that nobody else sees, [edit a private note](/en/guide/rooms-and-friends#friends) instead.
 
 [Apple audio processing](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AudioPreset.swift) · [Android voice activation](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CaptureSettings.kt) · [Windows sound settings](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/Chirp/SoundSettings.cs)

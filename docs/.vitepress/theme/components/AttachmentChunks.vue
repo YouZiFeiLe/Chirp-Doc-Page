@@ -24,11 +24,11 @@ const facts = computed(() => [
 ])
 const note = computed(() => {
   if (size.value < 0) return en.value ? 'Enter a whole number from 0 to 104,857,600.' : '请填写 0 到 104,857,600 之间的整数。'
-  if (!size.value) return en.value ? 'Even an empty file has one record. Its tag is the entire 16-byte payload.' : '空文件也要验证。它只有一条记录，传的 16 字节全是标签。'
-  if (last.value === block) return en.value ? 'The tags fit exactly. Add one byte to the file and you’ll need another network chunk.' : '加上标签后刚好装满。原文件再多 1 字节，就需要再传一块。'
+  if (!size.value) return en.value ? 'Even an empty file produces a single encrypted record, with its 16-byte authentication tag making up the entire payload.' : '即使是空文件也需生成一条加密记录，传输的 16 字节全部用于携带认证标签。'
+  if (last.value === block) return en.value ? 'The ciphertext and tags align cleanly to the chunk boundary; adding even one byte to the file pushes the transfer into another network chunk.' : '加上认证标签后恰好填满块边界；原文件哪怕再多 1 字节，都会新增一个网络块。'
   return en.value
-    ? 'The last chunk contains ' + readable(last.value) + '. The count excludes HTTP headers, the encrypted chat message and retries.'
-    : '最后一块装了 ' + readable(last.value) + '。这里仅计算文件密文，没算 HTTP 头、加密聊天消息和重试。'
+    ? 'The final network chunk carries ' + readable(last.value) + '. This total covers file ciphertext only—HTTP headers, the encrypted chat message, and any retries are separate.'
+    : '最后一个网络块包含 ' + readable(last.value) + '。以上仅统计文件密文本身，不含 HTTP 头部、加密聊天消息及重传开销。'
 })
 </script>
 <template>

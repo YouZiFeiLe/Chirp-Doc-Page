@@ -7,27 +7,27 @@ const { lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
 const stage = ref(0)
 const count = computed(() => [
-  { time: 0, title: en.value ? 'Go creates the candidate' : 'Go 创建这一轮候选' },
-  { time: 8, title: en.value ? 'This round becomes active' : '这一轮转为活动轮' },
+  { time: 0, title: en.value ? 'Go creates the candidate' : 'Go 创建本轮候选' },
+  { time: 8, title: en.value ? 'This round becomes active' : '本轮正式生效' },
   { time: 56, title: en.value ? 'Prepare the next round' : '开始准备下一轮' },
-  { time: 68, title: en.value ? 'Final checks can begin' : '达到例行确认的时间条件' },
-  { time: 90, title: en.value ? 'Start recovery if still active' : '尚未切换，开始恢复' },
-  { time: 120, title: en.value ? 'This round must stop' : '这一轮到达硬截止' },
+  { time: 68, title: en.value ? 'Final checks can begin' : '满足例行确认时机' },
+  { time: 90, title: en.value ? 'Start recovery if still active' : '仍未切换，启动恢复' },
+  { time: 120, title: en.value ? 'This round must stop' : '本轮到达硬截止' },
 ])
 const notes = computed(() => en.value ? [
-  'Suppose the first setup takes eight seconds. The lifetime clock has already been running for eight seconds when the round goes live.',
-  'With the same people still in the room, preparation starts 48 seconds after activation. Final checks can start 60 seconds after activation (68 s here), once everyone is ready.',
-  'If the original round is still active at 90 seconds, Go starts recovery. At 120 seconds it stops using that round, even if the next one is still pending.',
+  'Suppose the initial setup takes eight seconds. By the time the round becomes active, its lifetime clock has already been running for eight seconds.',
+  'When room membership stays unchanged, preparation for the next round begins 48 seconds after activation, and final checks can start at 60 seconds after activation (68 s here) once every member is ready.',
+  'If the original round is still active 90 seconds after creation, Go initiates recovery scheduling. At the 120-second hard cutoff, that round is retired even if its successor is still pending.',
 ] : [
-  '假设从创建到切换花了 8 秒。切换成功时，这一轮的寿命已经用掉了 8 秒。',
-  '名单不变时，从上次切换算，过 48 秒准备下一轮。又过 12 秒，若全员都就绪，就可以开始最后的核对。',
-  '若一直没能切换，Go 在原轮创建后 90 秒进入恢复调度。到 120 秒，即使下一轮没接上，原轮也要停用。',
+  '假设本轮从创建到正式生效耗时 8 秒。当它切换为活动轮时，从创建起算的寿命时钟其实已经走过了 8 秒。',
+  '只要房内名单没有变动，系统会在生效后第 48 秒开始准备下一轮；再过 12 秒，一旦全员就绪即可启动最终核对。',
+  '如果原轮迟迟未能切换，Go 会在其创建满 90 秒时进入恢复调度；到达 120 秒硬截止时，即便下一轮尚未接续，原轮也必须停用。',
 ])
 </script>
 
 <template>
-  <DiagramPanel v-model="stage" :title="en ? 'Two clocks in one call' : '同一场通话里，两只钟从哪一刻开始走？'"
-    :choices="en ? ['Setup', 'Rotation', 'If delayed'] : ['准备本轮', '例行换轮', '迟迟没换成']" :note="notes[stage]">
+  <DiagramPanel v-model="stage" :title="en ? 'Two clocks in one call' : '同一场通话里，两只时钟各从何时起算？'"
+    :choices="en ? ['Setup', 'Rotation', 'If delayed'] : ['建立本轮', '例行换轮', '切换延迟']" :note="notes[stage]">
     <ol>
       <li v-for="({ time, title }, i) in count" :key="time" :class="{ active: Math.floor(i / 2) === stage, late: i >= 4 }">
         <span class="time">{{ time }} {{ en ? 's' : '秒' }}</span>

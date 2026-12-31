@@ -21,15 +21,15 @@ const label = computed(() => {
 })
 const note = computed(() => {
   if (done.value === 3) return en.value
-    ? 'All three pairs have verified each other. A fourth device would add three more pairs, for a total of six.'
-    : '三对设备都已互相核验。如果再来一台设备，会多出三对，分母变成 6。'
+    ? 'All three pairs have verified each other. Adding a fourth device introduces three new pairs, bringing the total to six.'
+    : '三对设备都已完成双向核验。如果此时再加入第四台设备，会新增三对核验，总对数变为 6。'
   if (picked.value[0] && picked.value[1]) return en.value
-    ? 'You’ve checked both friends. Pip and Sal still need to check each other. Select the last pair to see what changes.'
-    : '你和两位朋友都已核验，还差小满和海盐互相核验。试着点亮最后一对。'
+    ? 'You’ve verified both friends, so only Pip and Sal still need to check each other. Toggle the last pair below to see the room reach full verification.'
+    : '你已经和两位朋友完成了核验，现在只差小满和海盐互相确认。点一下最后一对按钮，看看状态会怎么变化。'
   const count = Number(!picked.value[0]) + Number(!picked.value[1])
   return en.value
-    ? (count === 1 ? 'You still have one pair to check.' : 'You still have two pairs to check.') + ' Each line counts once both devices have saved the match and reported their status.'
-    : '你还有 ' + count + ' 对要核验。每条线都要等双方保存、状态送达后才会计入进度。'
+    ? (count === 1 ? 'You still have one pair left to verify.' : 'You still have two pairs left to verify.') + ' A pair counts once both devices save the match and report their status.'
+    : '你这边还有 ' + count + ' 对尚未核验。每一对都要等双方保存匹配结果并上报状态后，才会计入完成进度。'
 })
 </script>
 
@@ -53,7 +53,7 @@ const note = computed(() => {
     <p class="result" role="status" aria-atomic="true" :class="{ complete: done === 3 }">
       <span class="visually-hidden">{{ done }} / 3 · </span>{{ label }}
     </p>
-    <p class="help">{{ en ? 'Toggle each pair to try a different example.' : '试着点下面的名字，切换每一对的核验结果。' }}</p>
+    <p class="help">{{ en ? 'Toggle any pair below to explore how the progress changes.' : '点击下方任意一对组合，看看核验进度如何变化。' }}</p>
     <div class="toggles" role="group" :aria-label="en ? 'Mutually verified pairs in this example' : '示例中完成双向核验的设备对'">
       <button v-for="(edge, i) in edges" :key="i" :aria-pressed="picked[i]" type="button"
         @click="picked[i] = !picked[i]">

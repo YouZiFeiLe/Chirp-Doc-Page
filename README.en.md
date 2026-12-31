@@ -4,55 +4,56 @@
 
 # Chirp documentation
 
-Curious about Chirp? [Take a look inside a room on Mac and iPhone](https://chirp.youzifeile.com/en/guide/gallery). If a friend has already sent you an invite, [make your first call](https://chirp.youzifeile.com/en/guide/first-call).
+Want to see what Chirp looks like first? Browse the [Mac and iPhone app gallery](https://chirp.youzifeile.com/en/guide/gallery). If a friend already sent you an invite link, follow [your first call](https://chirp.youzifeile.com/en/guide/first-call) to get talking in minutes.
 
 | I want to… | Start here |
 | --- | --- |
-| Host a site | [Set up Docker hosting](https://chirp.youzifeile.com/en/hosting/) · [Activate the first admin](https://chirp.youzifeile.com/en/hosting/verification#bootstrap) |
-| Invite friends | [Get the link and QR code](https://chirp.youzifeile.com/en/hosting/verification#invite) · [Approve registrations](https://chirp.youzifeile.com/en/hosting/admin-console#approval) |
-| Maintain a site | [Renew the site certificate](https://chirp.youzifeile.com/en/hosting/renewal) · [Upgrade and back up](https://chirp.youzifeile.com/en/hosting/maintenance) · [Troubleshoot](https://chirp.youzifeile.com/en/hosting/troubleshooting) |
-| Understand the design | [Follow a voice frame, a message or a file](https://chirp.youzifeile.com/en/#inside) · [Design decisions](https://chirp.youzifeile.com/en/reference/decisions) |
-| Ask my AI for help | [Copy the prompt](https://chirp.youzifeile.com/en/#ask-ai) · [Plain-text index](https://chirp.youzifeile.com/en/llms.txt) |
+| Host my own site | [Quick setup with Docker](https://chirp.youzifeile.com/en/hosting/) · [Bootstrap the first admin](https://chirp.youzifeile.com/en/hosting/verification#bootstrap) |
+| Invite friends | [Get the invite link and QR code](https://chirp.youzifeile.com/en/hosting/verification#invite) · [Approve registrations](https://chirp.youzifeile.com/en/hosting/admin-console#approval) |
+| Maintain an existing site | [Renew the site certificate](https://chirp.youzifeile.com/en/hosting/renewal) · [Upgrades, backups, and migration](https://chirp.youzifeile.com/en/hosting/maintenance) · [Troubleshooting](https://chirp.youzifeile.com/en/hosting/troubleshooting) |
+| Understand the cryptography & design | [Architecture at a glance](https://chirp.youzifeile.com/en/#inside) · [Design decisions](https://chirp.youzifeile.com/en/reference/decisions) |
+| Ask my AI assistant | [Copy the homepage AI prompt](https://chirp.youzifeile.com/en/#ask-ai) · [Plain-text index (llms.txt)](https://chirp.youzifeile.com/en/llms.txt) |
+| Read legal & compliance terms | [Compliance & Legal Notice](https://chirp.youzifeile.com/en/compliance) · [Privacy and distribution](https://chirp.youzifeile.com/en/privacy) |
 
 ## Preview the documentation locally
 
-This repository contains the Chinese and English guides, screenshots and interactive diagrams. To run a Chirp server, follow the hosting guide above.
+This repository houses the bilingual guides, screenshots, and interactive diagrams for Chirp. To run a Chirp server itself, follow the hosting guide above.
 
-Use [Node.js 22](.nvmrc) and npm at the repository root. Install the dependencies, start VitePress and open the address printed in your terminal.
+With [Node.js 22](.nvmrc) and npm at the repository root, install dependencies and launch the VitePress dev server:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Before submitting changes, build the site. The build checks internal links, anchors, timestamps, search results and deployment examples. Once it passes, preview the static site.
+Always run a full build before committing. It verifies every internal link, bilingual heading anchor, timestamp, local search index query, and pinned deployment snippet:
 
 ```sh
 npm run build
 npm run preview
 ```
 
-The [Cloudflare Pages configuration](wrangler.jsonc) uses the repository root. The build command is `npm run build` and the output directory is `docs/.vitepress/dist`.
+The [Cloudflare Pages config](wrangler.jsonc) runs `npm run build` from the repository root and publishes `docs/.vitepress/dist`.
 
-## Edit a page
+## Editing pages
 
-1. Update both the [Chinese](docs/) and [English](docs/en/) pages. Give matching sections the same ID, such as `{#invite}`, so readers keep their place when switching languages. Preserve `createdAt` and set `updatedAt` to the time of the edit, including the time zone.
-2. Add new pages to the [bilingual navigation](docs/.vitepress/navigation.ts). The home page, search and [plain-text index](docs/.vitepress/knowledge.ts) share the same [shortcuts](docs/.vitepress/shortcuts.mjs).
-3. Keep shared commands in [snippets](docs/.vitepress/snippets/). Both editions use the same [interactive components](docs/.vitepress/theme/components/). Check light and dark mode on wide and narrow screens.
+1. Keep the [Chinese](docs/) and [English](docs/en/) editions in sync. Give corresponding headings identical explicit anchors (such as `{#invite}`) so switching languages keeps the reader on the same section. Preserve `createdAt` and update `updatedAt` with a timezone-aware timestamp.
+2. Register new pages in [bilingual navigation](docs/.vitepress/navigation.ts). The homepage, search suggestions, and [plain-text index](docs/.vitepress/knowledge.ts) share [common task shortcuts](docs/.vitepress/shortcuts.mjs).
+3. Put language-agnostic commands in [snippets](docs/.vitepress/snippets/) and shared interactive diagrams in [components](docs/.vitepress/theme/components/). Check both light and dark modes across desktop and mobile viewports.
 
-## Check against the product
+## Checking against upstream source & images
 
-[upstream.json](upstream.json) records the source commit (`revision`), its version (`snapshot`) and the latest confirmed GitHub Release (`release`) separately. When preparing a new edition, update the source reference, review date, image digest and [changelog](docs/en/changelog/). Update `release` only after [publication on GitHub](https://github.com/YouZiFeiLe/Chirp/releases).
+[upstream.json](upstream.json) tracks the reviewed source commit (`revision`), its version snapshot (`snapshot`), and the latest published GitHub Release (`release`) independently. When updating docs for a new build, refresh the source reference, review date, image digest, and [changelog](docs/en/changelog/), and bump `release` only after the [GitHub Release](https://github.com/YouZiFeiLe/Chirp/releases) is live.
 
 ```sh
 npm run check:source
 npm run check:registry
 ```
 
-- `check:source` reads the pinned commit on GitHub and checks client error messages, routes, size limits, deployment files and examples. To check a local copy offline, run `CHIRP_SOURCE_DIR=/path/to/Chirp npm run check:source`. Use the original files. Converting line endings changes checksums.
-- `check:registry` contacts Docker Hub separately to compare the image tag, platform and digest. Investigate unexpected changes before updating the recorded digest.
-- When client messages change, run `npm run sync:errors` and review the changes to the [catalog](docs/.vitepress/data/errors.json). Run `npm run check:source` again. A catalog mismatch stops the first check before it reaches the API and deployment files. Check request fields, steps and screenshots against the code and running apps, then rebuild.
+- `check:source` reads the pinned commit on GitHub and verifies client error messages, tunnel routes, payload limits, and deployment snippets. To run offline against a local checkout, pass `CHIRP_SOURCE_DIR=/path/to/Chirp npm run check:source` (preserve original line endings so checksums match).
+- `check:registry` queries Docker Hub directly to verify the image tag, platform, and digest—investigate any unexpected mismatch before updating pins.
+- When client error copy changes, run `npm run sync:errors`, review the diff in [errors.json](docs/.vitepress/data/errors.json), and rerun `npm run check:source` so API and deployment checks are not skipped after an error-catalog stop. Verify UI paths, request fields, and screenshots against the actual apps, then rebuild.
 
-The [OpenAI logo](https://openai.com/brand/) on the home page belongs to OpenAI.
+The [OpenAI logo](https://openai.com/brand/) on the homepage belongs to OpenAI.
 
-[Recent commits](https://github.com/YouZiFeiLe/Chirp-Doc-Page/commits/main) · [Star history](https://star-history.com/#YouZiFeiLe/Chirp-Doc-Page&Date) · [AGPL-3.0-only](LICENSE) · [Compliance and legal notices](COMPLIANCE.md)
+[Recent commits](https://github.com/YouZiFeiLe/Chirp-Doc-Page/commits/main) · [Star history](https://star-history.com/#YouZiFeiLe/Chirp-Doc-Page&Date) · [AGPL-3.0-only](LICENSE) · [Compliance & Legal Notice](COMPLIANCE.md)

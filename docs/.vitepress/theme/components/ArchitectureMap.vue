@@ -11,15 +11,15 @@ const position = computed(() => [10, 36, 64, 90][point.value])
 const endpoint = computed(() => point.value === 0 || point.value === 3)
 const names = computed(() => en.value ? ['You', 'Proxy', 'Go', 'Pip'] : ['你', '反代', 'Go', '小满'])
 const descriptions = computed(() => en.value ? [
-  'You can read the draft. Your device encrypts the text for the active group, then puts the packet inside its tunnel to the site.',
-  'Nginx terminates the outer HTTPS connection. It sees the tunnel path and how much data passes through, but the inner request stays encrypted.',
-  'Go reads the request inside your tunnel and checks your room entry and round. It puts the encrypted chat packet on each recipient’s room stream. Each device has its own tunnel.',
-  'Pip’s device gets an event through its own tunnel, checks the sender, round, sequence and authentication tag, then displays the text. Other current recipients do the same.',
+  'You can read your draft in plain text. When you send it, your device encrypts the message for the active group before placing the packet inside its tunnel to the site.',
+  'Nginx terminates the outer HTTPS connection. It can observe the tunnel path and traffic volume, while every request inside the tunnel remains encrypted.',
+  'Go decrypts the inner tunnel request, verifies your room entry and active round, and queues the encrypted chat packet onto each recipient’s room stream over their own tunnel.',
+  'Pip’s device receives the event through its own tunnel, verifies the sender, round, sequence number, and authentication tag, and displays the message. Every other active recipient does the same.',
 ] : [
-  '你能看到草稿。点发送后，设备先为当前成员加密正文，再把聊天包放进自己到站点的隧道。',
-  '外层 HTTPS 在 Nginx 结束。它看得到隧道入口和流量大小，里面发的是哪一种请求，仍然看不见。',
-  'Go 能读这条隧道里的请求，核对你的入房号和轮次，再把加密聊天包交给各收件人的房间事件流。每台设备都用自己的隧道。',
-  '小满的设备通过自己的隧道收到事件，检查发送方、轮次、序号和认证标签，再把正文显示出来。房里其他收件设备也是这样处理。',
+  '草稿在你眼前是明文。点击发送后，设备会先面向当前在房成员加密正文，再把密文聊天包送入发往站点的专属隧道。',
+  '外层 HTTPS 连接在 Nginx 终止。它能看到隧道入口和大致流量，但隧道内部封装的是什么请求、携带了什么内容，一律不可见。',
+  'Go 解开隧道内的请求，核验你的入房号与当前轮次，随后将加密聊天包投递到各收件人的房间事件流中——每台设备各自走独立的隧道。',
+  '小满的设备经由自己的隧道收到事件，依次校验发送方、轮次、序号与认证标签后，才会解密并显示正文；房内其他在场设备同样如此。',
 ])
 const visible = computed(() => en.value
   ? ['Your draft', 'On connection · GET /v6/tunnel', 'POST /room/group/chat', 'Pip’s chat']

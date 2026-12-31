@@ -22,18 +22,18 @@ const route = computed(() => {
   ][mode.value] as [typeof KeyRound, string, string][]
 })
 const notes = computed(() => en.value ? [
-  'The site root delegates to an online key. That key signs a fresh statement about a device. Neither key can recreate your account backup.',
-  'Here the laptop was registered first. It signs the phone’s certificate. The phone receives the encrypted sync key and a two-certificate chain, without the account root seed.',
-  'The app opens your backup and uses the account root to sign the new device certificate directly. An administrator still needs to approve the recovery.',
+  'The offline site root delegates signing authority to an online key, which then issues fresh device status snapshots. Neither site key can recreate or unlock your account backup.',
+  'Suppose your laptop was registered first: it signs the new phone’s device certificate directly. The phone receives the encrypted friend sync key and a two-certificate chain, while the account root seed stays out of the transfer.',
+  'When recovering from backup, the app unlocks your .chirpkey file and uses the account root to sign the new phone’s certificate directly. An administrator still needs to approve the recovery before sign-in completes.',
 ] : [
-  '站点根把权限委托给在线密钥，后者签署设备此刻的授权状态。这两把钥匙都没法替你补一份账号备份。',
-  '假设最初用电脑注册。现在由电脑给手机签证书。手机拿到两张证书组成的链和加密的同步密钥，账号根种子仍留在备份里。',
-  '应用解开备份，用账号根直接给新手机签证书。证书链只有一张，新手机还要等管理员批准恢复。',
+  '离线的站点根将签发权委托给在线密钥，再由在线密钥签署设备的最新授权快照。这两把站点密钥都无法替你重建账号备份。',
+  '假设这台电脑是最早登记的设备，它会直接为新手机签发设备证书。手机只拿到一条两级证书链和加密的同步密钥，账号根种子不会离开备份。',
+  '恢复备份时，应用解开备份文件，由账号根直接为新手机签发单级设备证书；随后仍需等待管理员批准恢复，新手机才能正式登录。',
 ])
 </script>
 
 <template>
-  <DiagramPanel v-model="mode" :title="en ? 'Who signs for whom?' : '这次由谁签名？'"
+  <DiagramPanel v-model="mode" :title="en ? 'Who signs for whom?' : '每一次授权，由谁签发？'"
     :choices="en ? ['Site renewal', 'Pair a phone', 'Recovery'] : ['站点换证', '电脑配对手机', '备份恢复']"
     :note="notes[mode]">
     <div class="path" :class="{ member: mode > 0 }">

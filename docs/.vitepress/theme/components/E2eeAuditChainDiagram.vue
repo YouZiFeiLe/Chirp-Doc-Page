@@ -18,28 +18,28 @@ const layers = computed(() => {
     [
       [Smartphone, t('Apple 测试端', 'Apple test clients'), 'macOS · iOS Simulator'],
       [Network, t('容器里的临时站点', 'Isolated Docker site'), 'Nginx · Go · LiveKit'],
-      [AudioLines, t('核对媒体和收件人', 'Check media and delivery'), t('测试音、成员变化与文件续传', 'Test tones, roster changes and file resume')],
+      [AudioLines, t('核对媒体和收件人', 'Check media and delivery'), t('测试音、成员变化与文件续传', 'Test tones, roster changes, and resumable transfers')],
     ],
     [
       [Laptop, t('自己的设备', 'Your devices'), t('实际使用的客户端和网络', 'Your own builds and network')],
       [Headphones, t('真实的声音', 'Real audio'), t('麦克风、耳机或扬声器', 'Microphone, headset or speakers')],
-      [Users, t('两个人轮流说话', 'Take turns speaking'), t('听句首、句尾、回声和换设备时的停顿', 'Listen for clipped words, echo and pauses')],
+      [Users, t('两个人轮流说话', 'Take turns speaking'), t('听句首、句尾、回声和换设备时的停顿', 'Check for clipped syllables, echo, and device-switch pauses')],
     ],
   ][stage.value] as [typeof Laptop, string, string][]
 })
 const notes = computed(() => en.value ? [
-  'Completed on one Mac. The Windows and Android participants were protocol engines. No physical microphone or speaker was involved.',
-  'Completed with test accounts. A decoded test tone tells you about that path in this setup. It cannot predict call quality on your network.',
-  'A suggested listening check for your installation. This review did not include a two-person listening test on physical devices.',
+  'Executed on a single Mac, with the Windows and Android peers running as protocol engines—no physical microphone or speaker was in the loop.',
+  'Executed with test accounts inside an isolated setup. Decoding the test tone confirms that the media path works end to end here, though it cannot predict live call quality on your own network.',
+  'A recommended listening check for your own deployment—this audit did not run a live two-person call on physical hardware.',
 ] : [
-  '已在一台 Mac 上完成。Windows 和 Android 参与的是协议代码，全程没用实体麦克风或扬声器。',
-  '已用测试账号完成。接收端能解出测试音，说明这套环境里的路径跑通了。换到你的网络上，听感还要再试。',
-  '这是留给实际部署的试听建议。本次没有让两个人拿着真机互相试听。',
+  '该项测试在一台 Mac 上完成，Windows 与 Android 端以协议引擎方式参与，全程未经过实体麦克风或扬声器。',
+  '该项测试在隔离环境中以测试账号完成。接收端成功解出测试音，说明此环境下的媒体链路已经跑通，但实际网络中的通话听感仍需实地验证。',
+  '这是建议你在正式部署后补做的试听环节；本次复核未包含双人真机实测通话。',
 ])
 </script>
 
 <template>
-  <DiagramPanel v-model="stage" :title="en ? 'What did the audio pass through?' : '这几种检查，声音实际走到了哪一步？'"
+  <DiagramPanel v-model="stage" :title="en ? 'What did the audio pass through?' : '这三种检查，声音实际走到了哪一步？'"
     :choices="en ? ['Protocols', 'Apple media', 'Try it live'] : ['三端协议', 'Apple 媒体', '真机试听']"
     :note="notes[stage]">
     <div class="path">

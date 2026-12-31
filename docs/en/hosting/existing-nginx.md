@@ -1,7 +1,7 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T02:17:33+08:00'
-description: "Use an existing HTTPS server block, choose the correct upstream, proxy WebSockets and attachment chunks, and verify the public site."
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "Put Chirp behind an existing Nginx and HTTPS certificate: pick the right upstream, proxy WebSockets and attachment chunks, and verify public access."
 ---
 
 <script setup>
@@ -10,27 +10,27 @@ import DeploymentPicker from '../../.vitepress/theme/components/DeploymentPicker
 
 # Connect an existing Nginx server
 
-Already have Nginx and an HTTPS certificate? Keep using them for TCP 443 and certificate renewal. For HTTP-01 renewal, keep public TCP 80 routed to that proxy and preserve its challenge path. Start only `app` and `livekit`. Voice goes directly to UDP 7882.
+Already terminating HTTPS on your own Nginx? Keep using it for TCP 443 and certificate renewal—and if that certificate renews over HTTP-01, keep public TCP 80 routed to the proxy with its challenge path intact. In this layout, Chirp runs only `app` and `livekit`; voice traffic goes straight to UDP 7882 without passing through Nginx.
 
 ## 1. Choose the upstream {#upstream}
 
 | Where Nginx runs | Upstream for `proxy_pass` |
 | --- | --- |
-| Installed on the Docker host | Use `http://127.0.0.1:18115` as in the example below |
-| A separate container | Join the trusted Compose network and use `http://app:18115`. Inside a container, `127.0.0.1` points to itself |
-| Another host | Use a protected private address reachable only from the proxy. Adjust `CHIRP_HTTP_PUBLISH_IP` and firewall rules accordingly |
+| Installed directly on the Docker host | Keep `http://127.0.0.1:18115`, matching the template below |
+| Inside another container | Attach the proxy to the controlled Compose network and use `http://app:18115` (`127.0.0.1` inside a container refers to itself) |
+| On another host | Bind a protected private address reachable only from the proxy, and update `CHIRP_HTTP_PUBLISH_IP` and firewall rules to match |
 
-The hop from Nginx to `app` uses plain HTTP. Attachment requests carry access credentials. Restrict the hosts, containers and log collectors that can see this traffic. Keep TCP 18115 and 7880 off the public internet.
+The hop from Nginx to `app` uses plain HTTP and attachment requests carry access credentials, so lock down which hosts, containers and log collectors can observe that path. Never expose TCP 18115 or 7880 to the public internet.
 
 ## 2. Pull the images and start {#start}
 
-**Already running `app` and `livekit` with the settings below?** If you just initialized the site, [take the root backup offline](/en/hosting/#backup) first. [Check both services](#ready), the site address and the upstream binding. With the bundled `nginx` off, go to [step 3](#proxy).
+**Already running `app` and `livekit` with the settings below?** If you just initialized the site, [take the root backup offline](/en/hosting/#backup) first. Then [check both services](#ready), confirm bundled `nginx` is off and double-check the site address and upstream binding before moving on to [step 3](#proxy).
 
 ::: details Switch an existing site from bundled HTTPS to your own Nginx
-Use this procedure only to change the proxy for a site running the repository’s root Compose file. **Keep the original HTTPS address, data and images. Skip the new-site form and initialization below.**
+Use this procedure only when replacing the proxy on a site deployed with the repository’s root Compose file. **Preserve the original HTTPS address, site data and images, and skip the new-site form and initialization below.**
 
-1. Prepare the new certificate, renewals and [proxy rules](#proxy). Record the current address and invite. Use the original root shell to [check the project and mounts, stop writes and back up](/en/hosting/maintenance#stop). Keep the original `.env` and leave the site stopped.
-2. In the original directory, stop the bundled proxy to release port 443 and its HTTP port. Confirm it has stopped and the ports you need are free.
+1. Prepare the new proxy’s certificate, renewal flow and [forwarding rules](#proxy), and record the existing origin and invite. From the original root shell, [verify the project and mounts, stop writes and back up the site](/en/hosting/maintenance#stop). Keep the original `.env` and leave the site stopped for now.
+2. In the original deployment directory, stop the bundled proxy so port 443 and its HTTP port are free, then confirm the container has exited and the ports are released:
 
 ```sh
 cd /data/chirp &&
@@ -38,7 +38,7 @@ cd /data/chirp &&
   docker compose --profile https ps -a nginx
 ```
 
-3. Once the bundled proxy stops writing, make a separate, private backup of all of `secrets/swag/`. Verify you can restore the site, then **edit the existing `.env`**. Remove `COMPOSE_PROFILES=https` and set `CHIRP_PUBLIC_ORIGIN` explicitly to the original full address. Check `CHIRP_HTTP_PUBLISH_IP` against step 1. Clear the profile override in this terminal and inspect the configuration.
+3. Once the bundled proxy has stopped writing, take a separate private backup of the entire `secrets/swag/` directory. After confirming you can restore the site if needed, **edit the existing `.env`**: remove `COMPOSE_PROFILES=https`, set `CHIRP_PUBLIC_ORIGIN` explicitly to the original full address and verify `CHIRP_HTTP_PUBLISH_IP` against step 1. Clear any `COMPOSE_PROFILES` override in your current shell and validate the resulting config:
 
 ```sh
 cd /data/chirp &&
@@ -48,7 +48,7 @@ cd /data/chirp &&
   docker compose config --images
 ```
 
-4. Expect only `app` and `livekit`. [Run just the image ID check](/en/hosting/operations#same-images). When both match the original containers and you see `OK`, return here and skip the recreation command on that page. Verify the data mounts are unchanged, then start the services.
+4. The service list should now show only `app` and `livekit`. [Run only the image ID check](/en/hosting/operations#same-images): once both match the original containers and end with `OK`, return here and skip the recreation command on that page. Confirm the data mounts are unchanged, then bring both services up:
 
 ```sh
 cd /data/chirp &&
@@ -57,64 +57,64 @@ cd /data/chirp &&
   docker compose ps
 ```
 
-Once both are `healthy`, [enable your proxy](#proxy). Keep access restricted until you’ve tested the site. If the switch fails, stop the new proxy, check the ports are free, restore the original settings and bindings, then verify them before restarting the original services. Preserve the data and let only one proxy bind port 443.
+When both report `healthy`, [enable your new proxy](#proxy) while keeping public access restricted until verification passes. If the cutover fails, stop the new proxy, verify the ports are free, restore the original config and bindings and confirm everything before restarting the original stack. Never clear site data, and never let two proxies contend for port 443.
 :::
 
-For a new site, configure the services and pull the images below. If you created the site elsewhere, transfer the data after the pull and skip automatic initialization.
+For a new site, configure `.env` and pull the images below. If you initialized the site offline elsewhere, transfer its data after pulling and skip automatic initialization.
 
-If you completed step 2 of the quick setup, go straight to configuration. Otherwise [download the three deployment files](/en/hosting/#files). Your own Nginx handles HTTPS here. Leave `COMPOSE_PROFILES=https` unset.
+If you completed step 2 of the quick setup, jump straight to configuration; otherwise [download the three deployment files](/en/hosting/#files) first. Because your own Nginx terminates HTTPS, leave `COMPOSE_PROFILES=https` unset.
 
 1. As root, run `cd /data/chirp && vi .env` and press `i` to enter insert mode.
-2. In the form below, enter the hostname clients will use and the public IPv4 address of the media host. Select **Copy .env** and paste the contents into the editor.
-3. Check two settings before saving.
-   - **Public port other than 443** — Include the port in `CHIRP_PUBLIC_ORIGIN`, for example `https://voice.example.org:8443`. Use that port for the Nginx listener and firewall.
-   - **Nginx on another host** — Change `CHIRP_HTTP_PUBLISH_IP` to a protected private IP on the Docker host. Use that address with `:18115` in the proxy and the manifest check.
-4. Press Esc, type `:wq` and press Enter to save.
+2. Fill in the client-facing hostname and the media host’s public IPv4 address below, click **Copy .env** and paste into the editor.
+3. Double-check two edge cases before saving:
+   - **Public port other than 443** — Include the port in `CHIRP_PUBLIC_ORIGIN` (for example, `https://voice.example.org:8443`) and match your Nginx `listen` directive and firewall rules.
+   - **Nginx on another host** — Change `CHIRP_HTTP_PUBLISH_IP` from loopback to a protected private IP on the Docker host, and use that address with `:18115` in both your proxy config and the manifest check.
+4. Press Esc, type `:wq` and hit Enter to save.
 
 <DeploymentPicker mode="existing" />
 
 <<< @/.vitepress/snippets/pull-app.sh
 
-You should see only Chirp and LiveKit in the image list. Check that the final line reports `2027.1.1.B1-beta`.
+Only Chirp and LiveKit should appear in the image list, with the final line reporting `2027.1.1.B1-beta`.
 
-**Initializing on your own computer?** Stop here and [create the site offline](/en/hosting/manual#create). If you already did that, [transfer its data](/en/hosting/manual#transfer). The next command is for automatic setup on the server.
+**Initializing on your own computer instead?** Stop here and [create the site offline](/en/hosting/manual#create)—or [transfer its data](/en/hosting/manual#transfer) if you already did. The startup script below is strictly for automatic initialization on the server.
 
 <<< @/.vitepress/snippets/start.sh
 
-The final Compose step waits up to 600 seconds for services to be ready. **If `.initializing` exists, [handle the interruption first](/en/hosting/maintenance#interrupted).** If `root-backup` exists with no interruption marker, [take the site root backup offline](/en/hosting/#backup).
+Compose waits up to 600 seconds in the final step for services to become ready. **If `.initializing` is present, [handle the interruption first](/en/hosting/maintenance#interrupted).** If `root-backup` exists with no interruption marker, [take the site root backup offline](/en/hosting/#backup) right away.
 
 ### After backup, check both services {#ready}
 
-Even if startup failed, run `docker compose ps -a` in the original Compose directory. That’s `/data/chirp` for the quick setup or your `deploy/` directory for a source build.
+Even if startup exited with an error, run `docker compose ps -a` from the original Compose directory (`/data/chirp` for the quick setup, or your `deploy/` directory for a source build).
 
-- **Quick setup**　Wait for `healthy` on both `app` and `livekit`.
-- **Source build**　Wait for `healthy` on `app` and check that `livekit` is running. There’s no LiveKit health check in `deploy/compose.yaml`. After configuring the proxy, [make a test call](/en/hosting/verification#first-room) to check audio.
+- **Quick setup** — Wait for both `app` and `livekit` to report `healthy`.
+- **Source build** — Wait for `app` to report `healthy` and confirm `livekit` is running. Because `deploy/compose.yaml` does not define a LiveKit health check, verify voice with a [real test call](/en/hosting/verification#first-room) once the proxy is live.
 
-For missing or unhealthy services, [diagnose startup](/en/hosting/troubleshooting#startup) first.
+If either service is missing or unhealthy, [diagnose startup](/en/hosting/troubleshooting#startup) before proceeding.
 
 ## 3. Configure a dedicated hostname {#proxy}
 
-Include this [repository template](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/nginx-upstreams.example.conf) in the Nginx `http` context. Replace the hostname and both certificate paths. Update `listen` if you use a port other than 443. Scroll sideways or copy the full template. Update **every** `proxy_pass` as described in step 1. For a proxy on a different host, search for `127.0.0.1:18115` and check all seven replacements. If you already have a `server` block for this host, merge the rules into it and keep `map` at the `http` level.
+Include this [repository template](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/nginx-upstreams.example.conf) inside Nginx’s `http` block, substituting your hostname and both certificate paths (and updating `listen` if you use a port other than 443). Swipe sideways or copy the full block. Update **every** `proxy_pass` according to step 1—for a remote proxy, search for `127.0.0.1:18115` and verify all seven occurrences are updated. If this hostname already has a `server` block, merge the locations into it while keeping `map` at the `http` level.
 
 <<< @/.vitepress/snippets/site.nginx
 
-**Three settings worth checking**
+**Three details that are easy to miss**
 
-- `/v6/tunnel` needs a [WebSocket upgrade](https://nginx.org/en/docs/http/websocket.html). A redirect or sign-in page in front of this path can block the app even when the landing page loads.
-- Keep the discovery manifest and attachment requests out of caches. Allow `GET` and `PUT` on chunk URLs. Preserve the path, Authorization, Range and the upload Content-Length. A full chunk is 1 MiB.
-- The template disables access logging and buffering in both directions. Check gateways, error logs and debugging tools for credentials, transfer URLs and bodies.
+- `/v6/tunnel` requires a [WebSocket upgrade](https://nginx.org/en/docs/http/websocket.html). A login gate or redirect in front of that path will stop clients from signing in even when the landing page loads cleanly.
+- Never cache the discovery manifest or attachment requests. Chunk endpoints must allow both `GET` and `PUT` and forward the original path, `Authorization`, `Range` and upload `Content-Length` headers intact (each chunk is up to 1 MiB).
+- The template disables access logging and buffering in both directions; also review upstream gateways, error logs and debugging proxies so credentials, transfer URLs and bodies aren’t logged elsewhere.
 
 ## 4. Check and reload {#reload}
 
-Use this command for a **running** Nginx. If the new proxy hasn’t started yet, make sure the old proxy has released the port. Run `nginx -t`, then start Nginx with the host’s service manager if the check passes. Fix any errors before replacing the active configuration.
+Run this command on an **already running** Nginx instance. If your new proxy hasn’t been started yet, confirm the old proxy has released the ports, validate the syntax with `nginx -t` and then start Nginx via the host’s service manager. Fix any syntax errors before touching the active configuration.
 
 ```sh
 nginx -t && nginx -s reload
 ```
 
-For a containerized proxy, run both commands inside that container. If you use `app:18115`, check that Nginx resolves the new address after recreating `app`. Reload if needed or use dynamic resolution as in the [bundled configuration](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml).
+If Nginx runs in a container, run the check and reload inside that container. When proxying to `app:18115`, remember that recreating `app` can change its container IP—reload Nginx as needed, or adopt dynamic resolution as in the [bundled configuration](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml).
 
-[Send a public GET request to `/healthz`](/en/hosting/verification#compare-discovery). Expect 200. The app returns 404 for HEAD, so avoid `curl -I` here. The template also forwards `/` and `/assets/` for the landing page. A 404 on `/admin` or `/rtc` is expected. [Troubleshoot public access](/en/hosting/troubleshooting#https)
+From outside your network, [send a GET request to `/healthz`](/en/hosting/verification#compare-discovery) and expect HTTP 200 (the app answers `HEAD` with 404, so don’t test with `curl -I`). The template also proxies `/` and `/assets/` so the landing page loads in a browser, while 404 on `/admin` and `/rtc` is expected. If anything looks wrong, see [troubleshooting public access](/en/hosting/troubleshooting#https).
 
-- **New site** — [Get an invite](/en/hosting/verification#invite), save the first line, then check the manifest and activate the first admin.
-- **Existing site** — Compare the original invite and discovery manifest, sign in on an existing device and end maintenance manually. [Test calls and files](/en/hosting/maintenance#reopen).
+- **New site** — [Generate an invite](/en/hosting/verification#invite), save the first line, then check the discovery manifest and activate the first administrator.
+- **Existing site** — Compare against the original invite and discovery manifest, sign in on an existing device, end maintenance manually and [test calls and files](/en/hosting/maintenance#reopen).

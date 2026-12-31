@@ -16,11 +16,11 @@ const blocks = computed(() => root.value
      [UserRound, en.value ? 'Account ID' : '账号编号']])
 const explanation = computed(() => {
   if (root.value) return en.value
-    ? 'The operator uses the root to issue a new online delegation. Recovering the site also takes its database and other operating records.'
-    : '站点负责人可以用根密钥签发新的在线委托。要恢复整座站点，还得有原站点数据库等运行资料。'
+    ? 'An operator uses the site root to sign a fresh online delegation key. Fully restoring a site also requires its database and operational records.'
+    : '站点维护者可用根密钥签发新一代在线委托；若要完整恢复站点，仍需配合原站点数据库等运行数据。'
   return en.value
-    ? 'The account owner can request approval for a new device and recover the key to the synced friends list. The list itself stays outside this file.'
-    : '账号本人可以为新设备申请审批，取回解开同步好友表的密钥。好友表本身不在这个文件里。'
+    ? 'The account owner can sign a recovery request for a new device and recover the key that unlocks the synced friends list, while the list itself stays outside this backup file.'
+    : '账号持有人可用它为新设备发起恢复审批，并取回解密同步好友表的密钥；好友表数据本身并不存放在这份备份文件中。'
 })
 </script>
 
@@ -29,7 +29,7 @@ const explanation = computed(() => {
     :choices="en ? ['Account · .chirpkey', 'Site · .chirproot'] : ['个人账号 · .chirpkey', '站点 · .chirproot']"
     :note="explanation">
     <div class="file">
-      <div class="label"><Eye :size="17" aria-hidden="true" />{{ en ? 'Visible header' : '不用解锁就能读到的文件头' }}</div>
+      <div class="label"><Eye :size="17" aria-hidden="true" />{{ en ? 'Visible header' : '未解锁即可读取的文件头' }}</div>
       <div class="chips">
         <code>2</code>
         <code>{{ root ? 'chirproot' : 'chirpkey' }}</code>

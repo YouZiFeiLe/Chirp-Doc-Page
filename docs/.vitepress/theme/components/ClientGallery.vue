@@ -12,7 +12,7 @@ const scenes = computed(() => [
   {
     id: 'rooms', icon: LayoutList,
     title: en.value ? 'Rooms' : '房间列表',
-    body: en.value ? 'See who’s already in the room and whether there’s space. A lock on the room cover means you’ll need a password to join.' : '先看看谁在，还有几个空位。房间封面带锁，就私下向管理员要房间密码。',
+    body: en.value ? 'See who is already inside and how many seats remain. A lock icon on the room cover means you’ll need a room password to join.' : '进房前就能看到谁在里面、还剩几个空位；如果房间封面带有锁图标，私下向管理员要房间密码即可。',
     mac: en.value ? 'The sidebar lists rooms. Beach House is selected, with three of ten places taken and a Join room button.' : 'Mac 侧栏选中了海边小屋。右侧显示已有三人、共十个位置，以及加入房间按钮。',
     ios: en.value ? 'An iPhone room list with Beach House at the top and a locked Sunset Cinema underneath.' : 'iPhone 房间列表把海边小屋放在最上面，下方的落日放映室带有密码锁。',
     link: 'first-call#call', action: en.value ? 'Already signed in? Join a room' : '已经登录，怎样进房间？',
@@ -20,7 +20,7 @@ const scenes = computed(() => [
   {
     id: 'call', icon: AudioLines,
     title: en.value ? 'Voice' : '语音通话',
-    body: en.value ? 'The blue outline shows who’s speaking. Your mic is normally on when you connect. It’s muted in these examples. Select Unmute to speak.' : '蓝框标出正在说话的人。接通后默认开麦，图中已静音，点底栏的「开麦」即可恢复。',
+    body: en.value ? 'A blue ring highlights whoever is speaking. Your microphone starts unmuted when you join; it is muted in these screenshots—select Unmute whenever you’re ready to talk.' : '蓝色边框会标出正在发言的人。接通后默认开启麦克风，示例图里处于静音状态，点击底栏「开麦」即可恢复发言。',
     mac: en.value ? 'A Mac call with three participants. Pip is speaking. Controls for the mic, listening, chat and leaving run along the bottom.' : 'Mac 三人通话，小满正在发言。底栏可以开麦、暂停收听、收起聊天或离开。',
     ios: en.value ? 'Four people in an iPhone call. The bottom buttons control the mic, output, chat and leaving.' : 'iPhone 四人通话，底栏依次是开麦、输出、聊天和离开。',
     link: 'audio-and-profile', action: en.value ? 'Check your audio' : '调整声音和麦克风',
@@ -28,7 +28,7 @@ const scenes = computed(() => [
   {
     id: 'chat', icon: MessagesSquare,
     title: en.value ? 'Chat' : '房间聊天',
-    body: en.value ? 'Messages go to everyone in the room when you send them. People waiting or joining later miss them. Chat sits beside the call on Mac. On iPhone, the back arrow returns to the call.' : '即使只有两个人在聊周末的安排，发送时已进房的人都能看到。候场和后来加入的人收不到这条消息。Mac 在通话右侧显示聊天，iPhone 点左上角返回就能回到通话。',
+    body: en.value ? 'Messages go to everyone currently in the room at the moment you send them; anyone still waiting or joining later won’t see earlier chat. On Mac, chat sits alongside the call, while on iPhone the back arrow returns you to the call view.' : '发出的消息会送达此刻已在房内的所有人，候场或稍后加入的人看不到之前的记录。在 Mac 上聊天栏紧邻通话画面，在 iPhone 上点左上角返回即可回到通话。',
     mac: en.value ? 'Six member cards on Mac beside a conversation about meeting at the pier.' : 'Mac 在成员卡片旁展开聊天，大家正在约定周六去码头见面。',
     ios: en.value ? 'An iPhone conversation about a sunset walk to the lighthouse, with an attachment button next to the message field.' : 'iPhone 聊天里正在约去灯塔看日落，输入框左边是附件按钮。',
     link: 'chat', action: en.value ? 'Who can see your messages and files?' : '谁能看到消息和文件',
@@ -36,7 +36,7 @@ const scenes = computed(() => [
   {
     id: 'compare', icon: ShieldCheck,
     title: en.value ? 'Verification' : '好友核验',
-    body: en.value ? 'Compare the three groups of digits with your friend in person or over another channel you trust. Use the numbers on your own screens, including any leading zeros. The numbers here are examples.' : '和朋友当面或通过另一条可信渠道逐组核对，开头的零也要读。图里的数字只是示例，请看各自设备当时显示的数字。',
+    body: en.value ? 'Read all three groups of digits with your friend in person or over another channel you trust, including any leading zeros. The digits shown here are placeholders—always compare the live numbers on your own screens.' : '请与朋友当面或通过另一条可信渠道逐组核对这三组数字，开头的零也要照读。图中的数字仅作示例，核验时请以双方屏幕实时显示为准。',
     mac: en.value ? 'Friend verification on Mac. Three groups of digits appear above a private note and the match and mismatch buttons.' : 'Mac 好友核验面板展示三组数字、私人备注和两种确认选项。',
     ios: en.value ? 'Friend verification on iPhone with a countdown, device details and a choice to confirm or reject the match.' : 'iPhone 好友核验页显示倒计时、设备信息和核对结果按钮。',
     link: 'rooms-and-friends#verify', action: en.value ? 'Verify a friend’s device' : '核验朋友的设备',

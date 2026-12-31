@@ -8,15 +8,15 @@ const en = computed(() => lang.value.startsWith('en'))
 const step = ref(1)
 const sent = [1, 3, 4, 8]
 const notes = computed(() => en.value ? [
-  'Frame 0 used its key. The sender keeps the key for 1 and the seeds for 2–3 and 4–7. Later ranges lie outside this view.',
-  'After sending 0, 1 and 2, the sender retains the key for 3 and one seed for 4–7. The parent of 2 and 3 has already been cleared.',
-  'The first four leaves are gone. The sender needs only one seed to derive the next four keys.',
-  'All eight positions in this slice are spent. The next frame will take key 8 from another part of the tree.',
+  'Frame 0 has already consumed and cleared its key. The sender retains only the leaf key for frame 1 and the subtree seeds covering 2–3 and 4–7; later ranges sit outside this slice.',
+  'After sending frames 0, 1, and 2, the sender keeps only the leaf key for frame 3 and the single seed covering 4–7—the shared parent of 2 and 3 has already been erased.',
+  'All four leaves on the left are spent and wiped. Only one subtree seed remains in memory to derive the next four keys on demand.',
+  'All eight positions in this slice have been consumed and cleared. Frame 8 will draw its key from the next branch of the tree.',
 ] : [
-  '第 0 帧已经用掉一把钥匙。发送端留下第 1 帧的密钥和覆盖 2～3、4～7 的两颗种子。更靠后的区间没有画出。',
-  '发完 0、1、2 以后，这一小段只要留第 3 帧的密钥和覆盖 4～7 的一颗种子。2 和 3 共同的父节点已经清除。',
-  '前四片叶子都用完了。剩下四把密钥只需要留一颗种子，用到时再拆开。',
-  '图里的八个位置都用完了。下一帧编号为 8，密钥从树的另一部分取。',
+  '第 0 帧的密钥已使用并销毁。发送端此时只保留第 1 帧的叶密钥，以及覆盖 2～3、4～7 的两颗子树种子；更靠后的区间未在此处展开。',
+  '发完 0、1、2 三帧后，这一段仅需保留第 3 帧的叶密钥与覆盖 4～7 的一颗种子，2 和 3 共同的父节点此前就已擦除。',
+  '左侧四片叶密钥已全部用尽并清除。剩下的四把密钥只需在内存中留存一颗种子，待发送时再逐级派生。',
+  '这一段里的八个叶位置均已耗尽并清空。下一帧（编号 8）将从密钥树的下一分支派生。',
 ])
 const nodes = computed(() => Array.from({ length: 4 }, (_, i) => {
   const width = 8 >> i
@@ -49,7 +49,7 @@ const nodes = computed(() => Array.from({ length: 4 }, (_, i) => {
     <div class="legend">
       <span><i class="held" />{{ en ? 'Retained' : '保留' }}</span>
       <span><i class="gone" />{{ en ? 'Cleared' : '已清除' }}</span>
-      <span><i />{{ en ? 'Not derived yet' : '还没拆出' }}</span>
+      <span><i />{{ en ? 'Not derived yet' : '尚未派生' }}</span>
     </div>
   </DiagramPanel>
 </template>

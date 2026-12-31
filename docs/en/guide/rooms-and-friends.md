@@ -1,7 +1,7 @@
 ---
 createdAt: '2026-12-31T19:56:32+08:00'
-updatedAt: '2027-01-01T02:06:39+08:00'
-description: "Join a room, understand the waiting list and verification status, compare three groups of digits and manage trusted devices and notes."
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "Understand room queues, room passwords, verification status, comparing three groups of digits, and managing trusted devices and private notes."
 ---
 
 <script setup>
@@ -10,25 +10,25 @@ import PairProgress from '../../.vitepress/theme/components/PairProgress.vue'
 
 # Rooms, friends and verification
 
-[Join the same room](/en/guide/first-call#call). You can talk before you add each other as friends. Before sharing anything private, look for unfamiliar people in the room and [check your friend’s device](#verify).
+Pick a room and [jump right in](/en/guide/first-call#call)—you don’t need to add each other as friends first just to talk. Before a conversation gets private, though, scan the member list for unfamiliar faces and [verify your friends’ devices](#verify).
 
 [Joining](#join) · [Security status](#status) · [Why 2/3?](#pairs) · [Manage friends](#friends)
 
 ## Joining and waiting {#join}
 
-Check the preview for people and available spots. For a locked room, ask for the **room password** set by the admin. Keep your account recovery password private. **A room has ten spots, including anyone waiting to join.**
+Open the room preview to see who’s inside and how many spots are free. Locked rooms ask for the **room password** set by the admin—keep your account recovery password out of that box. **Every room holds ten spots, and anyone waiting to join counts toward that ten.**
 
 <ClientShot screen="mac-queue" alt="Beach House on Mac is full at 10/10 with three people in the room and seven waiting" caption="Three people have joined. Seven more are waiting, so all ten spots are taken." />
 
-While you wait, your mic is off and you can’t hear the call or receive messages or files. By default, Chirp tries to turn on your mic when you connect. Mute it if you just want to listen.
+While you’re waiting, your mic stays off and you won’t hear the call or receive messages or files. Once you’re admitted, Chirp tries to turn on your mic by default, so mute it if you’re only dropping by to listen.
 
-Devices check whether they can communicate and establish the next set of keys. Members don’t have to approve each arrival. They can keep talking while the previous keys and permissions are valid. If you’re stuck, check the network, capacity and any maintenance notice. You can cancel and try again.
+In the background, everyone’s devices check reachability and negotiate the next round of keys automatically. Current members don’t have to click approve for each arrival, and they can keep chatting while the previous keys and permissions are still valid. If you seem stuck in the queue, check your network, room capacity, and any maintenance notice, or cancel and try joining again.
 
-**Pause private conversations as soon as someone starts joining.** Once admitted, they can receive new audio, messages and files. You may be heard before an alert finishes playing. An arrival won’t mute your mic. Check the list even in a locked room. A password change leaves current members in the room. Anyone waiting needs to join again with the new password.
+**Pause private conversations the moment someone starts joining.** Once they’re in, they’ll receive all subsequent voice, messages, and files—an arrival chime can lag a beat behind live audio, and someone joining won’t mute your mic for you. Check the member list in locked rooms too: changing the room password leaves current members inside, while anyone still waiting has to rejoin with the new password.
 
 ## Can we talk if verification is incomplete? {#status}
 
-Yes. Audio, messages and files are still end-to-end encrypted. Some devices haven’t verified each other yet. If a friend appears with the same name and picture on a new phone, take a moment to check who’s holding it.
+Yes—audio, chat, and files are still end-to-end encrypted. “Incomplete” simply means at least one pair of devices in the room hasn’t verified each other yet. If a friend shows up on a brand-new phone with the same name and avatar, taking ten seconds to make sure it’s really them holding it is well worth the pause.
 
 <div class="shot-pair">
   <ClientShot screen="ios-limited" alt="A two-person iPhone call with Verification incomplete under the room name" caption="Tap the security banner at the top." />
@@ -37,51 +37,51 @@ Yes. Audio, messages and files are still end-to-end encrypted. Some devices have
 
 | Status on Apple devices | What to do |
 | --- | --- |
-| Just you | Wait for a friend. There’s nobody to verify yet |
-| Members changed | Pause private conversations until the status is clear. Check the list again. New members will receive what you send next |
-| Checking verification status | Some reports are pending or need refreshing. Wait before sharing anything private |
-| Verification incomplete | Check your own tasks first. Once yours are done, expand the progress between other people |
-| Everyone verified | Every pair of current devices has verified each other. Check again after someone joins or switches devices |
-| Security alert | Android may say **Room security uncertain**. Mute, stop sending and confirm that you want to leave if prompted. Check device access and contact the admin if needed. Leaving clears this call’s chat |
+| Just you | Sit tight for a friend—there’s nobody else to verify yet |
+| Members changed | Hold off on private topics until the status settles, then check the list again since newcomers receive everything sent from here on |
+| Checking verification status | A few reports are still arriving or refreshing; give it a moment before getting into anything sensitive |
+| Verification incomplete | Finish your own pending checks first, then expand the progress between other members |
+| Everyone verified | Every pair of devices currently in the room has verified each other; glance again whenever someone joins or switches devices |
+| Security alert | Android may show **Room security uncertain**. Mute right away, stop sending, and confirm leaving if prompted; check device access and reach out to the admin if needed (leaving clears this call’s chat) |
 
-Windows calls incomplete verification **Limited security**. Android may show **Some members haven’t verified each other** or, when your part is done, **Other members still need to verify each other**.
+Windows labels incomplete verification **Limited security**, while Android may show **Some members haven’t verified each other**—or, once your own checks are done, **Other members still need to verify each other**.
 
 ## Add a friend by comparing three groups of digits {#verify}
 
-1. Once you’re both in the room, open your friend’s member details or the security banner and choose **Verify**. On Android, tap the avatar, choose **Start verification**, then tap **Send invite**. On Windows, choose ⓘ on the member card or the status beside the member count.
-2. Check the sender and device before accepting. On Apple devices, choose **Review invite** (or **Review invitation** in the Mac banner), then **Device Details and Fingerprint**. On Android, choose **View invite → Details**. On Windows, choose **View invite → Device and fingerprint**. Accept only if both match. Verify one device at a time. You have **ten minutes** from when the invitation was sent. Leaving the room ends the exchange for both of you.
-3. Compare all three groups of four digits, including leading zeros. For your first check, try to meet in person or use a separate channel you already trust. **If you read them aloud in the room, everyone can hear.**
-4. Keep the suggested private note or choose a name you’ll recognize. Use 1–80 characters on one line. Confirm on each screen only if all three groups match. The pair counts once both devices have saved the match and their reports arrive.
+1. Once you’re both inside the room, open your friend’s member details or tap the security banner and choose **Verify**. On Android, tap their avatar, choose **Start verification**, then tap **Send invite**; on Windows, click ⓘ on their member card or the status text next to the member count.
+2. Before accepting an invite, check who sent it and which device it came from. On Apple devices, choose **Review invite** (or **Review invitation** from the Mac banner), then **Device Details and Fingerprint**; on Android, choose **View invite → Details**; on Windows, choose **View invite → Device and fingerprint**. Accept only if both match. You can verify one device at a time within **ten minutes** of the invite being sent, and either person leaving the room ends the exchange.
+3. Compare all three groups of four digits, including any leading zeros. For your first check, do it in person or over another channel you already trust—**anything you read aloud inside the room can be heard by everyone else there.**
+4. Keep the suggested private note or type a name you’ll recognize (1–80 characters on a single line). Confirm on both screens only when all three groups match exactly. Once both devices save the match and their reports arrive, that pair counts toward the room’s progress.
 
 <ClientShot screen="mac-compare" alt="The Mac verification window shows three groups of digits, a private note, device information and confirmation controls" caption="Read the first group in this example as zero, eight, nine, two. Your screens will have their own numbers." />
 
 ::: warning If even one digit differs
-Choose **Numbers Don’t Match** on Apple devices, **Different** on Android or **Numbers differ** on Windows. The check ends, but the call continues and previously saved records remain. Mute your mic and pause sensitive conversations. If you suspect someone else is using the device, leave and contact your friend independently. You don’t scan a code to verify a friend. [Pairing codes are for your own devices](/en/guide/devices#pair)
+Select **Numbers Don’t Match** on Apple devices, **Different** on Android, or **Numbers differ** on Windows. The verification stops, while the call itself keeps going and any earlier saved records stay intact. Mute your mic and pause sensitive topics; if you suspect someone else has access to the device, leave the room and check with your friend over another channel. Friend verification never uses QR codes—[pairing codes are strictly for your own devices](/en/guide/devices#pair).
 :::
 
 ## Why am I done but the room still says 2/3? {#pairs}
 
-Progress counts **pairs of devices**. Imagine a room with you, Pip and Sal. You can check each friend yourself, but Pip and Sal have to check each other too.
+Progress counts **pairs of devices**, not people. In a three-person room with you, Pip, and Sal, you can verify both Pip and Sal yourself, but you can’t vouch for them to each other—Pip and Sal still have to compare digits between themselves.
 
-At 2/3, open the security details. The last pair may still need to compare digits, or they may have just finished and the new results haven’t reached you yet. On Apple devices, your task list disappears once you’re done. Check the progress between the others. In the example below, the third pair hasn’t compared digits yet.
+When you see 2/3, open the security details: either that last pair hasn’t compared numbers yet, or they just finished and the update hasn’t reached your device. On Apple devices, your own task list hides itself as soon as your checks are done, so check the section showing progress between the others. Here’s how that third pending pair looks:
 
 <PairProgress />
 
 <ClientShot screen="mac-verified" alt="A verified three-person Mac room shows 3/3 with separate sections for your matches and verification between other members" caption="All three pairs are verified. The panel shows whether your friends verified each other. It doesn’t show their numbers." />
 
-Ten people make 45 pairs. Each person has at most nine other devices to check. Saved results work across rooms for the same devices. Routine key changes don’t require reading out numbers again. [How room keys and verification differ](/en/reference/e2ee-v6)
+A full ten-person room has 45 pairs in total, though each person only ever checks at most nine other devices. Saved verifications follow the same devices from room to room, and routine background key rotations never ask you to read numbers again. [How room keys and verification differ](/en/reference/e2ee-v6)
 
 ## Notes, new phones and removing trust {#friends}
 
-- **Edit a note.** Open a friend under **Friends → Verified Devices**. On Android, look under **Verified**. Select **Edit note** on Mac or Android, or **Edit label** on iPhone or Windows. All verified devices for that friend share a private note only you can see. Names, pictures and platform labels can’t establish who’s using a device.
-- **A friend changed phones.** Find the current device and verify it. Use the full fingerprint to tell similar phones apart.
-- **Remove trust.** In Friends, expand the person’s devices, check the full fingerprint and confirm **Remove Trust** (**Remove trust for this device** on Android). This cancels verification and hides the note only on the device you’re using. Your friend stays in the room. Verify again in a room to restore trust.
-- **Blocklist** on Apple devices, **Blacklist** on Android and Windows. This read-only list shows bans and device revocations confirmed by the site. A failed check won’t block a friend.
+- **Edit a note.** Open a friend under **Friends → Verified Devices** (or **Verified** on Android) and select **Edit note** on Mac or Android, or **Edit label** on iPhone or Windows. All verified devices under that friend’s account share one private note that only you can see—names, pictures, and platform badges can all change, so they never prove who’s behind a device.
+- **A friend changed phones.** Spot their current device in a room and verify it; if two phones are the same model, the full fingerprint tells them apart.
+- **Remove trust.** In Friends, expand the person’s devices, check the full fingerprint, and confirm **Remove Trust** (**Remove trust for this device** on Android). That cancels verification and hides your note on this device only—your friend stays in the call, and verifying again in a room restores trust.
+- **Blocklist** (Apple) / **Blacklist** (Android and Windows). A read-only view of site-confirmed bans and device revocations; a failed verification check won’t add a friend here.
 
 ::: details When the trust store is full
-In Friends, look for **Manage Unverified Devices**, or **Unverified devices** on Android. Only devices you’ve never verified can appear here. They must still be authorized and match your records. Devices in use for a call or pairing are protected. Select only records you no longer need and check the space estimate first.
+In Friends, open **Manage Unverified Devices** (**Unverified devices** on Android). Only devices you’ve never verified—and that are still authorized and match your records—can show up here, while any record actively used for a call or pairing is protected. Pick only what you no longer need and check the space estimate before confirming.
 
-If there’s nothing to remove, try shortening a few private notes. Forgetting records syncs across your devices. If you forget the last device for an account, Chirp loses the reference it used to check for a change in identity. Verify again next time you meet.
+If nothing is eligible to clear, trimming a few long private notes can also free up room. Forgetting records syncs across your own devices; keep in mind that if you forget the very last device for an account, Chirp loses the reference it used to detect an identity change, so verify carefully the next time you meet.
 :::
 
 [No sound](/en/guide/help#sound) · [Messages and files](/en/guide/chat) · [Set a room password as an admin](/en/hosting/admin-console#password)

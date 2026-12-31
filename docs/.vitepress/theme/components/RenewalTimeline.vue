@@ -7,15 +7,15 @@ const { lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
 const step = ref(2)
 const stages = computed(() => en.value ? [
-  ['Before', 'Generation 4 is in use. Save a consistent backup and check the issuance record.'],
-  ['Files written', 'The new key exists on disk. The database still selects generation 4. Keep both directories intact while you check the attempt.'],
-  ['Database committed', 'The database now selects generation 5. A leftover generation 4 private key blocks startup and signing. Verify the cleanup before restarting.'],
-  ['Old key removed', 'Only generation 5 has an online private key. Verify the files, record the result and back up the new generation before restarting.'],
+  ['Before', 'Generation 4 is currently serving the site. Take a consistent backup and confirm your offline issuance record before starting.'],
+  ['Files written', 'The new key files are on disk, while the database still points to generation 4. Keep both directories intact until you verify how the issuance completed.'],
+  ['Database committed', 'The database has switched to generation 5, and prior logins are cleared. Any leftover generation 4 private key will block startup and future signing, so confirm cleanup before restarting.'],
+  ['Old key removed', 'Only generation 5 holds an online private key now. Double-check the key files, update your issuance log, and back up the new generation before starting the service.'],
 ] : [
-  ['签发前', '第 4 代正在使用。先做一致备份，对照独立保存的签发记录。'],
-  ['写入文件', '磁盘上有了新密钥，数据库仍指向第 4 代。先保留两份目录，查清这次签发的结果。'],
-  ['提交数据库', '数据库已切到第 5 代。若第 4 代的私钥仍在，启动和再次签发都会被拒绝。先核对清理结果。'],
-  ['移除旧私钥', '只剩第 5 代持有在线私钥。核对文件，记录结果，备份新一代后再启动。'],
+  ['签发前', '当前由第 4 代在线服务。动手前请先做好一致性备份，并核对独立留存的签发记录。'],
+  ['写入文件', '新密钥文件已落盘，但数据库仍指向第 4 代。请先完整保留两份目录，确认本次签发的执行情况。'],
+  ['提交数据库', '数据库已切换至第 5 代，原有登录随之失效。只要第 4 代的旧私钥仍在磁盘上，服务启动与后续签发都会被拒绝，重启前务必核对清理结果。'],
+  ['移除旧私钥', '现在磁盘上仅剩第 5 代持有在线私钥。逐项核对文件、登记签发记录并备份新一代数据后，即可启动服务。'],
 ])
 </script>
 

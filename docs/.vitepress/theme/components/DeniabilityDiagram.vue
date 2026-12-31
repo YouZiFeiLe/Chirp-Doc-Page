@@ -11,13 +11,13 @@ const pictures = ['pip', 'sal']
 const peers = computed(() => en.value ? ['Pip', 'Sal'] : ['小满', '海盐'])
 const icons = [MessageCircle, AudioLines, FileCheck2]
 const data = computed(() => en.value ? [
-  ['“See you at ten.”', 'Device checks its tag', 'Pip and Sal receive the same encrypted message. Their devices automatically check their own tags. A and B are labels for this diagram. They don’t appear in message details. Neither device can check the other’s tag.'],
-  ['One voice packet', 'Checks track and frame', 'Both listeners can derive the key for your voice packet. The app checks the track and the active round too. The frame carries no separate tag for each listener.'],
-  ['One photo', 'Can send a receipt', 'A receipt tells the site which device reported receiving the file. It cannot tell you whether Pip or Sal opened the photo.'],
+  ['“See you at ten.”', 'Verifies its own tag', 'Pip and Sal receive the same message ciphertext, and each device automatically verifies its own authentication tag without being able to verify the other’s. A and B are labels used in this diagram and do not appear in message details.'],
+  ['One voice packet', 'Verifies track and frame', 'Both listeners derive the same media key for your voice packet while also checking the track binding and active round. Unlike chat messages, voice frames carry no per-listener tag.'],
+  ['One photo', 'May report delivery', 'A delivery receipt only tells the site which device finished receiving the encrypted file—it never reveals whether Pip or Sal actually opened the photo.'],
 ] : [
-  ['「明天十点见。」', '设备自动检查', '小满和海盐收到的是同一份消息密文，设备自动核对各自的认证码，谁也无法替对方核对。A 和 B 是图里的标记，消息详情里看不到这两枚认证码。'],
-  ['一帧语音', '检查音轨和语音帧', '两名听众都能派生这帧语音的密钥。应用还会检查音轨和当前生效的轮次。语音帧没有给每位听众另附一枚认证码。'],
-  ['一张照片', '设备可以发回执', '站点可以知道哪台设备报告收到了文件。即使两台设备都发了回执，也不知道小满和海盐有没有点开照片。'],
+  ['「明天十点见。」', '校验专属认证码', '小满和海盐收到的是同一份消息密文，各自设备会自动校验专属于自己的认证码，谁都无法替对方验证。图中的 A 和 B 仅作示意，不会出现在消息详情里。'],
+  ['一帧语音', '校验音轨与语音帧', '两名听众都会派生同一把密钥来解开这帧语音，并同步校验音轨归属与当前生效轮次；语音帧不会为每位听众单独附带认证码。'],
+  ['一张照片', '可上报接收回执', '回执只能让站点知道哪台设备已接收加密文件；即便两台设备都发回了回执，也无法判断小满或海盐是否点开看过照片。'],
 ])
 </script>
 

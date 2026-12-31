@@ -8,15 +8,15 @@ const { lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
 const stage = ref(0)
 const notes = computed(() => en.value ? [
-  'The address, site ID and root fingerprint come from the connection code. The client checks the published keys and signatures before opening a tunnel.',
-  'Nginx forwards the upgrade request to Go. Once Go accepts it, Nginx relays binary messages in both directions. Together the messages carry a stream of bytes. Their boundaries do not mark individual requests.',
-  'The device checks the certificate Go presents inside this connection. The certificate Nginx showed earlier only covers the outer HTTPS connection.',
-  'The device checks the exact response to the first request before signing in. Later, the lobby and room can each keep a stream open on that same connection.',
+  'The address, site ID, and root fingerprint come from your connection code. Before opening a tunnel, the client fetches the site’s published keys and verifies their signatures.',
+  'Nginx proxies the upgrade request to Go. Once accepted, Nginx relays binary WebSocket frames in both directions as a continuous byte stream—frame boundaries do not delineate individual requests.',
+  'Your device verifies the certificate Go presents inside this inner TLS 1.3 handshake; the certificate Nginx presented earlier covers only the outer HTTPS hop.',
+  'Before signing in, your device verifies the exact profile response on the first HTTP/2 request. Afterward, the lobby and active room can multiplex their own event streams over this same tunnel.',
 ] : [
-  '地址、站点编号和根指纹来自连接码。核对公开资料里的密钥和签名后，客户端才会打开隧道。',
-  'Nginx 把升级请求转给 Go。Go 接受后，Nginx 双向转发二进制消息。把这些消息连起来才是一条字节流，不能按消息边界切分请求。',
-  '这次要核对的是 Go 在隧道里出示的证书。之前 Nginx 出示的证书只能证明外层 HTTPS 连接的身份。',
-  '设备核对第一条请求的回显，再发起登录。之后大厅和房间可以各自保持一条事件流，共用这条连接。',
+  '站点地址、站点编号与根指纹均来自连接码。客户端会先拉取站点公开资料，验明密钥与签名无误后，才会发起隧道连接。',
+  'Nginx 将升级请求转发给 Go；握手成功后，Nginx 仅负责双向透传二进制帧。这些帧拼接起来是一条连续字节流，单个帧的边界并不对应具体的业务请求。',
+  '此处校验的是 Go 在内层 TLS 1.3 握手中出示的证书；此前 Nginx 提供的证书仅用于验证外层 HTTPS 连接的身份。',
+  '设备确认首条 HTTP/2 协议声明请求的精确回显后，才会发起登录。随后，大厅与房间各自保持独立的事件流，复用同一条连接。',
 ])
 const layers = computed(() => [
   [BadgeCheck, 'HTTPS', 'GET /.well-known/chirp/v6', en.value ? 'Public site data' : '获取站点资料'],

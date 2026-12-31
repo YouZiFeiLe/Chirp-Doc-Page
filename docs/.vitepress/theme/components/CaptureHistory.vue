@@ -10,8 +10,8 @@ const step = computed(() => mode.value === 0 ? 20 : 10)
 const count = computed(() => 40 / step.value)
 const samples = [4, 10, 5, 12, 7, 19, 14, 10, 16, 8, 10, 6, 3, 6, 14, 17, 4, 18, 23, 15, 8, 10, 6, 4]
 const note = computed(() => en.value
-  ? 'With continuous ' + step.value + ' ms packets, ' + count.value + ' earlier packets span 40 ms. The current packet still needs permission to be sent.'
-  : '连续的语音包每个 ' + step.value + ' 毫秒，向前数 ' + count.value + ' 个就覆盖了 40 毫秒。轮到当前包时，仍要检查发送许可。')
+  ? 'During continuous ' + step.value + ' ms capture, the preceding ' + count.value + ' packets supply 40 ms of look-back audio. Even with that history ready, the current packet still requires send permission before transmission.'
+  : '连续采集每包 ' + step.value + ' 毫秒时，向前追溯 ' + count.value + ' 个语音包恰好覆盖 40 毫秒的音频历史；即便如此，当前包在真正发出前仍须通过发送许可校验。')
 </script>
 
 <template>

@@ -9,15 +9,15 @@ const en = computed(() => lang.value.startsWith('en'))
 const role = ref(0)
 const visible = computed(() => role.value === 0 || role.value === 3)
 const views = computed(() => en.value ? [
-  ['Your device', 'pier.jpg', 'Photo, filename, file key and the list of everyone else in the room', 'If the original carries a location, the recipient may get it too. Check the photo and the roster before selecting it.'],
-  ['HTTPS proxy', 'Encrypted chunks', 'Transfer ID, chunk number, ticket, byte range and timing', 'The filename and file key travel in an encrypted chat message. Keep authorization headers out of proxy logs.'],
-  ['Go server', 'Encrypted chunks', 'Sender, recipients, exact file size, times and receipt status', 'Go can match the transfer to a room. It can route the encrypted description without opening it.'],
-  ['Pip’s device', 'pier.jpg', 'Pip gets the filename, file key and any thumbnail first. Pip can open the original after download and decryption.', 'Pip can keep the original. Leaving the room cannot remove a copy saved outside the app.'],
+  ['Your device', 'pier.jpg', 'The photo, filename, file key, and everyone currently in the room', 'If the original photo includes location metadata, recipients will receive it as well. Double-check both the photo and the room roster before you send it.'],
+  ['HTTPS proxy', 'Encrypted chunks', 'Transfer ID, chunk number, download ticket, byte range, and timing', 'The filename and file key travel separately inside an encrypted chat message. Make sure authorization headers are excluded from proxy logs.'],
+  ['Go server', 'Encrypted chunks', 'Sender, recipients, exact file size, timestamps, and receipt status', 'Go knows which room a transfer belongs to and routes the encrypted file description, without ever being able to read its contents.'],
+  ['Pip’s device', 'pier.jpg', 'Receives the filename, file key, and any thumbnail first, then downloads and decrypts the original photo.', 'Pip can save a copy of the original photo. Leaving the room later will not remove copies already saved outside the app.'],
 ] : [
-  ['你的设备', '栈桥.jpg', '照片、文件名、文件密钥和房内其他所有正式成员的名单', '如果原图里带着拍摄位置，收件人也可能看到。选图前，记得检查原图和房间名单。'],
-  ['HTTPS 反向代理', '加密文件块', '传输号、块号、票据、请求区间和时间', '文件名和文件密钥放在加密的聊天消息里。反向代理的日志要避开携带票据的请求头。'],
-  ['Go 服务端', '加密文件块', '发送者、接收者、文件准确大小、时间和回执状态', 'Go 可以把这次传输和房间联系起来。转发加密描述时，它不需要解开里面的内容。'],
-  ['小满的设备', '栈桥.jpg', '先收到文件名、文件密钥和可能附带的缩略图。原图下载并解密后才能查看。', '小满可以把原图另存。你离开房间，也不会删除她保存在应用外的副本。'],
+  ['你的设备', '栈桥.jpg', '原图、文件名、文件密钥，以及此刻房内其他正式成员的名单', '如果原图保留了拍摄位置等信息，收件人也会一并收到。发送前，记得先核对原图和房内名单。'],
+  ['HTTPS 反向代理', '加密文件块', '传输号、块号、票据、字节区间与请求时间', '文件名和文件密钥随加密聊天消息单独传递，代理看不到内容；配置反代日志时，请避免记录携带票据的请求头。'],
+  ['Go 服务端', '加密文件块', '发送者、收件人、准确文件大小、时间与回执状态', 'Go 知道这次传输属于哪个房间，也能照常转发加密的文件描述，但始终无法解开里面的照片和文件名。'],
+  ['小满的设备', '栈桥.jpg', '先收到文件名、文件密钥与可能附带的缩略图；下载并解密原图后即可查看。', '小满可以将原图另存到本地；即便你之后离开房间，也无法撤回她保存在应用外的副本。'],
 ])
 </script>
 

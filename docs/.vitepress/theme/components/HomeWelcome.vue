@@ -21,8 +21,8 @@ const tasks = quickLinks.slice(2).map((item, index) => ({ ...item, icon: icons[i
         {{ en ? 'A room for friends.' : '和朋友，放心聊。' }}
       </h1>
       <p>{{ en
-        ? 'Got an invite? Start with your first call. Or host a site for end-to-end encrypted calls, chat and files.'
-        : '收到邀请？从第一次通话开始。你也可以自己建站。语音、聊天和文件都经过端到端加密。' }}</p>
+        ? 'Have an invite? Jump right into your first call—or self-host a private site of your own. Voice, chat, and files stay protected by post-quantum end-to-end encryption, keeping the heavy math out of your way.'
+        : '收到朋友的邀请？几步就能打通第一通电话；想自己掌控一切，也可以亲手搭一座私密站点。语音、聊天与文件全程后量子端到端加密，复杂留给底层，轻松留给你们。' }}</p>
       <div class="actions">
         <a :href="to(quickLinks[0].href)"><AudioLines :size="18" aria-hidden="true" />
           {{ quickLinks[0].title[en ? 1 : 0] }}</a>

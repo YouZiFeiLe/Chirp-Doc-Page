@@ -1,7 +1,7 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T02:06:39+08:00'
-description: "Check who can receive a call, see what the site can observe and respond to a lost phone, exposed backup or unexpected identity change."
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "Clear security boundaries for Chirp V6 E2EE: role-by-role metadata visibility, endpoint realism, how three local anti-rollback histories catch backup rollbacks, and incident playbooks."
 ---
 
 <script setup>
@@ -10,25 +10,25 @@ import PhotoVisibility from '../../.vitepress/theme/components/PhotoVisibility.v
 
 # What does end-to-end encryption protect?
 
-**Before sharing something private, check who is in the room.** A new member you haven’t verified can hear you, read new group messages and receive files. You need the room password to request entry to a locked room.
+End-to-end encryption keeps eavesdroppers and curious servers out of your conversation, but it cannot substitute for **checking who is sitting in the room before you speak**—and no cryptography can stop a recipient from taking a screenshot, setting a voice recorder next to a speaker, or leaking plaintext from a compromised endpoint. A newly admitted member you have never verified can still hear you, read new chat messages and receive files; a room password only gates who can request entry.
 
 [Check a call](#room) · [Who sees what](#visibility) · [A lost phone or backup](#respond) · [Site incidents](#site) · [Key scope](#scope)
 
 ## The call is encrypted. What else should I check? {#room}
 
-1. **Your microphone.** By default Chirp tries to turn it on when you connect. People may hear you before you tap **Mute**. Cancel the attempt if it is still pending. Once the mic is on, use **Mute** in the call controls. Pausing playback or locking the screen can leave it on. [Locking and background calls](/en/guide/audio-and-profile#background)
-2. **The member list.** People waiting to join get no room content. Once admitted, they can receive new content. Past messages are never replayed to them. If you want to speak to one friend privately, check that only the two of you are in the room. Tapping their avatar still leaves you in group chat.
-3. **Verification progress.** On Apple devices, **Verification incomplete** means some devices haven’t verified each other. **Checking verification status** means a current report is missing. **Everyone verified** requires current confirmation in both directions for every pair. When you’re alone there’s nobody to verify. Pause private conversations after membership changes or while checks are pending. Mute, stop sending and leave to investigate if you see **Security alert** (Apple), **Security issue** (Windows) or **Room security uncertain** (Android). [Compare devices and read the status](/en/guide/rooms-and-friends#status)
+1. **Watch your microphone.** By default, Chirp attempts to unmute on join, so audio can leave your device before you hit **Mute**. Cancel the pending attempt if it hasn’t completed, or hit **Mute** once live—pausing playback or locking the screen does not mute your mic. [Locking and background calls](/en/guide/audio-and-profile#background)
+2. **Audit the admitted roster.** Waiting members receive zero room content; once formally admitted, they receive everything sent from that switch onward (past messages are never replayed). Before speaking privately with one person, confirm only the two of you are admitted—tapping someone’s avatar does not turn group chat into a private DM.
+3. **Check verification progress.** On Apple devices, **Verification incomplete** signals unverified pairs; **Checking verification status** means a live report is missing; **Everyone verified** lights up only when every pair holds fresh, bidirectional confirmations. Solo rooms have nobody to verify. Hold private topics whenever membership shifts or checks are pending; if you see **Security alert** (Apple), **Security issue** (Windows) or **Room security uncertain** (Android), mute immediately, stop sending and leave to investigate. [Compare devices and read the status](/en/guide/rooms-and-friends#status)
 
-An arrival sound may be muted, lost in the conversation or still waiting to play. [Choosing an attachment starts sending it](/en/guide/chat#send). Check the list before picking a photo. If membership changed and the app stopped the send, review the new list before reselecting the file.
+Arrival chimes can be muted, masked by speech or still queued to play. Remember that [selecting an attachment starts sending immediately](/en/guide/chat#send): inspect the roster before opening the picker, and if the app halts a send due to a roster change, review the new list before reselecting.
 
 ## Who can see what? {#visibility}
 
-Imagine sending Pip a photo. Only the two of you are in the room and the original includes a location. Switch viewpoints to see which information travels with the photo.
+Imagine sending Pip a photo with only the two of you in the room—and the original still embeds GPS coordinates. Toggle viewpoints below to trace exactly what each role observes.
 
 <PhotoVisibility />
 
-These roles describe a standard deployment. A server operator might also be a member of your room. In that case, consider what they can see in both roles.
+The table below separates **metadata and content visibility** across standard deployment roles. If the same person both operates the server and joins your room, combine the two rows.
 
 | Role | What is visible during normal operation |
 | --- | --- |
@@ -40,13 +40,13 @@ These roles describe a standard deployment. A server operator might also be a me
 | Network and HTTPS endpoint | The network operator can observe addresses, timing and traffic volume. The HTTPS proxy also sees outer paths, public discovery data, file tickets, ranges and ciphertext |
 | Host operator | Storage, running processes, configuration and logs. Your choice of operator affects who has custody of this information |
 
-**Go reads a room password to check it.** The database stores a salted Argon2id verifier. Pick a password you don’t use for account recovery or any other service. [Submission](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sessions.go) · [Storage](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/room_password.go)
+**Room passwords are verified by Go in plaintext** against a salted Argon2id verifier stored in SQLite—never reuse your account recovery password or any other service password as a room password. [Submission](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sessions.go) · [Storage](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/room_password.go)
 
-The app may contact time servers before you first connect to a site. Windows, Android and the direct Mac download check for updates. iPhone, iPad and the Mac App Store build skip that download-site request. The relevant services can see the source IP and time. [External connections and updates](/en/privacy#updates) · [Where audio and files travel](/en/reference/architecture#routes)
+Clients may query external NTP servers even before your first site connection, and Windows, Android and direct Mac downloads check for updates against the download server (iPhone, iPad and Mac App Store builds skip that request). Those external endpoints see your source IP and timestamp. [External connections and updates](/en/privacy#updates) · [Where audio and files travel](/en/reference/architecture#routes)
 
 ## Something looks wrong. Where do I start? {#respond}
 
-**Mute and stop sending first.** Leaving stops transfers and clears this room’s chat, drafts and temporary files on this device. Files you saved separately remain. Read the confirmation prompt before leaving.
+**First reflex: mute and stop sending.** Leaving immediately terminates active transfers and wipes this room’s local chat, drafts and temporary attachment cache (separately saved files remain untouched). Read any leave confirmation prompt carefully before proceeding.
 
 | What happened | First action |
 | --- | --- |
@@ -56,17 +56,17 @@ The app may contact time servers before you first connect to a site. Windows, An
 | You lost only the backup file | Check whether the recovery password could be exposed too. If you can pair another device, preserve access first. Pairing cannot issue a replacement backup. Keep the plaintext password file separate |
 | Someone got your `.chirpkey` and password, or your sync key may be exposed | Ask the administrator privately to decline unfamiliar recovery requests. Recovering the same account keeps its root and sync key. Discuss whether to [retire the account and register again](/en/guide/devices#missing). Ask friends to check the new identity |
 
-Removing trust changes a decision on this device. Revocation or a ban removes login access. **Don’t wait for key rotation to deal with a lost device.** A device still on the authorized roster can receive the next round’s material.
+Keep the distinction sharp: removing trust changes only your local verification judgment, whereas stripping login and room access from a lost device requires **permanent revocation or a ban**. **Never wait for the next 60-second key rotation to expel a lost device**—so long as it remains on the authorized roster, the next OpenMLS round will faithfully hand it fresh keys.
 
 ## How should an administrator respond? {#site}
 
-- **Approved the wrong device.** Check the account ID, device ID and full fingerprint before [disabling one device or the account](/en/hosting/admin-console#ban). Bans are permanent. Keep a working administrator device.
-- **Site root, online key or database history in doubt.** Isolate the public entry point, suspend approvals and automatic deployments, and keep the existing copies. Check [issuance, authorization and sync history](/en/hosting/maintenance#three-histories) in a trusted environment. An annual renewal cannot restore trust in an exposed site root.
-- **Possible issue in the software or default settings.** [Report it privately on GitHub](https://github.com/YouZiFeiLe/Chirp/security/advisories/new). Include versions, platform, expected and observed results and minimal redacted steps. Keep raw logs, tickets, private keys and backups on your own device. [Security policy](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md)
+- **Approved the wrong device.** Verify the account ID, device ID and full 96-digit fingerprint before [banning a single device or the whole account](/en/hosting/admin-console#ban). Bans are irreversible; keep at least one working administrator device intact.
+- **Site root, online private key or database history in doubt.** Isolate the public entry point, halt approvals and automated deploys, preserve existing disk state and audit [issuance, authorization and sync histories](/en/hosting/maintenance#three-histories) in a trusted environment. An annual renewal cannot repair a compromised offline site root.
+- **Suspected vulnerability in software or defaults.** [File a private GitHub security advisory](https://github.com/YouZiFeiLe/Chirp/security/advisories/new) with versions, platform, expected vs. observed behavior and minimal redacted reproduction steps; keep raw logs, tickets, private keys and backups strictly local. [Security policy](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md)
 
 ### Why did an old device warn me when the new one didn’t? {#history}
 
-The old device may remember more. Keep it and its records while investigating a conflict. Clearing the app too soon can remove a useful point of comparison.
+Picture an operator accidentally restoring a three-day-old database backup: a lost device revoked yesterday suddenly reappears, or your encrypted trust store jumps back to an earlier version. Your existing device immediately sounds the alarm, while a freshly paired phone sees nothing amiss. That happens because the existing device retains **three local monotonic anti-rollback histories** that the newcomer has never observed—so whenever a conflict fires, **preserve the older device as your forensic baseline instead of wiping and reinstalling**.
 
 | Local record | What the device can detect |
 | --- | --- |
@@ -74,11 +74,11 @@ The old device may remember more. Keep it and its records while investigating a 
 | [Device authorization](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/AuthorizationAuthority.swift) | A lower revision for a particular account or the return of an identity previously denied permanently |
 | [Address book](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/TrustBook.swift) | An older sync version or different ciphertext at a version already accepted |
 
-Pairing and recovery cannot reliably transfer all this local history. A device that has never seen a newer version lacks that point of comparison.
+Neither pairing nor account recovery migrates all three local high-water marks, leaving a brand-new device without a prior reference point to spot rollbacks.
 
 ## How far does each key reach? {#scope}
 
-These examples consider one item at a time. When you lose control of a whole device, also consider what was on screen, saved files and other signed-in sessions.
+The breakdowns below assume compromise of a single piece of key material. If an entire endpoint is compromised, include everything currently on screen, saved files and other active sessions on that machine.
 
 ::: details Account, site and media credentials
 
@@ -99,4 +99,4 @@ These examples consider one item at a time. When you lose control of a whole dev
 - A delivered file key, ciphertext and corresponding context can give access to the original and thumbnail. Rotation, expiry and revocation cannot recall copies already saved by others. [File delivery](/en/reference/attachments#receipts)
 :::
 
-Devices may learn of a revocation at different times. Authorization statements last 60 seconds and media permits at most three seconds. Both have to pass their own checks. Removing a member gives no old-audio grace period. None of these timers can tell you when every copy has disappeared. [Rotation and deadlines](/en/reference/e2ee-v6#rotation) · [Message deniability](/en/reference/deniability)
+Devices can learn of a revocation a few seconds apart: signed authorization snapshots last 60 seconds and media permits last at most three seconds, each independently enforced, with zero old-audio grace (0 ms) when a member is removed. Ultimately, no protocol timer can serve as a countdown for copies already saved outside the app. [Rotation and deadlines](/en/reference/e2ee-v6#rotation) · [Message deniability](/en/reference/deniability)

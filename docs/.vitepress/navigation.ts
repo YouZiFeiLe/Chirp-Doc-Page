@@ -104,7 +104,7 @@ function sidebar(english: boolean): DefaultTheme.SidebarItem[] {
     })),
     entry(['/developer-note', '开发者留言', 'Developer’s note']),
     entry(['/privacy', '隐私与分发', 'Privacy and distribution']),
-    entry(['/compliance', '合规与使用说明', 'Compliance and use']),
+    entry(['/compliance', '合规与法律声明', 'Compliance & legal notice']),
   ]
 }
 

@@ -1,7 +1,7 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T02:06:04+08:00'
-description: "Set up the Android app, switch between speaker and earpiece, handle a lock or interruption, and check for updates. Follow the native audio path."
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "Set up Chirp on Android, manage permissions and audio outputs, handle screen locks and calls, check update signing, and follow the native audio startup pipeline."
 ---
 
 <script setup>
@@ -12,72 +12,72 @@ import DeviceAudioPath from '../../.vitepress/theme/components/DeviceAudioPath.v
 
 [Install the APK](/en/guide/clients#android) · [First sign-in](/en/guide/first-call) · [Switch outputs](#output) · [Lock screen and calls](#background) · [Update](#update) · [Build locally](/en/development/clients#android)
 
-The APK on the download page is for **64-bit ARM devices running Android 15 or later**. Set up a secure screen lock first. Chirp asks you to unlock when submitting a registration request or using a saved identity.
+The official APK on the download page targets **64-bit ARM devices running Android 15 or later**. Make sure you have a secure screen lock enabled before you start—Chirp delegates identity unlocking and registration submission to your system lock screen.
 
 ## What permissions do I need? {#permissions}
 
-- **Camera** — Needed for scanning in person. You can import a QR code already on the phone. In the preview, expand **Check the server root fingerprint** and compare the address and full root fingerprint with the administrator. Tap **Confirm and connect** only if they match.
-- **Got a text invitation?** Tap **Enter code** and paste the whole link. [Expand **Check the server root fingerprint**](/en/guide/first-call#connect) and compare the address and full fingerprint with the administrator. Stop if anything differs. **Both Review server and the keyboard’s Done key can connect immediately.**
-- **Local network** — On Android API 37 and later, allow access when connecting to a home or office server. If you’re using a domain name and see no prompt, open **Settings → Local network** in Chirp. If you declined and can’t request access again, press and hold the Chirp icon, open App info and check Permissions.
-- **Microphone** — You can decline and still listen. You’ll need access for a [local mic test](/en/guide/audio-and-profile#test) or to speak. If permission is on but the mic is silent, check the system microphone switch in privacy settings.
+- **Camera** — Only required when scanning a QR code in person. If someone sent you the code as an image, import it straight from your phone. In the preview screen, expand **Check the server root fingerprint** and confirm both the address and full root fingerprint with the administrator before tapping **Confirm and connect**.
+- **Text invitation** — Tap **Enter code**, paste the entire invite string, and [expand **Check the server root fingerprint**](/en/guide/first-call#connect) to verify the address and full fingerprint with the admin. Stop immediately if anything doesn’t match. Keep in mind that **both Review server and the keyboard’s Done key can initiate the connection right away**.
+- **Local network** — On Android API 37 and later, grant local network access when connecting to a home or office site. If you connect via a domain name and no system prompt appears, request it from **Settings → Local network** inside Chirp. If you previously declined and can’t re-trigger the prompt, long-press the Chirp launcher icon, open **App info**, and enable it under **Permissions**.
+- **Microphone** — Optional if you only want to listen. You’ll be prompted when running a [local mic test](/en/guide/audio-and-profile#test) or unmuting in a room. If permission is granted yet nobody can hear you, check Android’s global microphone toggle in system privacy settings.
 
-Save the recovery file and password separately when you register. Chirp tries to read both back. Continue when you see **Backup ready**, or follow the [backup steps](/en/guide/first-call#backup) if it doesn’t appear. **Keep the request on this phone until first activation.**
+During registration, save the recovery file and the password file separately. Chirp immediately reads both back to verify them; continue once you see **Backup ready**, or follow the [backup checklist](/en/guide/first-call#backup) if verification stalls. **Do not delete the pending request on this phone until first activation finishes.**
 
-On a new phone, choose **Pair this device** or **Recover account** under **Already have an account?** Expand **Other ways to sign in** if it’s collapsed. [Switch devices or finish an interrupted pairing](/en/guide/devices).
+When moving to a new phone, choose **Pair this device** or **Recover account** under **Already have an account?** (expand **Other ways to sign in** if it’s collapsed). [Switch devices or finish an interrupted pairing](/en/guide/devices)
 
 ## Earpiece, speaker and headphones {#output}
 
-The output button is next to the mic. **Speaker** and **Earpiece** name the **destination** of your next tap. Tap to switch or press and hold to check the current selection under **Output device**. If there’s no quick alternative, a tap also opens the list.
+Right beside the mic toggle sits the audio output button. Labels like **Speaker** and **Earpiece** tell you **where your next tap will route audio**. Tap once for a quick switch, or press and hold to open **Output device** and inspect the active route; when there’s no quick toggle target, a single tap opens the picker as well.
 
-In landscape or with large text, you may see just the icon. Press and hold to find out where the sound will go. If two headsets share a name, rename or switch them in Android settings.
+In landscape orientation or with larger font scales, the button may collapse to an icon alone—press and hold whenever you’re unsure where audio is going. If two Bluetooth headsets share the same display name, rename or switch them in Android’s Bluetooth settings first.
 
-- Switching between the earpiece and speaker usually leaves your mic as it was. Check the bottom bar after a switch, especially if you changed inputs or connected or removed a headset. If the mic is off, tap **Mic** to speak again.
-- On speaker, use the phone’s volume keys with Chirp in the foreground to adjust media volume. With the earpiece or headphones, check call volume. To change one friend’s volume, open their member card and adjust **Listening volume**.
-- Try [noise reduction options](/en/guide/audio-and-profile#presets) under **Me → Audio settings**. Arrival and departure sounds have a separate switch. Silencing your ringtone won’t mute your mic.
+- Switching between earpiece and speaker normally leaves your mic state untouched, though it’s still worth checking the bottom bar after plugging, unplugging, or switching inputs. If the mic turned off, tap **Mic** when you’re ready to talk.
+- On speaker, your phone’s volume buttons adjust media volume while Chirp is in the foreground; on earpiece or headphones, they control call volume. To adjust a single friend’s loudness, tap their member card and drag **Listening volume**.
+- Experiment with the [noise reduction presets](/en/guide/audio-and-profile#presets) under **Me → Audio settings**; arrival and departure chimes have their own toggle. Putting your phone’s ringer on silent does not mute your microphone.
 
 ## Check your mic before locking the phone {#background}
 
-**By default, Chirp tries to turn the mic on when you join or switch rooms and audio connects.** You can cancel while waiting. If you see **Cancel unmute**, tap it to stay and listen. Once live, tap **Mute**. If chat fills the screen, go back to the call with the top-left arrow or mute from the system call notification.
+**By default, Chirp tries to unmute as soon as audio connects when you join or switch rooms.** You can cancel while waiting—tap **Cancel unmute** to stay in the room as a listener, or tap **Mute** once you’re live. If chat fills the screen, return to the voice screen via the top-left arrow or mute straight from Android’s system call notification.
 
 | What happened | What to do |
 | --- | --- |
-| Locked the screen, switched apps or opened the photo picker | An active call can keep using your mic. Mute first for privacy. If you leave the app during the first attempt to unmute, that attempt can be canceled |
-| Muted by system | Unmute in the system call controls first, then turn the mic on in Chirp |
-| Android paused microphone access | Chirp has turned the mic off. Turn it back on once available |
-| Listening interrupted | Tap **Resume listening**. The mic stays off until you turn it back on |
-| A system call or another app took over recording | Chirp leaves the room. Rejoin when recording is available again. Playing music alone won’t trigger this behavior |
+| Locked the screen, switched apps, or opened the photo picker | An active call keeps capturing audio—mute first for privacy. Leaving the app before the initial unmute finishes can cancel that attempt |
+| Muted by system | Unmute in Android’s system call controls first, then tap unmute inside Chirp |
+| Android paused microphone access | Chirp has turned your mic off; unmute again once the mic is free |
+| Listening interrupted | Tap **Resume listening**. Your mic stays off until you explicitly unmute |
+| A phone call or another app took over recording | Chirp leaves the room automatically; rejoin once recording is available again. Ordinary music playback does not trigger this |
 
-Returning to the room list can leave a call running. To end it, leave the room and confirm, or hang up from the system notification. **[Save attachments](/en/guide/chat#save) before leaving.**
+Backing out to the room list does not end a call. To disconnect cleanly, leave the room and confirm, or hang up from the system call notification. **[Save any attachments you want to keep](/en/guide/chat#save) before leaving.**
 
 ## Updates, signing and clearing local data {#update}
 
-Chirp checks for updates in the background at launch. For a manual check, open **Settings** before sign-in or **Me** afterwards. Under **About Chirp**, look for **Chirp version** and tap **Check for updates**. When an update is available, tap **Open download page**.
+Chirp checks for updates in the background at launch. To check manually, open **Settings** before sign-in or **Me** afterward, find **Chirp version** under **About Chirp**, and tap **Check for updates**; when a newer build is ready, tap **Open download page**.
 
-For version `2027.1.1` build `1`, the Android `versionCode` is `7`. If an update won’t install, check for a higher version code on the device or a different signing certificate. [Check the actual APK](/en/guide/clients#android) before proceeding. A local build may use a different signing key.
+For release `2027.1.1` build `1`, the internal Android `versionCode` is `7`. If Android refuses to install an update, either a higher `versionCode` is already installed or the signing certificates don’t match. [Inspect the actual APK](/en/guide/clients#android) before taking action—locally compiled APKs generally use a different signing key.
 
-**Avoid uninstalling or clearing accounts to fix an update.** The app protects the local identity with [Android Keystore](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/IdentityVault.kt). Before switching phones, pair and test sign-in on the new one. If you’re the only admin, check that the other device can open the admin tools.
+**Never uninstall or clear local accounts just to force an upgrade through.** Your local identity is anchored in [Android Keystore](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/IdentityVault.kt). Before retiring a phone, pair your replacement and verify sign-in there; if you’re the sole administrator, confirm the spare device can open the admin console.
 
-Before [clearing local account data](/en/guide/devices#sign-out), make sure you have another way to sign in to or recover every account. **Clearing affects all Chirp accounts on this phone.**
+If you do need to [clear local account data](/en/guide/devices#sign-out), verify first that every account on the device can sign in or recover elsewhere. **Clearing wipes every Chirp account stored on this phone.**
 
-1. Before sign-in, open **Settings**. Below **General**, tap **Clear local account data**.
-2. Read the warning and turn on **I can sign in to or recover each account another way**.
-3. Tap **Unlock and clear** and follow the system prompt.
+1. Before signing in, open **Settings** and tap **Clear local account data** under **General**.
+2. Read the warning and toggle **I can sign in to or recover each account another way**.
+3. Tap **Unlock and clear** and complete the system authentication prompt.
 
-This removes saved accounts, trust records, pending work and cached attachments from the phone. Exported backups, app settings and diagnostic logs remain. [Deleting a site account](/en/guide/devices#delete-account) is a separate action.
+This deletes locally saved accounts, trust records, pending requests, and cached attachments, while leaving exported backups, app preferences, and diagnostic logs intact. Permanently [deleting a site account](/en/guide/devices#delete-account) is a separate action.
 
 ## Android shows an active call. Why isn’t the mic live yet? {#pipeline}
 
-Chirp needs both the audio device and permission from the room to send audio. When you plug in a headset, for example, the system may still be changing microphones. The call screen can appear before the recording thread gets fresh input from the new mic.
+Seeing an active call badge in Android’s status bar does not mean audio is cleared to transmit. Before a single frame leaves the device, two independent clearances have to line up: the OS has to settle audio routing so the capture thread is actually pulling fresh PCM samples, and the room protocol layer has to hold an unbroken transmit lease for the current membership. Plug in a headset, and for a brief window Android is still re-binding the hardware microphone—the call UI is already up, while the recording reader thread hasn’t yet seen a real frame from the new input.
 
 <DeviceAudioPath platform="android" />
 
-The [call service](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CallService.kt) connects to system call controls through AndroidX Core-Telecom. The [audio startup code](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomMedia.kt) waits for the reader to start and checks fresh input, processing mode and permission to transmit. If the conditions no longer hold, it stops the attempt. Testing this behavior on real devices requires checking the earpiece, speaker, Bluetooth and wired headsets.
+Under the hood, the [call service](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CallService.kt) registers Chirp with Android’s system call controls via AndroidX Core-Telecom, while the [audio startup pipeline](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/RoomMedia.kt) acts as a strict launch gate: it waits until the capture reader is actively pumping frames, then re-validates fresh input, the selected processing mode, and transmit permission. If any invariant drops mid-handoff, the unmute aborts cleanly rather than leaking stale or half-initialized audio. Because this state machine is tightly coupled to OS audio routing, real confidence only comes from testing on physical hardware across earpiece, speaker, Bluetooth, and wired headsets.
 
 ::: details Source guide for developers
-- The [app build](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/build.gradle.kts) sets a minimum of API 35 and a target of API 37. Release packages only `arm64-v8a`. Debug also includes `x86_64`. The public snapshot omits the release signing directory. A reference certificate is compared only when a signing configuration and the certificate are both present.
-- The [LiveKit Android build](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/livekit/build.gradle.kts) checks the SDK 2.32.0 source archive before applying its patch. The [version catalog](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/gradle/libs.versions.toml) pins WebRTC 150.7871.10 and LiveKit FFI 0.20.0.
-- The [native build](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/CMakeLists.txt) links the JNI bridge, WebRTC frame handling and shared Rust library into `libchirp_mls.so`. A separate `libchirp_audio.so` provides RNNoise.
-- The [Recents preview](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/TaskPreview.kt) covers the app’s contents during switching. Still take care with screenshots, recordings and external cameras.
+- The [app build](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/build.gradle.kts) sets minimum API 35 and target API 37. Release builds package `arm64-v8a` only; Debug builds add `x86_64`. The public source snapshot omits the release signing directory, and reference-certificate verification runs only when both a signing config and the reference certificate are present.
+- The [LiveKit Android build](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/livekit/build.gradle.kts) verifies the SDK 2.32.0 source archive before applying Chirp’s patch. The [version catalog](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/gradle/libs.versions.toml) pins WebRTC 150.7871.10 and LiveKit FFI 0.20.0.
+- The [native CMake build](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/cpp/CMakeLists.txt) links the JNI bridge, WebRTC frame hooks, and the shared Rust library into `libchirp_mls.so`, while a separate `libchirp_audio.so` ships RNNoise.
+- The [Recents preview guard](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/TaskPreview.kt) obscures app contents in the task switcher, though you still need to guard against screenshots, screen recordings, and external cameras.
 :::
 
 [Local network access](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/LocalAccess.kt) · [Output control](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/ui/RoomAudioOutputButton.kt) · [Interruptions and recovery](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/media/CallController.kt) · [Update check](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/ReleaseChecker.kt)

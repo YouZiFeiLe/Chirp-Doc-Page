@@ -34,8 +34,8 @@ const note = computed(() => {
   const [light, dark] = colors[active.value].map(contrast)
   const platform = clients[active.value]
   return en.value
-    ? platform + ' · Text on a card has a contrast ratio of ' + light + '∶1 in light mode and ' + dark + '∶1 in dark mode.'
-    : platform + ' 的卡片上，正文与底色的对比度在浅色模式下是 ' + light + '∶1，深色模式下是 ' + dark + '∶1。'
+    ? platform + ' · Card text reaches a contrast ratio of ' + light + '∶1 in light mode and ' + dark + '∶1 in dark mode.'
+    : platform + ' 卡片上正文与底色的对比度在浅色模式下为 ' + light + '∶1，深色模式下为 ' + dark + '∶1。'
 })
 </script>
 

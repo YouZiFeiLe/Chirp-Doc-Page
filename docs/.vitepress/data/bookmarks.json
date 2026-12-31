@@ -41,8 +41,9 @@
   "/compliance": {
     "top": ["合规与法律声明-compliance", "compliance-legal-notice-compliance"],
     "operator": ["_1-项目定位与边界", "_1-project-positioning-and-boundary"],
-    "distribution": ["_2-密码学与出口管制", "_4-中国法律框架下的特别声明", "_2-cryptography-and-export-control", "_4-special-notice-under-prc-law"],
+    "distribution": ["_2-密码学与出口管制", "_2-cryptography-and-export-control"],
     "dpia": ["_3-数据保护设计-gdpr-第-25-条对接", "_3-data-protection-by-design-gdpr-article-25-alignment"],
+    "prc": ["_4-中国法律框架下的特别声明", "_4-special-notice-under-prc-law"],
     "support": ["_5-一般免责", "_5-general-disclaimer"]
   },
   "/developer-note": {

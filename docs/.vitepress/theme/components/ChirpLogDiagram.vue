@@ -17,17 +17,17 @@ const trace = computed(() => mode.value === 0 ? [
   [2, 'crypto', 'voiceDecrypt', 'frames 2 · total_ns 100 · max_ns 70', 'info'],
   [3, 'crypto', 'voicePayloadTooLarge', 'count 3', 'info'],
   [4, 'audio', 'captureInitialized', '48 000 Hz · 1 ch · rnnoise 1', 'info'],
-  [5, 'audio', 'captureFailed', en.value ? 'No outcome field value' : '没有填写 outcome', 'fail'],
-  [6, 'audio', 'renderFailed', en.value ? 'No outcome field value' : '没有填写 outcome', 'fail'],
+  [5, 'audio', 'captureFailed', en.value ? 'No outcome field value' : '未填写 outcome', 'fail'],
+  [6, 'audio', 'renderFailed', en.value ? 'No outcome field value' : '未填写 outcome', 'fail'],
   [7, 'attachment', 'prepareExport', en.value ? 'Preparing to choose a folder' : '准备选择文件夹', 'begin'],
 ])
 const text = computed(() => mode.value === 0
   ? en.value
-    ? 'The first failure is at step 3. Check the address and invitation before diagnosing sign-in. Step 5 alone tells you nothing about approval.'
-    : '先从第 3 行查起。地址这一关没过，先核对邀请。只看第 5 行，判断不了管理员是否批准过申请。'
+    ? 'Start investigating at step 3, where the connection first failed: verify the server address and invitation before troubleshooting sign-in. Step 5 by itself says nothing about whether an administrator approved your device.'
+    : '排查应从最先出错的第 3 行开始：连接地址这一关没过，请先核对站点地址与邀请码，再去排查登录；单看第 5 行，无法判断管理员是否批准了设备申请。'
   : en.value
-    ? 'Events 5 and 6 have no outcome or error code. A query for failed alone misses both. At sequence 7 the app was about to open the folder picker. Check exportAttachment for the save result.'
-    : '序号 5 和 6 的结果和错误码都是空的，只搜 failed 会漏掉两条。序号 7 只说明准备选目录。要确认是否保存成功，请查 exportAttachment。')
+    ? 'Events 5 and 6 omit both outcome and error code, so filtering only for “failed” would miss them. Sequence 7 only marks preparing the folder picker—check exportAttachment to see whether the file actually saved.'
+    : '序号 5 和 6 的结果与错误码均为空，单靠搜索 failed 会把这两条漏掉；序号 7 只代表即将弹出目录选择器，要确认附件是否真正保存成功，还需查看 exportAttachment。')
 </script>
 
 <template>

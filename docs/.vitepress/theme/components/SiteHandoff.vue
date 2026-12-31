@@ -9,7 +9,7 @@ const en = computed(() => lang.value.startsWith('en'))
 
 <template>
   <figure class="handoff">
-    <figcaption>{{ en ? 'Where the files go after initialization' : '初始化后，哪些文件可以上服务器' }}</figcaption>
+    <figcaption>{{ en ? 'Where the files go after initialization' : '初始化完成后，各文件该放到哪里' }}</figcaption>
     <div class="map">
       <div class="machine">
         <Laptop aria-hidden="true" :size="34" />
@@ -25,7 +25,7 @@ const en = computed(() => lang.value.startsWith('en'))
         <div class="target">
           <KeyRound aria-hidden="true" :size="22" />
           <strong>{{ en ? 'Keep offline' : '离线保存' }}</strong>
-          <small>{{ en ? 'Keep the password separate' : '口令单独保管' }}</small>
+          <small>{{ en ? 'Store the password separately' : '口令分开保管' }}</small>
         </div>
       </div>
       <div class="route transfer">
@@ -36,8 +36,8 @@ const en = computed(() => lang.value.startsWith('en'))
         <svg width="38" height="20" viewBox="0 0 38 20" aria-hidden="true"><path d="M2 10H35M28 3l7 7-7 7"/></svg>
         <div class="target">
           <Server aria-hidden="true" :size="22" />
-          <strong>{{ en ? 'Send to server' : '传给服务器' }}</strong>
-          <small>{{ en ? 'Private, authenticated transfer' : '使用加密且验证身份的通道' }}</small>
+          <strong>{{ en ? 'Send to server' : '上传至服务器' }}</strong>
+          <small>{{ en ? 'Private, authenticated transfer' : '经加密且验证身份的通道' }}</small>
         </div>
       </div>
     </div>

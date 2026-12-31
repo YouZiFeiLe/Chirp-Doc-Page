@@ -1,30 +1,30 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T01:24:51+08:00'
-description: "Get an invite or QR code, check a deployment, approve the first administrator and try calls and files with two accounts."
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "Generate a site invite or QR code, verify public reachability and discovery manifests, bootstrap the first administrator, and run an end-to-end call and file test."
 ---
 
 # Invites and the first admin
 
 ## Get an invite link and QR code {#invite}
 
-For the quick setup, use the server’s original root shell. A regular SSH session may not have access to the deployment folder. With the source configuration, replace `/data/chirp` in every command on this page with your `deploy/` directory. On a new site, first [take the site root backup offline](/en/hosting/#backup).
+For the quick setup, return to the server’s root shell—an ordinary SSH account won’t have permission to enter the deployment directory. If you deployed from source, replace `/data/chirp` with your `deploy/` directory in every command on this page. On a freshly created site, make sure you’ve already [taken the site root backup offline](/en/hosting/#backup) before moving on.
 
 ```sh
 cd /data/chirp &&
   docker compose exec app /usr/local/bin/chirp invite
 ```
 
-**On a new site, use this invite yourself first. Activate your admin account before sharing it.** To invite a friend, send the **entire first line** starting with `chirp://connect?`. In person, they can scan the QR code below it with Chirp. If a narrow terminal wraps the QR code, send the first line instead.
+**On a new site, use this invite to register yourself first and activate your admin account before sharing it with anyone else.** When you’re ready to invite a friend, copy the **entire first line** starting with `chirp://connect?`, or let them scan the QR code below it in person with Chirp. If a narrow terminal wraps the QR code and makes it unscannable, just send the first line.
 
-The code identifies your site by its address, site ID (`sid`) and root public key fingerprint (`root`). **New members still need registration approval.** Run the command as often as you like to retrieve the same invite. Send it over a channel your friend can use to verify it came from you.
+That connection code packages your site address, site ID (`sid`), and root public key fingerprint (`root`) so the client knows which server to contact and which root key to trust. **Having the invite doesn’t grant access on its own—new members still have to pass registration approval.** You can rerun this command anytime to get the exact same invite; just send it over a channel where your friend can be sure it came from you.
 
-- **Already an administrator?** Share the [first call guide](/en/guide/first-call) and [approve your friend in the app](/en/hosting/admin-console#approval). You only need the server command to retrieve the invite.
-- **Setting up a new site?** Check the public endpoint below, register an account on your own device, then [approve it on the server](#bootstrap).
+- **Already an administrator?** Send your friend the [first call guide](/en/guide/first-call) and [approve their request in the app](/en/hosting/admin-console#approval)—there’s no need to return to the server for each new member.
+- **Setting up a new site?** Check public reachability below, register your first account on your own device, and then come back to the server to [approve it](#bootstrap).
 
 ## Check access from outside the network {#compare-discovery}
 
-On a **device outside the site network**, pick the command for your terminal. Scroll sideways to see the full line. After copying, replace `https://voice.example.org` with your HTTPS address, including any nonstandard port. Keep `/healthz` at the end. Expect `200`.
+From a **device outside your server’s network**, pick the command that matches your shell to verify public reachability. Swipe sideways on a phone to view the full line, replace `https://voice.example.org` with your own HTTPS address (including any nonstandard port), and keep `/healthz` at the end. You should get `200`.
 
 **Linux, macOS or WSL**
 
@@ -38,42 +38,44 @@ curl -q -sS --max-time 15 -o /dev/null -w '%{http_code}\n' https://voice.example
 curl.exe -q -sS --max-time 15 -o NUL -w '%{http_code}\n' https://voice.example.org/healthz
 ```
 
-For other results, [check the HTTPS endpoint](/en/hosting/troubleshooting#https). A 404 at `/` is normal for bundled HTTPS. The repository template for existing Nginx serves a landing page at `/`. In both cases, use the app to sign in.
+If you get anything other than `200`, check [HTTPS endpoint troubleshooting](/en/hosting/troubleshooting#https) first. Note that a 404 on `/` is expected with bundled HTTPS, while the repository template for an existing Nginx serves a landing page at `/`—either way, sign-in happens exclusively in the Chirp app, never in a browser.
 
-**Checking the discovery manifest?** Expand the commands below to verify that the public address returns the same site information as the Chirp service. Look for `OK` on the last line. If the check stops early, note the last line and [check the HTTPS endpoint](/en/hosting/troubleshooting#https).
+**Want to verify the discovery manifest too?** Expand the check below to make sure your reverse proxy serves the exact same site manifest that Chirp produces upstream. A clean run ends with `OK`; if it stops early, note the final line and look it up under [HTTPS endpoint troubleshooting](/en/hosting/troubleshooting#https).
 
 ::: details Compare the upstream and public discovery manifests
-On the **server**, replace `origin` with the full public HTTPS address used at setup, without a trailing slash. In the deployment directory, run `docker compose port app 18115` to find the bound address. Keep `http://` in `upstream` and replace just the host and port. The example uses the server’s loopback address. Keep certificate validation enabled.
+Run this on the **server**, replacing `origin` with the full public HTTPS address from setup (no trailing slash). In your deployment directory, `docker compose port app 18115` shows the actual bound address; keep `http://` in `upstream` and replace only the host and port. The snippet queries the local loopback directly—keep TLS certificate verification enabled.
 
 <<< @/.vitepress/snippets/check-discovery.sh
 
-A final `OK` means both manifests are nonempty `application/cbor` documents with identical bytes, the health endpoints returned 200, and the public `/admin` and `/rtc` returned 404. If your server can’t reach its own public address, compare SHA-384 digests instead.
+A final `OK` confirms that both manifests are nonempty `application/cbor` documents with identical bytes, the health endpoints return 200, and public `/admin` and `/rtc` return 404. If hairpin NAT or firewall rules keep the server from reaching its own public address, compare SHA-384 digests from both sides instead:
 
-1. In a Linux, macOS or WSL shell on the external device, set `base` to the public HTTPS address and run the block below.
-2. On the server, run it again with `base=http://127.0.0.1:18115`, using your actual bind address. Both runs must print the same digest. This only checks the manifests.
+1. From a Linux, macOS, or WSL shell on an external device, set `base` to your public HTTPS address and run the block below.
+2. Back on the server, run the same block with `base=http://127.0.0.1:18115` (adjusted for your actual bind address). Both runs must print the exact same digest; keep in mind this only compares the manifest itself.
 
 <<< @/.vitepress/snippets/manifest-hash.sh
+
 :::
 
 ### Verify images and mounts {#mounts}
 
 ::: details Check on first deployment, upgrades and moves
+
 <<< @/.vitepress/snippets/check-mounts.sh
 
-- Both `app` and `livekit` should be `healthy` with the quick setup. The source-build `deploy/compose.yaml` omits the LiveKit health check. Confirm that it’s running.
-- `/data` must point to this site’s `data/`. Check that the writable flag is `false` for `/data/keys` and `/etc/livekit.keys`. Long-running containers should have no site root backup mounted.
-- `/livez` checks that the process responds. `/healthz` also checks the online certificate and key generation. You still need to try a real sign-in, call and file transfer.
+- With the quick setup, both `app` and `livekit` should report `healthy`. The source-build `deploy/compose.yaml` doesn’t define that same health check for LiveKit, so confirm that it’s running.
+- `/data` must map to this site’s `data/`, and the trailing writable flag for `/data/keys` and `/etc/livekit.keys` must be `false` (read-only). No long-running container should ever have a site root backup mounted.
+- `/livez` only proves the process answers; `/healthz` also verifies the online certificate and key generation—and neither replaces testing a real sign-in, call, and file transfer.
 :::
 
 ## Approve the first administrator {#bootstrap}
 
-**This can succeed only once per site.** Apply from a device you intend to keep. You’ll need it to activate the account. Until then, keep Chirp installed and don’t delete the request or clear the local identity.
+**First-admin bootstrap can succeed only once per site.** Submit the registration from a device you plan to keep around—you must return to that exact device to activate the account, so leave Chirp installed and don’t delete the request or wipe the local identity before activation finishes.
 
 ### Apply in the app {#apply}
 
-1. [Install Chirp](/en/guide/clients). Use a trusted channel to check the full HTTPS address, including the port, and the fingerprint after `root=`. [Connect on your platform](/en/guide/first-call#connect). On Android, check the fingerprint in the text entry dialog before submitting. Windows connects immediately when you select **Connect**. Check again under **Server details**.
-2. [Check where each platform saves the backup](/en/guide/first-call#backup). On Windows, make sure Documents is private and not synced. Register with a regular nickname, avoiding reserved terms such as `admin`. Save and verify the recovery file and plaintext password, then store them separately.
-3. Submit the request. Keep recovery files, passwords and screenshots with full identifiers private.
+1. [Install Chirp](/en/guide/clients), verify the full HTTPS address (including port) and the `root=` fingerprint over a trusted channel, and [connect on your platform](/en/guide/first-call#connect). On Android, check the fingerprint in the manual-entry dialog before submitting; Windows connects as soon as you select **Connect**, and you can double-check the fingerprint afterward under **Server details**.
+2. Review [where each platform writes the backup](/en/guide/first-call#backup)—on Windows, verify that Documents isn’t shared or cloud-synced. Register using a normal nickname (avoid reserved words like `admin`), save and verify both the recovery file and plaintext password, and store them separately.
+3. Submit the registration request, and keep recovery files, passwords, and screenshots showing full identifiers private.
 
 <!--@include: ../../.vitepress/data/request-fields-en.inc.md-->
 
@@ -81,44 +83,44 @@ A final `OK` means both manifests are nonempty `application/cbor` documents with
 
 ### Check the request on the server {#verify-request}
 
-**Copy and paste one field at a time.** Open an SSH session on the device that applied, or move just these two fields to your terminal over a private, trusted channel.
+**Copy and paste one field at a time.** Either open an SSH session directly from the applying device, or pass just those two fields over a private, trusted channel to the workstation running your terminal.
 
 ::: details Why can’t I paste on another device?
-On Apple devices, Copy works only on that device. The entry expires after two minutes on iPhone and iPad. On Windows, Chirp excludes it from clipboard history and device sync. Android tries to clear this entry after two minutes, but background restrictions can prevent that.
+Each platform intentionally keeps these sensitive fields from drifting across devices: Apple’s Copy stays local to that device and expires after two minutes on iPhone and iPad; Windows excludes it from clipboard history and cloud sync; and Android attempts to clear the clipboard after two minutes, though background restrictions can occasionally prevent it.
 :::
 
-Use an interactive shell on the server. If you’ve reconnected over SSH, use the same administrative access you used at setup. For the quick setup, return to the root shell. Paste the block below. When you see `Request ID:`, paste the **64 lowercase hex characters of the request ID** from the device and press Enter. Use the Copy button to omit display spaces.
+Return to an interactive shell on the server—if you reconnected over SSH, switch back to the same administrative context you used at setup (the root shell for the quick setup). Paste the block below; when prompted with `Request ID:`, paste the **64 lowercase hex characters of the request ID** from your device and press Enter. Use the app’s Copy button so you get one continuous string without display spaces.
 
 <<< @/.vitepress/snippets/bootstrap.sh
 
-Check the nickname, `Account` and `Certificate SHA-384` against the applying device. `Account` is the account ID. On Android, close the submission dialog and open **Details** on the pending account card to see it. `Certificate SHA-384` is the device fingerprint.
+The terminal prints the request’s nickname, `Account`, and `Certificate SHA-384`—compare every field side by side against the applying device. `Account` matches the account ID (on Android, dismiss the submission dialog and tap **Details** on the pending account card to view it), while `Certificate SHA-384` matches the device fingerprint.
 
-**At the second prompt, paste only the full 96-character fingerprint from the applying device.** Copying it from the terminal would skip the identity check. Press Enter only if everything matches. Otherwise press Ctrl+C.
+**At the second prompt, paste only the full 96-character fingerprint copied from the applying device.** Never copy what the terminal just printed back into itself, or you defeat the whole point of verifying the applicant. If even a single character disagrees, press Ctrl+C instead of Enter.
 
-Look for `Approved.` to confirm success.
+Wait until the terminal prints `Approved.` to confirm the bootstrap succeeded.
 
 ### Activate on the same device {#activate}
 
-Check the request status, then select **Activate and sign in** on the original device. In the lobby, open **Manage Space** on Mac, **Admin** on iPhone or iPad, or **Administration** on Windows or Android. **[Pair a spare device](/en/guide/devices#pair) now, sign in there and check that the admin controls work.** Switching to the spare signs the first device out.
+Back on the original device, check the request status and tap **Activate and sign in**. From the lobby, open **Manage Space** on Mac, **Admin** on iPhone or iPad, or **Administration** on Windows or Android. Right away, **[pair a spare device](/en/guide/devices#pair), sign in there, and confirm that the admin controls load**—switching to the spare will sign the first device out, which is expected.
 
-There’s no second bootstrap, promotion of a regular member or CLI approval of recovery. Even with a recovery file and password, a recovery request still needs an administrator who can sign in.
+Setting up that spare immediately matters because Chirp offers no second bootstrap, no way to promote a regular member, and no CLI path to approve recovery: even with a valid recovery file and password, recovering an account still requires a signed-in administrator to approve the request in the app.
 
 | What happened | What to check first |
 | --- | --- |
-| No request ID | Submit the registration. If disconnected, check status on the same device first. Resubmit the original request only if the server didn’t receive it |
-| `Invalid request ID` and the command exits | Check length, case and spaces. Use the request ID, not the account ID or root fingerprint |
-| `not found` before the fingerprint prompt | Check the site and request ID. Verify that this server received the request |
-| `not found` after entering the fingerprint | The first admin may already be approved. Check the original device’s status and find out who has admin access. [Review subsequent requests in the app](/en/hosting/admin-console#approval) |
-| `state changed or key already registered` | Check the request type and status. Only a pending registration qualifies. Entering the wrong fingerprint doesn’t use up the one-time approval |
-| Terminal disconnected | Check status and try activating on the original device before submitting anything else |
-| Clock check failed | Enable automatic time and check outbound UDP 123. An offset over two seconds blocks operations that require clock verification |
+| No request ID | Make sure you actually submitted the registration. If your connection dropped mid-submit, check status on the same device first and resubmit the original request only if the server never received it |
+| `Invalid request ID` and the command exits | Check length, lowercase formatting, and stray spaces—and verify you didn’t paste the account ID or root fingerprint by mistake |
+| `not found` before the fingerprint prompt | Confirm you’re connected to the right site and copied the right request ID, and that this server actually received the request |
+| `not found` after entering the fingerprint | The first administrator may already be approved. Check status on the original device to see who holds admin access; [review subsequent requests in the app](/en/hosting/admin-console#approval) |
+| `state changed or key already registered` | Check the request type and status—only a pending registration qualifies for bootstrap. Entering a wrong fingerprint doesn’t burn your one-time slot |
+| Terminal disconnected before printing a result | Check status and try activating on the original device before submitting a second request |
+| Clock check failed | Enable automatic time sync and verify outbound UDP 123—clock drift over two seconds blocks operations that require time verification |
 
 ## Make a test call {#first-room}
 
-Send a friend the invite and [approve their account](/en/hosting/admin-console#approval). You need two separate accounts for a call. A spare device on the same account won’t work. Try mobile data on one device. On a new site, look for `公开大厅` (Public lounge on Android in English). After an upgrade, [end maintenance first](/en/hosting/admin-console#maintenance).
+Send the invite to a friend and [approve their account](/en/hosting/admin-console#approval) so you can run a real end-to-end check. You need two separate accounts for a call (a spare device on your own account won’t work), and putting one device on mobile data helps validate the full external path. On a brand-new site, look for `公开大厅` (Public lounge on Android in English); if you just finished an upgrade, remember to [end maintenance first](/en/hosting/admin-console#maintenance).
 
-1. Join the same room. Once you grant permission, your mic comes on by default when you connect. Take turns speaking. If you hear nothing, check mute and permissions first, then [UDP 7882](/en/hosting/troubleshooting#media).
-2. [Compare all three groups of digits](/en/guide/rooms-and-friends#verify) over another trusted channel and check the status on both sides.
-3. Exchange a message and a file just over 1 MiB. Finish the download before leaving. If only the file fails, [check the chunk route in the proxy](/en/hosting/troubleshooting#files).
+1. Join the same room. Once microphone permission is granted, your mic starts unmuted on connect—take turns speaking to verify two-way audio. If either side hears silence, check mute state and OS permissions first, then inspect [UDP 7882](/en/hosting/troubleshooting#media).
+2. [Compare all three groups of digits](/en/guide/rooms-and-friends#verify) over a separate trusted channel and confirm both sides show as verified.
+3. Exchange a text message and a file slightly larger than 1 MiB, finishing the download before leaving the room. If text works fine and only the file fails, [check the chunk route in your reverse proxy](/en/hosting/troubleshooting#files).
 
 [Invite generation](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) · [Bootstrap command](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) · [Approval transaction](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/registration.go)

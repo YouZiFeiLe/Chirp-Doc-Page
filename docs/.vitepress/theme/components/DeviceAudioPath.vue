@@ -12,15 +12,15 @@ const mode = ref(0)
 const receiving = computed(() => mode.value === 1)
 const note = computed(() => {
   if (receiving.value) return en.value
-    ? 'The relay passes along encrypted speech. Your device checks the track and the frame before playback. Turning down a friend here changes only what you hear.'
-    : '服务器转发加密的语音。接收设备先检查音轨和语音帧，再播放。单独把朋友的音量调小，只影响你自己听到的声音。'
+    ? 'LiveKit relays only encrypted speech frames. Your device verifies both the track binding and each frame before decoding and playback; adjusting a friend’s volume locally changes only what you hear.'
+    : 'LiveKit 仅转发加密语音帧；你的设备会先校验音轨归属与每一帧的有效性，再解码播放。本地调低某位朋友的音量，只影响你自己听到的声音。'
   return windows.value
     ? (en.value
-      ? 'Between the two processes on this PC, the audio is Opus data. The protocol process calls Rust to encrypt it for the room before it leaves the PC.'
-      : '在电脑里的两个进程之间传递的是 Opus 数据。协议进程调用 Rust 核心，为语音加上房间加密后才发出电脑。')
+      ? 'Audio moves between the two local processes as encoded Opus packets, and the protocol process invokes the Rust core to apply room encryption before any frame leaves the PC.'
+      : '本机两个进程之间传递的是编码后的 Opus 音频包，随后由协议进程调用 Rust 核心完成房间加密，语音帧才会发出这台电脑。')
     : (en.value
-      ? 'An active system call alone doesn’t allow the app to transmit. The room must also allow this device to send, and fresh input must come from the selected mic.'
-      : '系统显示通话进行中，仍不代表对方能听到。设备还要拿到房间的发送许可，并从当前选定的麦克风读到新的声音。')
+      ? 'An active OS call session alone does not transmit audio: the room must also grant this device send permission, and fresh samples must arrive from the selected microphone.'
+      : '系统显示通话进行中并不意味着语音已经发出：设备还必须获得房间的发送许可，并持续从当前选定的麦克风采集到新音频。')
 })
 const rows = computed(() => {
   const talk = !receiving.value
@@ -38,12 +38,12 @@ const rows = computed(() => {
   }
   const audio = {
     icon: AudioLines, name: pc ? 'Chirp.exe' : 'WebRTC',
-    desc: talk ? (en.value ? 'Process and encode' : '处理声音，编码') : (en.value ? 'Decode and mix' : '解码、混音'),
+    desc: talk ? (en.value ? 'Process and encode' : '处理并编码') : (en.value ? 'Decode and mix' : '解码并混音'),
   }
   const frame = {
     icon: talk ? LockKeyhole : ShieldCheck,
     name: pc ? 'Chirp.Protocol.exe' : 'libchirp_mls.so',
-    desc: talk ? (en.value ? 'Check and encrypt' : '检查许可，加密') : (en.value ? 'Verify and decrypt' : '验证、解密'),
+    desc: talk ? (en.value ? 'Check and encrypt' : '校验并加密') : (en.value ? 'Verify and decrypt' : '校验并解密'),
   }
   return talk ? [device, audio, frame, relay] : [relay, frame, audio, device]
 })

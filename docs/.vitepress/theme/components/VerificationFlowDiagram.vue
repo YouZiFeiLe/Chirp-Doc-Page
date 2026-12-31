@@ -8,15 +8,15 @@ const { lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
 const step = ref(0)
 const rows = computed(() => en.value ? [
-  ['Commitment', 'The phone sends the exchange ID, both fingerprints, a temporary public key, a commitment to its random value and a digest of the first encapsulation.'],
-  ['Reply', 'The laptop sends its random value and a digest of the fourth message. It has already prepared both of its encapsulations.'],
-  ['Reveal', 'The phone reveals its random value and encapsulation and repeats the temporary public key. The laptop checks them against the first message.'],
-  ['Check', 'The laptop sends the two encapsulations. The phone checks the message against the digest from step 2. The two people can now compare all three groups of digits.'],
+  ['Commitment', 'The phone sends the exchange ID, both device fingerprints, an ephemeral public key, a commitment to its random value, and a digest of the first encapsulation.'],
+  ['Reply', 'The laptop responds with its own random value and a digest committing to the fourth message, having already generated both of its encapsulations.'],
+  ['Reveal', 'The phone reveals its random value and encapsulation while repeating its ephemeral public key, and the laptop verifies all three against the first message.'],
+  ['Check', 'The laptop sends both encapsulations, and the phone verifies the complete payload against the digest from step 2. Both friends can now compare all three groups of digits on screen.'],
 ] : [
-  ['先承诺', '手机发送交换编号、双方指纹、临时公钥、对自己随机数的承诺，以及第一份封装密文的摘要。'],
-  ['给摘要', '电脑发回自己的随机数和第四包的摘要。发往手机临时公钥和互认公钥的两份封装，这时就已选定。'],
-  ['揭晓', '手机公开自己的随机数和第一份封装密文，再发一次临时公钥。电脑对照第一包检查这三项。'],
-  ['查验', '电脑把两份封装一起发出。手机用第二包里的摘要核对整包。现在，两个人可以逐组核对屏幕上的数字了。'],
+  ['先承诺', '手机发起交换，发送交换编号、双方指纹、临时公钥、自身随机数的承诺值，以及第一份封装密文的摘要。'],
+  ['给摘要', '电脑回传自己的随机数与第四包摘要；此时发往手机临时公钥和互认公钥的两份封装均已生成并锁定。'],
+  ['揭晓', '手机揭晓自己的随机数与第一份封装密文，并再次附上临时公钥；电脑据此对照第一包中的承诺逐项核验。'],
+  ['查验', '电脑发送两份封装密文，手机用第二包中的摘要校验整包内容。确认无误后，双方即可逐组核对屏幕上的数字。'],
 ])
 </script>
 

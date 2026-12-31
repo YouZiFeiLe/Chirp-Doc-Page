@@ -14,13 +14,13 @@ const stops = computed(() => [
   [AudioLines, 'LiveKit', route.value === 2 ? 'UDP 7882' : 'TCP 7880'],
 ] as const)
 const explanations = computed(() => en.value ? [
-  'The client uses the tunnel at /v6/tunnel. The app server relays room signaling to LiveKit on a private network. Only the HTTPS port needs to face the internet for this route.',
-  'Nginx forwards /v6/transfers/…/chunks/… requests to the Go server. Encrypted chunks travel over HTTPS and bypass LiveKit. The app requests tickets through the tunnel.',
-  'After signaling, the device exchanges protected audio directly with LiveKit on UDP 7882. You can sign in even on a network that blocks this route.',
+  'Room signaling travels through /v6/tunnel to the Go server, which relays it to LiveKit over the private network. Only the HTTPS port needs to face the public internet for this route.',
+  'Encrypted file chunks travel over HTTPS through Nginx to /v6/transfers/…/chunks/… on the Go server, bypassing LiveKit altogether. Transfer reservations and chunk tickets still go through the tunnel.',
+  'Once signaling completes, your device exchanges encrypted voice directly with LiveKit over UDP 7882. Because login uses HTTPS instead, you can still sign in even when a firewall blocks this UDP path.',
 ] : [
-  '客户端通过 /v6/tunnel 连接 Go 服务。Go 服务通过内网把入房信令转给 LiveKit。这条路只需要对外开放 HTTPS 端口。',
-  '加密文件块走 HTTPS，经 Nginx 送到 Go 服务的 /v6/transfers/…/chunks/…，不经过 LiveKit。申请传输和领票仍走隧道。',
-  '信令协商完成后，设备通过 UDP 7882 直接和 LiveKit 收发加密语音。这条路被挡住时，登录仍可能一切正常。',
+  '客户端经由 /v6/tunnel 连接 Go 服务，再由 Go 通过内网将入房信令转交 LiveKit。这条链路对外只需开放 HTTPS 端口。',
+  '加密文件分块直接走 HTTPS，经 Nginx 发往 Go 服务的 /v6/transfers/…/chunks/…，全程绕开 LiveKit；传输预留与分块票据仍通过隧道申请。',
+  '信令协商完成后，设备直接通过 UDP 7882 与 LiveKit 收发加密语音。即使所在网络拦截了这条 UDP 通道，登录等 HTTPS 流量仍可正常工作。',
 ])
 </script>
 

@@ -1,24 +1,24 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T02:27:24+08:00'
-description: "Upgrade the December source preview to Beta, back up the site, check a SQLite copy and decide whether a move or interrupted setup can resume."
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "Upgrade a December preview site to Beta, take consistent offline backups, inspect a SQLite copy read-only, recover interrupted runs, and verify history before migrating or restoring."
 ---
 
 # Upgrade, back up or move a site
 
 [Upgrade to Beta](#upgrade) · [Back up](#backup-and-check) · [Interrupted setup](#interrupted) · [Move or restore](#restore)
 
-**After a power loss, a missing disk or a change to your invite, pause before restarting.** Isolate the public endpoint, pause deployments and stop `app` and any other writers. Keep the entire directory, including the database’s `-wal` file. Locate the original data first. An empty mount point can look just like a fresh server.
+**After an unexpected power loss, a missing data disk, or a sudden change to your invite link, don’t rush to restart.** Isolate the public endpoint, pause automated deployments, stop `app` and any other writers, and preserve the entire site directory—including the database’s `-wal` file—until you’ve located the original data. To a startup script, an unmounted empty directory looks indistinguishable from a brand-new server.
 
 ## Upgrade the December preview to Beta {#upgrade}
 
-These steps are for a site you manage by hand using the **top-level Compose file** on GitHub. The example uses `/data/chirp`. With `deploy/compose.yaml`, [build the new image from source](/en/hosting/manual#build) and adapt the same backup and acceptance checks to the actual mounts. For automated releases, update the configuration at its source so the next deployment keeps your changes.
+These steps cover sites managed manually with the **top-level Compose file** from GitHub, using `/data/chirp` as the example path. If you deploy with `deploy/compose.yaml` from source, [build the new image from source](/en/hosting/manual#build) and apply the same backup and verification steps to your actual mounts. For automated pipelines, make the change in your deployment source so the next release doesn’t revert it.
 
-The [December 24 preview](/en/changelog/2026-12-24-v6-room-security) and Beta both use protocol `6`, `chirp-room-security-v1` and schema `102`. The December gateway didn’t pass the client type to LiveKit. Some intermediate builds reject newer client types. **Upgrade the server and LiveKit first, then test before asking people to update.** This procedure doesn’t support schema `101`. Leave the stored schema number alone.
+Both the [December 24 preview](/en/changelog/2026-12-24-v6-room-security) and Beta speak protocol `6`, `chirp-room-security-v1`, and schema `102`. However, the December gateway didn’t forward client types to LiveKit, and a few intermediate builds reject newer client types, so **upgrade the server and LiveKit first and verify everything before asking members to update their apps**. Sites still on schema `101` cannot use this path—and never hand-edit the stored schema number.
 
 ### 1. Record the current site and stop writes {#stop}
 
-[Check the containers and mounts](/en/hosting/verification#mounts) to make sure you’re working on the right site. Record the image IDs, address, site ID, root fingerprint and issuance history. Use a clean root shell with local Docker. These steps assume the `chirp` project and a single `compose.yaml`. Check for exported `DOCKER_*`, `COMPOSE_*` and `CHIRP_*` variables that could select another host, project or image.
+Before touching anything, check [containers and mounts](/en/hosting/verification#mounts) to confirm you’re on the right site, and record the current image IDs, address, site ID, root fingerprint, and issuance history. Use a clean root shell with local Docker (assuming the `chirp` project and one `compose.yaml`) and check for exported `DOCKER_*`, `COMPOSE_*`, or `CHIRP_*` variables that could silently redirect your commands to another host, project, or image.
 
 ```sh
 cd /data/chirp &&
@@ -27,21 +27,21 @@ cd /data/chirp &&
   docker compose -p chirp -f compose.yaml exec app /usr/local/bin/chirp invite
 ```
 
-**First check who manages the deployment.** If you find `.image.env`, locate the release system that manages the images and arrange downtime and restarts there. The manual start commands here will stop at this file.
+**Verify who owns the deployment first.** If `.image.env` is present, an external release system manages the images—schedule downtime and restarts through that system instead, as the manual start commands on this page will intentionally stop when they detect it.
 
-**Upgrading? Expand the check below and record each target image name and full ID before stopping the site.** Skip this image check for a backup or move.
+**If you’re upgrading, expand the pre-flight check below and pull the target images while the site is still online** so downtime stays brief, recording every target image name and full ID before stopping `app`. If you’re only taking a routine backup or migrating, skip this image check.
 
 ::: details Check the images on the current server (Linux x86-64)
-Use the site’s root shell. Stop on `STOP` or any error. If you find a setup or renewal marker, preserve the directory and [check what was interrupted](#interrupted-ops).
+Run this from the site’s root shell and stop on `STOP` or any error. If it uncovers a setup or renewal interruption marker, leave the directory intact and [investigate what stopped](#interrupted-ops) first.
 
 <<< @/.vitepress/snippets/upgrade-pull.sh
 
-This pulls the app, LiveKit and the bundled proxy if enabled. It checks the Chirp digest and reads the version in a temporary container with no site data mounted. Check for `2027.1.1.B1-beta`, all expected services and a final `OK`. **Record each target image name and full ID.** If a pull or check fails, leave the original configuration and services in place. Wait for the target image to become available. Avoid `latest`.
+This pulls the app, LiveKit, and the bundled proxy (when enabled), verifies the Chirp digest, and reads the version inside a throwaway container with no site data mounted. Confirm `2027.1.1.B1-beta`, all expected services, and a final `OK`, then **record each target image name and full ID**. If any pull or check fails, leave the running config and services untouched until the target image is available—never switch to `latest`.
 :::
 
-`version` reports what the program expects. Check the actual database separately. [Start maintenance](/en/hosting/admin-console#maintenance) in the app and wait for calls, transfers and pairing to finish. Restrict the public endpoint to your admin and test devices. Maintenance alone won’t close the site to all traffic.
+Keep in mind that `version` only tells you what the binary expects; you’ll check the actual database separately below. Next, [start maintenance](/en/hosting/admin-console#maintenance) in the app, wait for active calls, file transfers, and pairing to wrap up, and restrict the public endpoint to your admin and test devices (maintenance alone doesn’t block all network traffic).
 
-The next block stops only `app`. Swipe across the code on a phone to read the full commands.
+The block below stops only `app` (swipe sideways on a phone to view the full commands):
 
 ```sh
 cd /data/chirp &&
@@ -49,81 +49,86 @@ cd /data/chirp &&
   docker compose -p chirp -f compose.yaml ps -a
 ```
 
-Wait for `app` to exit and check for other writers before backing up. **A routine upgrade leaves the site identity in place. Keep the root backup offline and skip initialization.**
+Wait until `app` exits cleanly and confirm no other writers are active before taking the backup. **A routine upgrade keeps your site identity untouched—leave the root backup offline and don’t re-run initialization.**
 
 ### 2. Make and verify a backup {#backup-and-check}
 
-Here just for a backup? [Stop writes first](#stop). Check available space with `df -h /root /data/chirp`. You’ll need GNU tar, `flock` and the original quick setup files and containers. The commands write to a private, temporary directory under `/root/chirp-backup.` followed by a random suffix.
+Here just for a routine backup? [Stop writes first](#stop), then run `df -h /root /data/chirp` to confirm you have room. The archive block below relies on GNU tar, `flock`, and the original quick-setup files and containers, writing into a private temporary folder under `/root/chirp-backup.` with a random suffix.
 
-If another deployment holds the lock, wait for it to finish. If you see `STOP`, keep the markers and [investigate the interruption](#interrupted-ops) before trying again.
+If another deployment holds the lock, wait for it to finish; if you see `STOP`, don’t force a backup or delete any markers—[investigate the interruption](#interrupted-ops) first.
 
 <<< @/.vitepress/snippets/sites-backup.sh
 
-Look for two `OK` lines and the directory name. [Check the original site](#readonly-db-check). Encrypt the archive `site.tar`, `image-id`, checksum list and verification records, then store them off the server with restricted access. Verify a trusted copy and rehearse a restore before disposing of temporary copies.
+Once you see two `OK` lines and the output directory path, run the [read-only site check](#readonly-db-check) next. After verification passes, encrypt `site.tar`, `image-id`, the checksum file, and your verification notes, move them off-server with tight access controls, and verify a trusted copy with a rehearsal unpack before discarding temporary files on the host.
 
-- The archive includes `.env`, Compose, both scripts and all of `data/`, including the database, any matching WAL, the online private key and `livekit.keys`. Copying only a live `chirp.db` or mixing files from different times can lose changes.
-- **Save separately** the proxy configuration, certificates, `secrets/swag/` for bundled HTTPS, custom files and image digests. Pause other services that write those files first. Restrict access to DNS tokens and online private keys. Account for every copy of retired keys after renewal.
-- `image-id` is the app’s local image ID. Keep a pullable repository name and digest for each image. For local builds, use `docker image save` and restore with `docker image load`. Check the loaded ID against your records and the image selected by `docker compose -p chirp -f compose.yaml config --images`.
-- Store `server-root.chirproot` and its password separately. They restore signing capability alone. A member’s `.chirpkey` helps with [personal account recovery](/en/guide/devices#recover). Logs and temporary attachments cannot reconstruct chat history.
+Keep track of what this archive covers—and what you still need to save alongside it:
+
+- The archive captures `.env`, Compose, both scripts, and all of `data/` (including the database, any matching WAL, the online private key, and `livekit.keys`). Never copy a live `chirp.db` on its own or stitch together files taken at different times.
+- **Back up separately** your reverse proxy config, TLS certificates, `secrets/swag/` when using bundled HTTPS, any custom files, and all service image digests—pausing any other writers first. Keep DNS tokens and online private keys strictly access-controlled, and track down every copy of retired keys after each annual renewal.
+- `image-id` records only the local ID of the app image; migrating across hosts also requires a pullable repository name and digest. For locally built images, export them with `docker image save`, import on the destination with `docker image load`, and verify the loaded ID matches both your records and `docker compose -p chirp -f compose.yaml config --images`.
+- Keep `server-root.chirproot` and its unlock password stored separately offline—they restore signing capability alone, not site data. Likewise, a member’s `.chirpkey` only covers [personal account recovery](/en/guide/devices#recover), and logs or temporary attachments cannot reconstruct chat history.
 
 #### Inspect the database read-only {#readonly-db-check}
 
-The command copies the database and any WAL and checks integrity and foreign keys on the temporary copy. Use Python 3 with SQLite support for STRICT tables and WAL. Choose a trusted local temporary directory with space for the copy. Stop and investigate symlinks, a rollback journal or active writers first.
+This check copies the database and any matching WAL to a temporary location and runs SQLite integrity and foreign-key checks against the copy without touching the original. It requires Python 3 with SQLite support for STRICT tables and WAL, plus a trusted local temp directory with enough free space for the copy. Stop and investigate first if you see symlinks, a rollback journal, or active writers.
 
 ::: details Show the inspection command
+
 <<< @/.vitepress/snippets/check-db.sh
+
 :::
 
-Look for `schema 102` and your site record. URL-decode the invite’s `origin` before comparing the address. Compare `sid` and `root` exactly. Check `generation` and the current `delegation.cose` SHA-384 against off-server records. Only the current generation under `data/keys/` should have `online.key`. A clean database check cannot establish issuance history.
+Expect `schema 102` and your site record. URL-decode the invite’s `origin` before comparing the address, compare `sid` and `root` verbatim, and verify `generation` plus the active `delegation.cose` SHA-384 against your off-server records. Under `data/keys/`, only the current generation should hold `online.key`. Remember that a clean database check alone doesn’t prove the full issuance history.
 
-**The database can pass these checks even if issuance stopped partway through.** A `NOTICE` means you should keep the site offline and preserve the entire directory, including the markers. For `.initializing`, [check the first setup](#interrupted). For `.renew-incomplete`, [check the last renewal](/en/hosting/renewal#interrupted). Don’t rely on this directory as a working backup yet.
+**A database can pass every integrity check even when a setup or renewal stopped halfway through.** Any `NOTICE` means you should keep the site stopped and preserve the whole directory along with its markers: `.initializing` points to [interrupted first setup](#interrupted), and `.renew-incomplete` points to [interrupted renewal](/en/hosting/renewal#interrupted). Never treat a directory with an active marker as a clean, restorable backup.
 
-**Just making a backup?** Verify the records and check for markers and other writers. If all is clear, start the original site as shown below and [test before reopening](#reopen). For a move or renewal, leave the site stopped.
+**Just taking a routine backup?** Once your records check out and there are no markers or other writers, start the original containers below and [test before reopening](#reopen). If you’re migrating or renewing, leave the site stopped.
 
 ::: details Restart the original containers
-Make sure the original containers, mounts and configuration are intact. This won’t create missing containers. If you see `STOP · .deploy.lock`, wait for the other task to finish. For interruption markers, [check the instructions above](#readonly-db-check).
+Verify that all original containers, mounts, and settings are intact—this command won’t recreate missing containers. If it prints `STOP · .deploy.lock`, wait for the other task to finish; for interruption markers, follow the [guidance above](#readonly-db-check).
 
 <<< @/.vitepress/snippets/backup-start.sh
+
 :::
 
-**Renewing?** Keep the site stopped. If you’re unsure of the outcome, [check whether the change took effect](/en/hosting/renewal#interrupted).
+**In the middle of a certificate renewal?** Stay offline while checking; if anything looks uncertain, [verify whether the database already switched generations](/en/hosting/renewal#interrupted), then pick your branch:
 
-- **Original containers, renewal hasn’t started** — Continue with the [renewal tool](/en/hosting/renewal#rotate) or the [manual command](/en/hosting/renewal#manual), whichever you started with.
-- **Original containers, database switched to the new generation and old private key removed** — Check and [back up the new generation](/en/hosting/renewal#restart). Once you have that backup, [start the original containers](/en/hosting/renewal#resume).
-- **Some or all original containers missing.** Go to [isolated recovery](#missing). If the restore is complete and verified, the database has switched and the old private key is gone, [check the new generation](#after-issuance).
+- **Original containers present, renewal hasn’t started** — Return to the [renewal tool](/en/hosting/renewal#rotate) or [manual command](/en/hosting/renewal#manual) and pick up where you left off.
+- **Original containers present, database switched to the new generation, old private key removed** — Verify and [back up the new generation](/en/hosting/renewal#restart); once that backup is safe, [start the original containers](/en/hosting/renewal#resume).
+- **Some or all original containers missing** — Switch to [isolated recovery](#missing). Once the restore is complete and verified, the database has switched, and the old private key is gone, continue at [check the new generation](#after-issuance).
 
 ### 3. Update two image references {#images}
 
-The change to the [top-level Compose file](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) between these two versions is the LiveKit image. Preserve your hostname, IP, mounts and certificates. Edit these two entries.
+Between these two releases, the only change in the [top-level Compose file](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml) is the LiveKit image tag. Keep your hostname, IP, mounts, and certificates untouched and edit just these two lines:
 
 | File | Updated setting |
 | --- | --- |
 | `.env` | `CHIRP_IMAGE=docker.io/youzifeile/chirp-server:2027.1.1.B1-beta` |
 | `livekit` in `compose.yaml` | `image: docker.io/livekit/livekit-server:v1.14.1` |
 
-The next check uses the local images so you won’t need the registry while the site is down. Verify the Chirp digest and version. Compare every target image name and ID with the list you recorded earlier. **Continue only if they all match and the last line says `OK`.**
+The next check runs strictly against local images so you aren’t hitting a registry during downtime. It re-verifies the Chirp digest and version and lists each target image name and ID for comparison against the notes you took before stopping. **Proceed only when every line matches and the final line prints `OK`.**
 
 <<< @/.vitepress/snippets/upgrade-check.sh
 
-If the check fails and you haven’t run `up` yet, you can restore the original `.env` and `compose.yaml`. Confirm all original containers and mounts are intact, no markers are present and renewal hasn’t started. [Restart and test the original containers as after a backup](#readonly-db-check).
+If the check fails and you haven’t run `up` yet, backing out is clean: restore the original `.env` and `compose.yaml`, confirm all original containers and mounts are intact with no markers and no renewal started, and [restart and test the original containers just as after a backup](#readonly-db-check).
 
-If you replaced an individually mounted file like `livekit.keys`, add `--force-recreate` after `up` so both containers reload the mount. Keep the old and new copies from serving at the same time.
+If you also swapped out a single-file bind mount such as `livekit.keys`, add `--force-recreate` after `up` so both containers pick up the new inode. Never allow old and new instances to serve at the same time.
 
 <<< @/.vitepress/snippets/upgrade-up.sh
 
 ### 4. Test and reopen {#reopen}
 
-1. When the services are ready, check the [versions, mounts and public manifest](/en/hosting/verification#compare-discovery). [Get the invite again](/en/hosting/verification#invite). It should be identical. A proxy using a container name must resolve its new address.
-2. Sign back in on the original admin device. [Gateway startup](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go) clears previous logins, unclaimed pairing data and active transfers. Registered devices remain on the account.
-3. **End maintenance manually** if it’s active. [Test a call and file transfer with two accounts](/en/hosting/verification#first-room) before restoring public access and resuming deployments.
+1. Wait for the services to come up, verify [versions, mounts, and the public manifest](/en/hosting/verification#compare-discovery), and [generate the invite again](/en/hosting/verification#invite)—it must match your previous invite character for character. If your proxy routes by container name, make sure it resolved the new container address.
+2. Sign back in on your original admin device. [Gateway startup](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go) intentionally clears old sessions, unclaimed pairing data, and in-flight transfers, while keeping all registered devices on the account.
+3. If maintenance mode is still on, **end maintenance manually**, then [test a call and file transfer with two accounts](/en/hosting/verification#first-room) before restoring public access and resuming automated deployments.
 
-If the update fails, check `docker compose -p chirp -f compose.yaml ps -a` and the [startup logs](/en/hosting/troubleshooting#logs). Restore an earlier image and configuration only if they still support the current database, keys and clients. Keep new authorizations and revocations intact.
+If the upgrade fails to come up, inspect `docker compose -p chirp -f compose.yaml ps -a` and the [startup logs](/en/hosting/troubleshooting#logs). Only roll back to an earlier image and configuration if they remain compatible with the current database, keys, and clients—never overwrite newer authorizations or revocations created during testing with an older database copy.
 
 ## Interrupted setup or renewal {#interrupted-ops}
 
 ### Setup stopped the first time {#interrupted}
 
-The [setup script](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh) writes into `.initializing/` and moves the files in stages. Even if startup failed, the backup may already be in place.
+To avoid leaving half-written state in place, the [setup script](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh) stages everything under `.initializing/` and moves files into place in two steps—so even after an error, your site and root backup may already exist on disk:
 
 | File | Temporary location | Final location |
 | --- | --- | --- |
@@ -131,30 +136,32 @@ The [setup script](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/site.sh)
 | Root backup | `.initializing/backup/server-root.chirproot` | `root-backup/server-root.chirproot` |
 | Database and keys | `.initializing/data/` | `data/`, moved last |
 
-Use `docker ps --no-trunc` to confirm that the one-off setup container has exited. Preserve all these directories and secure the root backup and password. If the database is still in staging, change `cd /data/chirp` to `cd /data/chirp/.initializing` in the [read-only check](#readonly-db-check) so it inspects both the database and the matching keys.
+Run `docker ps --no-trunc` to make sure the one-off setup container has exited, preserve all of these directories, and secure the root backup and password right away. If the database is still sitting in staging, copy the [read-only check](#readonly-db-check) and change `cd /data/chirp` to `cd /data/chirp/.initializing` so it inspects the staged database together with its matching keys.
 
-- **Generation 1 exists.** Treat setup as committed. Match the database, root backup, online keys, media credentials and permissions to this site before moving anything. If staging and final paths each have data, stop and identify both sets. Avoid overwrites. Don’t run `init` again. Once you have verified a single setup attempt, put the handoff files in place first. The handoff directory and the two files should belong to root with modes `0700` and `0600` respectively. Then move the whole staged `data/` directory only if its final path doesn’t exist. If an empty directory is in the way, first verify it is empty, not a mount or symlink, and remove only the empty directory with `rmdir`. Moving into an existing directory can leave you with `data/data/`.
-  1. Account for everything left in `.initializing/`, then move it to a private location outside the deployment. Even an empty staging directory blocks the launcher.
-  2. [Secure the root backup](/en/hosting/#backup). If logs have no directory yet, run `install -d -m 0700 -o 65532 -g 65532 log` in the deployment directory.
-  3. Keep the endpoint isolated and [start the site](#start-restored). For a fresh site, [get an invite and activate the first admin](/en/hosting/verification#invite).
-- **No instance record.** Check mounts first. Only start over in a fresh directory after proving this was an unused site and isolating everything from the attempt. For an existing site, [look for a consistent copy](#restore).
+From there, follow whichever branch matches what you find:
 
-[Manual setup](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) reads and checks the password before opening the database. It writes the root backup and media credentials before the instance transaction commits. A single file on disk cannot tell you whether setup finished.
+- **Generation 1 exists.** Setup committed, so treat it as a live site. Match the database, root backup, online keys, media credentials, and permissions before moving anything; if both staging and final paths contain data, stop and identify both sets rather than overwriting anything, and don’t run `init` again. Once you confirm a single initialization run, move the handoff files into place first (root-owned, `0700` for the directory and `0600` for both files), then move the entire staged `data/` directory **only if the destination path doesn’t exist**. If an empty directory sits in the way, confirm it is genuinely empty and neither a mount nor a symlink before removing just that empty directory with `rmdir`, otherwise moving into an existing directory nests it as `data/data/`.
+  1. Account for everything remaining in `.initializing/` and move the directory to a private spot outside the deployment—even an empty `.initializing/` blocks the launcher.
+  2. [Secure the root backup](/en/hosting/#backup), and if `log/` doesn’t exist yet, run `install -d -m 0700 -o 65532 -g 65532 log` in the deployment directory.
+  3. Keep the public endpoint isolated and [start the site](#start-restored); for a brand-new site, finish by [getting an invite and activating the first admin](/en/hosting/verification#invite).
+- **No instance record.** Check disk mounts first. Only isolate the attempt’s files and start fresh in a truly empty directory after proving the site was never used; if this was an existing site, [locate a consistent backup](#restore) instead.
+
+Keep in mind that [manual setup](https://github.com/YouZiFeiLe/Chirp/blob/main/cmd/chirp/main.go) reads and validates the password before opening the database, and writes the root backup and media credentials before the instance transaction commits—so seeing one file on disk never tells you by itself whether setup completed.
 
 ### Annual renewal stopped partway through {#rotate-online-key}
 
-Stay offline. Check whether the database already selected the new generation, then compare the directories and issuance records. [Find your next step by stage](/en/hosting/renewal#interrupted) or read the [normal renewal procedure](/en/hosting/renewal).
+Stay offline, check whether the database already moved to the new generation, and compare the key directories and issuance records before picking your next move in the [interruption guide](/en/hosting/renewal#interrupted). For standard renewals, see [annual renewal](/en/hosting/renewal).
 
 ## Move or restore the site {#restore}
 
-**Planned move.** Notify members and pause deployments and automatic restarts. Verify the mounts, [stop `app` on the old server](#stop) and stop all other writers. Then [make and verify a final backup](#backup-and-check). Skip the restart for routine backups. Keep the original site offline so the same identity can’t accept writes on two servers.
+**Planned move.** Notify members and pause automated deployments and auto-restarts. Verify mounts, [stop `app` on the old server](#stop) along with every other writer, and [make and verify one final backup](#backup-and-check)—skipping the routine-backup restart step so the old server stays offline permanently and two hosts can never accept writes under the same site identity.
 
-**Recovering after a failure?** Isolate the old server and make sure it can’t restart automatically. Preserve the damaged site and locate the last verified backup and off-server issuance records.
+**Recovering after a failure?** Isolate the damaged server first and make sure it can’t auto-restart if power or storage flickers back. Preserve the failed host’s files, then pull out your last verified backup and off-server issuance records.
 
-On an isolated destination with no public access, check the source and checksums. Unpack into a new private directory, leaving the original untouched.
+On an isolated destination host with no public traffic, verify the backup’s provenance and checksums and unpack only into a fresh private directory, leaving any existing directories untouched.
 
 ::: details Rehearse extraction on an isolated Linux host
-As root, enter the trusted, decrypted backup directory and run this block. You’ll also need a `log/` directory for the real restore.
+As root, enter the decrypted backup directory and run the block below. Note that the archive omits the empty `log/` directory, so you’ll create it during the real restore.
 
 ```sh
 (
@@ -167,62 +174,63 @@ As root, enter the trusted, decrypted backup directory and run this block. You�
 )
 ```
 
-Use the printed directory in place of `/data/chirp` in the read-only check. Keep production clients away and leave signing disabled during the rehearsal.
+Substitute the printed directory for `/data/chirp` in the read-only database check to inspect the restored copy. Keep production clients disconnected and don’t sign any certificates during a rehearsal.
 :::
 
 ### Why a readable backup may be too old {#three-histories}
 
-You made a backup on Monday, revoked a lost phone on Tuesday and lost a disk on Wednesday. Monday’s database can pass every integrity check and still allow that phone to sign in. Verify three independent histories before serving the original site.
+Picture a classic disaster timeline: you take a clean backup on Monday, revoke a stolen phone on Tuesday, and lose a disk on Wednesday. Monday’s database looks spotless to SQLite—every integrity check will come back green—yet it has no idea Tuesday’s phone already had its credentials stripped. Rolling straight back would bring a revoked device back from the dead. Before you bring an old site back online, you have to verify three independent histories.
 
-The read-only script checks the instance and current delegation only. For a planned move, compare checksums of the latest stopped source database and any matching WAL with their copies. After a disaster, compare with independent records of the latest known state.
+The read-only script checks only the instance record and current delegation. During a planned migration, you can simply compare checksums between the cleanly stopped source database (plus any WAL) and the restored copy; after a real outage, you must reconcile each of these three histories against independent records of the latest known state:
 
 | What to verify | What to compare |
 | --- | --- |
-| [Online certificates](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) | Compare issuance records, generation and every delegation digest. If the original site may have issued generation 5, never issue another 5 from a generation 4 backup |
-| [Who can sign in](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/devices.go) | For each remaining account, compare `members.revision`, account root, activation, admin and ban status, devices, public keys and revocations. Across the whole site, compare pending requests and the complete set of digests in [`retired_identifiers`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql). Those digests no longer link to accounts. Equal counts can hide differences |
-| [Friend verification history](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/trust_store.go) | Compare `account_sync.version` and the entire `sealed` ciphertext per account. A recovery file has no sync progress. An older device may never have seen later changes |
+| [Online certificates](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/keys.go) | Match off-server issuance records, generation numbers, and every delegation digest. If the original server might already have issued generation 5, never issue another generation 5 from a generation 4 backup |
+| [Who can sign in](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/devices.go) | For every active account, verify `members.revision`, account root, activation, admin and ban state, devices, public keys, and revocations; across the whole site, compare pending requests and the full set of digests in [`retired_identifiers`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/schema.sql)—those digests no longer link to accounts, so matching row counts alone can hide real differences |
+| [Friend verification history](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/trust_store.go) | Compare `account_sync.version` and the complete `sealed` ciphertext per account. Personal recovery files carry no sync progress, and an older device may never have seen later verification changes |
 
-**If all three match**, restore the database, settings, keys and proxy files to the deployment directory. Keep the original public HTTPS address. If the IP changed, update DNS and the media address. Restore ownership and permissions and [prepare the log directory](/en/hosting/operations#paths). Both `app` and LiveKit must read the same `livekit.keys`.
+**Only when all three histories check out** should you restore the matching database, settings, keys, and proxy configuration into the target deployment directory. Keep the original public HTTPS address (updating DNS and the media IP if the server moved), restore ownership and permissions, [prepare the log directory](/en/hosting/operations#paths), and ensure `app` and LiveKit read the exact same `livekit.keys`.
 
-**If history is incomplete or the same version has conflicting contents**, stay isolated and look for a newer consistent copy. If you cannot establish the old site’s state, [start a separate site](/en/hosting/) at a new address. Invite, approve and verify people again. Devices that already trust the old site will reject a different identity at the same host and port.
+**If any gap remains—or two copies of the same version disagree**—stay isolated and look for a newer consistent copy. If you genuinely cannot prove the old site’s final state, [launch a fresh site](/en/hosting/) at a new address and re-invite, re-approve, and re-verify everyone; devices that already trust the old site will refuse a different identity suddenly answering on the same host and port.
 
 ### If some or all containers are missing {#missing}
 
-**Only the log directory is missing?** If all containers and site data are intact, check for missing mounts, disks and symlinks. If necessary, [create the log directory](#start-restored). Run only that directory command, then [recheck the original site](/en/hosting/renewal#inventory).
+**Is `log/` the only thing missing while every container and data directory is intact?** Rule out missing mounts, detached disks, and stray symlinks first; if you genuinely only need the directory, [create `log/`](#start-restored) using just that directory command and then [re-run the site inventory](/en/hosting/renewal#inventory).
 
-If part of the stack is missing, preserve the remaining containers. `start` won’t create missing services and the renewal command below refuses a project with any containers. Don’t delete the remaining ones to pass a check.
+When containers themselves are missing, leave the remaining stack untouched. `start` cannot recreate missing services, and the containerless renewal command below refuses any project that still has containers—so never delete surviving containers just to get past a check:
 
-1. Isolate the original host, pause deployments and stop all writes. The standard backup script checks both `app` and `livekit`. If either is missing, independently snapshot the settings, database and sidecars, keys and mounts at the same point in time. Locate any missing originals.
-2. [Check the backup and all three histories](#three-histories). Keep the site offline if you can’t establish which copy is current.
-3. Restore a complete copy on **a separate, isolated host** without containers for this project. Keep the original offline and work only on the restored copy.
+1. Isolate the original host, pause automated deployments, and stop all writes. Because the standard backup script checks both `app` and `livekit`, capture an independent point-in-time snapshot of settings, database and sidecar files, keys, and mounts instead, and track down any missing originals.
+2. [Verify the backup and all three histories](#three-histories), staying offline whenever you can’t prove which copy is newest.
+3. Restore a complete copy on **a separate, isolated host** with no existing containers for this project, leaving the original host offline and performing all remaining steps on the restored copy.
 
 ### When the original containers are gone {#without-container}
 
-Check the full issuance and recovery history first. For `.initializing`, follow [interrupted setup](#interrupted). For `.renew-incomplete`, unexpected key directories or old private keys, [check the last rotation](/en/hosting/renewal#interrupted). Preserve all evidence. Resolve the interruption before starting or signing.
+Verify the full issuance and recovery history first: follow [interrupted setup](#interrupted) for `.initializing`, or [interrupted renewal](/en/hosting/renewal#interrupted) for `.renew-incomplete`, unexpected key directories, or leftover retired private keys. Preserve all evidence and clear any interruption before signing or starting.
 
-On **the restored host that will sign the certificate**, run `date -u` and compare it with a trusted UTC clock. Correct any drift before [checking the expiry date](/en/hosting/renewal#dates). **If the certificate is valid and all files are present, skip signing and [start the site](#start-restored).** An expired site needs renewal first. With all original containers still present, follow [offline renewal](/en/hosting/renewal#unavailable). Without it, neither `docker compose -p chirp -f compose.yaml start` nor the normal renewal helper can work.
+On **the restored host that will perform signing**, compare `date -u` with a trusted UTC clock and fix any drift before [checking expiry dates](/en/hosting/renewal#dates). **If the online certificate is still valid and all files are intact, skip signing and go straight to [starting the site](#start-restored).** An expired site must renew first: if all original containers still exist, use [offline renewal](/en/hosting/renewal#unavailable); once those containers are gone, neither `docker compose -p chirp -f compose.yaml start` nor the standard renewal helper can run, so use the containerless path below.
 
 ::: details Verified Beta restores that need a new certificate
-Use this only for a complete `2027.1.1.B1-beta` quick setup. Isolate the original host. Make sure no containers or other processes use the restored files. Keep a trusted, unmodified backup and work on a restored copy under `/data/chirp`. Verify the identity, root backup and issuance history. The next generation must exceed every generation that might have escaped. The command cannot skip ahead.
+Use this only for a complete `2027.1.1.B1-beta` quick setup where the original host is isolated and no containers or other processes touch the restored files. Keep an unmodified trusted backup safe and work on the restored copy under `/data/chirp`. Verify site identity, root backup, and issuance history first—the new generation must be strictly higher than any generation that might have escaped, and the command cannot skip numbers.
 
-Have the verified Beta image available locally. Check that `docker compose -p chirp -f compose.yaml ps -aq` prints nothing. Mount a separate drive at `/mnt/offline` and give UID 65532 read-only access to a controlled temporary copy of `server-root.chirproot`. Keep the original offline. This block checks the image digest and uses the local image ID to sign once, without the original container. Enter the password only on a trusted host.
+Have the verified Beta image ready locally and confirm `docker compose -p chirp -f compose.yaml ps -aq` prints nothing. Mount a separate medium at `/mnt/offline` with a controlled temporary copy of `server-root.chirproot` readable only by UID 65532 (keep the offline original separate). The block below verifies the image digest and signs once using the local image ID, without needing the deleted container; enter the unlock password only on a host you trust.
 
-If you see `STOP · .deploy.lock`, wait for the other task to finish. [Check whether it already issued the certificate](/en/hosting/renewal#interrupted) before considering a retry.
+If you see `STOP · .deploy.lock`, wait for the other task to finish and [check whether it already issued the certificate](/en/hosting/renewal#interrupted) before considering a retry.
 
 <<< @/.vitepress/snippets/rotate-restore.sh
+
 :::
 
 #### Check the new generation {#after-issuance}
 
-Unmount the medium after exit. [Check the database](#readonly-db-check) for exactly one generation increase. Only the current generation should hold `online.key`. Verify and record the delegation digest and dates. If anything failed, [check the commit status first](/en/hosting/renewal#interrupted). On success, while still offline, save a new backup of `.env`, Compose, scripts, all of `data/` and image records. Use a separate snapshot or manual archive because the earlier backup script needs an existing container.
+Unmount the offline medium as soon as the container exits, then [inspect the database read-only](#readonly-db-check) to confirm the generation advanced by exactly one and only the current generation holds `online.key`. Verify and record the new delegation digest and validity dates; if anything failed, [check commit status first](/en/hosting/renewal#interrupted). Once confirmed—and while still offline—take a fresh backup of `.env`, Compose, scripts, all of `data/`, and image records via an independent snapshot or manual archive, since the standard backup script requires existing containers.
 
 
 ### Start in isolation {#start-restored}
 
-Work in the **restore directory on the isolated destination**. Check mounts, permissions, images and ports. If the quick setup is missing `log/`, run `install -d -m 0700 -o 65532 -g 65532 log` there. Have all matching images ready and run the next block in the same directory.
+Stay in the **restore directory on your isolated destination host** and verify mounts, permissions, images, and ports. If the quick-setup directory is missing `log/`, create it there with `install -d -m 0700 -o 65532 -g 65532 log`. Once every matching image is ready, bring the stack up:
 
-If you see `STOP · .deploy.lock`, wait for the other task to finish. For an interruption marker, stay isolated and [check what happened](#interrupted-ops).
+If you see `STOP · .deploy.lock`, wait for the other task to finish; if you encounter an interruption marker, stay isolated and [check what happened](#interrupted-ops).
 
 <<< @/.vitepress/snippets/restore-up.sh
 
-For a restored site, [test before reopening](#reopen). Only one instance should serve traffic.
+Run the full [acceptance checklist](#reopen) on the restored site, and ensure only one instance ever serves live traffic.

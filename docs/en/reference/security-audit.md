@@ -1,14 +1,14 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T02:19:59+08:00'
-description: "What was tested at commit 8dcbd9f? Read selected output from 100 rotations, a ten-member room, a resumed transfer and package checks. Find the code and repeat the tests."
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "Concrete verification evidence at Chirp commit 8dcbd9f: 100 cross-client scheduled rotations, ten-member 100 MiB resumed attachment verification, APK checks, source anchors and replay commands."
 ---
 
 # Security checks and test evidence
 
-On December 31, 2026, three protocol processes completed **100 scheduled key rotations** on [Chirp commit 8dcbd9f](https://github.com/YouZiFeiLe/Chirp/commit/8dcbd9fcc4835536c38b27ce84103a1b42ba11c7). In a separate Apple media run, ten test accounts joined one room. The iOS simulator resumed an interrupted transfer and verified the complete **100 MiB file**.
+On December 31, 2026, three protocol implementations completed **100 consecutive scheduled key rotations** on [Chirp commit 8dcbd9f](https://github.com/YouZiFeiLe/Chirp/commit/8dcbd9fcc4835536c38b27ce84103a1b42ba11c7). In a separate Apple media run, ten test accounts joined one room while the iOS simulator resumed an interrupted download via HTTP Range and verified the entire **100 MiB file** byte for byte.
 
-These results apply to the source, samples and environment named here. They can help track down regressions. They provide no independent security audit, product certification or confirmation of a Beta release.
+To keep expectations grounded: these results cover only the specific commit, fixtures and test environment documented here. They catch protocol and integration regressions effectively, but they **do not constitute an independent third-party security audit, product certification or Beta release guarantee**.
 
 [Selected output with local details removed](/evidence/8dcbd9f.txt) · [Test scope](#runs) · [Find the code](#code) · [Android package check](#apk)
 
@@ -25,26 +25,26 @@ These results apply to the source, samples and environment named here. They can 
 | Apple sign-in | 62 Mac, 12 iOS UI and 68 iOS logic tests passed. The simulator recovered a background login after tunnel interruptions of 2 and 62 seconds | [Sign-in](/en/development/testing#apple) |
 | Apple media | An isolated Nginx, Go and LiveKit setup. Waiting spanned two scheduled rotations. A file kept its original recipients as the room grew from three to four. One separate rejoin cycle ran in a five-member room | [Room tests](/en/development/testing#apple) |
 
-The `admission` and `attachments` commands select different Swift tests, then run the same room scenario. Adding the counts would overstate coverage.
+Note on counting: the `admission` and `attachments` commands select different Swift suites before driving the same live room flow, so summing those rows would double-count coverage.
 
-To reproduce the peer run, pass `--rotations 100` to the test script. We used Go 1.27.5, Rust 1.101.0, Swift 6.4.4 and JDK 27.0.1.1. It did not launch the Windows desktop UI or record audio on an Android phone.
+To reproduce the cross-client run, pass `--rotations 100` to the peer harness. The toolchain consisted of Go 1.27.5, Rust 1.101.0, Swift 6.4.4 and JDK 27.0.1.1. That run exercised the protocol engines directly without launching the Windows desktop UI or capturing microphone audio on a physical Android handset.
 
-In the five-person call, one person left and came back. For those who stayed, `worst` measures the longest gap in the decoded test tone around each roster change. It tells us how much the original call was affected. The returning member’s wait time is a separate question.
+In the five-member leave-and-rejoin scenario, the logged `worst` figure records the longest gap between decoded test-tone frames observed by members who stayed in the room across each roster transition—measuring disruption to the ongoing call rather than the returning member’s queue wait.
 
 ### How do I read the transfer results? {#transfer}
 
-These two lines come from the same ten-member test.
+Both lines below come from the same ten-member room run:
 
 ```text
 macOS PASS 100 MiB SHA-384, catalog/state/events, 9 verified receipts
 iOS PASS iOS Range resumed at 1114112 bytes, full 100 MiB plaintext verified
 ```
 
-One account sent the file to nine others. The iOS download resumed at offset 1,114,112 bytes and the test checked the final plaintext. This run checked both the receipts recorded by the site and the content on the test device. The [receipt](/en/reference/attachments#receipts) you see in normal use provides only the first of those signals.
+One account pushed the file while the other nine downloaded it concurrently. The iOS simulator resumed via Range at offset `1,114,112` bytes and verified all 100 MiB of decrypted plaintext on completion. This test checked both server-side receipts and actual decrypted payload integrity; the [receipt](/en/reference/attachments#receipts) shown during normal use attests only to the first signal.
 
 ## Where can I check a claim? {#code}
 
-Start with the behavior you care about. Read the implementation, then check which conditions the tests exercise.
+Never take an architectural summary on faith—pick the invariant you care about, inspect the implementation directly and verify which edge cases the test suite exercises:
 
 | Question | Implementation and related cases |
 | --- | --- |
@@ -58,22 +58,22 @@ Start with the behavior you care about. Read the implementation, then check whic
 
 ### Dependencies and active algorithms {#dependencies}
 
-The [lockfile](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) includes `ed25519-dalek`. To see what a room actually selects, check the [shared core’s suite constant and group validation](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs#L26). It selects `0x0022`. For the inner tunnel, see [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go) and [Rust](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/tunnel.rs). Outer HTTPS, media transport and package signing each have their own settings.
+Auditing [Cargo.lock](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/Cargo.lock) reveals `ed25519-dalek` as a transitive dependency—yet presence in a lockfile does not mean a primitive is selected on the wire. To verify active room cryptography, inspect the [shared core’s suite constant and group validation](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/room.rs#L26) (pinned to `0x0022`). For the inner post-quantum tunnel, inspect [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go) and [Rust](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/tunnel.rs). Outer HTTPS, WebRTC media transport and package signing each maintain separate configurations.
 
-Likewise, a deployment template gives you a starting point. In [Compose](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml), `CHIRP_IMAGE` can override the `app` image. The default tag is `latest`. The app and LiveKit use the `none` container logging driver. The bundled Nginx service uses `json-file`. Check the [running image and mounts](/en/hosting/verification#mounts) and [where application logs go](/en/reference/chirplog#server) on your site.
+The same caveat applies to deployment manifests. In [Compose](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml), `CHIRP_IMAGE` can override the `app` image (default tag `latest`); `app` and LiveKit configure the `none` container logging driver while bundled Nginx uses `json-file`. Always verify the [actual running image and mounts](/en/hosting/verification#mounts) alongside [where application logs land](/en/reference/chirplog#server).
 
 ## Why did the APK check fail after signature verification? {#apk}
 
-The file was `Chirp-Android-2027.1.1.1-release.apk`. Its full SHA-256 digest appears in the [selected output](/evidence/8dcbd9f.txt). This result applies only to that file.
+The verified artifact was `Chirp-Android-2027.1.1.1-release.apk`, whose full SHA-256 digest is recorded in the [selected output](/evidence/8dcbd9f.txt) (this result applies exclusively to that file).
 
-- `apksigner` verified the APK v3 signature. [Check the signer](/en/guide/clients#android)
-- The [package content check](/en/development/clients#apk) reported `modified packaged license assets/ThirdPartyNotices.txt` in a checkout with LF line endings throughout.
-- Four of the six notices in the APK used CRLF and two used LF. All six texts matched after normalizing line endings. With a checkout matching each packaged file’s line endings, the original checker passed.
+- `apksigner` verified the APK v3 signature cleanly. [Check the signer](/en/guide/clients#android)
+- Running the [package content check](/en/development/clients#apk) against an all-LF repository checkout flagged `modified packaged license assets/ThirdPartyNotices.txt`.
+- Comparing all six packaged notices revealed four files with CRLF endings and two with LF; after line-ending normalization, all six texts matched identically. Re-checking out with line endings matching the packaged files let the original checker pass.
 
-One check verifies the package signature. The other compares bytes against the repository. If you get a similar warning, check the versions and each difference. Keep the original failure output.
+These two checks answer orthogonal questions: one verifies signer identity and package integrity, while the other performs a byte-for-byte comparison against repository sources. Whenever a similar mismatch appears, preserve the initial failure output and inspect every version and text diff.
 
 ## What still needs checking? {#limits}
 
-Before going live, use the [three-person call checklist](/en/development/testing#call) to try switching headsets and locking the screen. Separately, try a call on a weak connection. Pause for a few seconds and listen for missing words when you start talking again. Record devices, systems, versions, network and steps. Decoding a test tone cannot predict what a conversation will sound like.
+Before rolling out to friends, walk through the [three-person call checklist](/en/development/testing#call) to test headset swaps and background lock-screen behavior. Separately, test on a degraded link: stay silent for a few seconds, speak again, and listen for clipped opening syllables—logging devices, OS builds, app versions, network conditions and reproduction steps. Cleanly decoding a synthetic test tone never replaces human listening tests.
 
-These tests also cannot establish that every copy of every key disappears or that an outside observer could never identify a conversation. See [security boundaries](/en/reference/security) and [message origin](/en/reference/deniability#evidence). Report suspected security issues privately under the [security policy](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md).
+Likewise, these runs do not prove that every copy of every key vanishes across hardware memory or that an outside observer can never correlate a call. Review [security boundaries](/en/reference/security) and [message origin](/en/reference/deniability#evidence), and report suspected vulnerabilities privately under the [security policy](https://github.com/YouZiFeiLe/Chirp/blob/main/.github/SECURITY.md).

@@ -36,8 +36,8 @@ const hops = computed(() => [
       </div>
     </dl>
     <template #note>
-      {{ en ? 'One block per copy. With continuous transmission, the server sends an extra' : '每格代表一份。假设这一路一直在发包，服务器下行增加' }}
-      {{ rate }} × 30 × 3,600 × {{ count }} ÷ 1,000,000 = <strong>{{ (mb * count).toFixed(1) }} MB</strong>{{ en ? '. Original audio, transport headers, retransmissions and signaling are extra.' : '。原始音频、网络头部、重传和信令另算。' }}
+      {{ en ? 'Each bar segment represents one copy. Under continuous transmission, LiveKit forwards an extra' : '每一格代表一份副本。假设该路语音持续发包，LiveKit 服务器下行将额外多出' }}
+      {{ rate }} × 30 × 3,600 × {{ count }} ÷ 1,000,000 = <strong>{{ (mb * count).toFixed(1) }} MB</strong>{{ en ? ' downstream—excluding the encoded audio itself, transport headers, retransmissions, and signaling.' : '；原始音频数据、传输层头部、重传与信令开销另计。' }}
     </template>
   </DiagramPanel>
 </template>

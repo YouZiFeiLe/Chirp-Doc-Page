@@ -10,13 +10,13 @@ const actions = computed(() => en.value
   ? ['Remove from room', 'Ban phone', 'Ban account']
   : ['移出房间', '封禁手机', '封禁账号'])
 const results = computed(() => en.value ? [
-  'Only this visit ends. Robin can request to join again, even on the same phone.',
-  'That phone identity is permanently revoked. Robin can sign in on the registered Mac. Devices paired through the phone keep their own access.',
-  'Robin loses access on every device and can no longer recover this account. There is no unban action.',
+  'Only the current room visit ends—Robin can still request to rejoin right away, even from the same phone.',
+  'Only that phone’s device identity is permanently revoked. Robin can still sign in on the registered Mac, and any devices previously paired through the phone keep their own access.',
+  'Robin loses access across every device and can no longer recover this account. Account bans are permanent and cannot be undone.',
 ] : [
-  '这次通话结束。林一仍能用同一台手机重新申请入房。',
-  '这台手机的设备身份永久失效。林一仍能用已登记的 Mac 登录。曾通过手机配对的设备也保留各自的资格。',
-  '林一在所有设备上都不能再用这个账号，也不能再申请恢复。目前没有解封入口。',
+  '仅结束这一次通话，林一依然可以用同一台手机随时重新申请入房。',
+  '仅这台手机的设备身份永久失效；林一仍可使用已登记的 Mac 正常登录，此前经由该手机配对过的其他设备也各自保留权限。',
+  '林一在所有设备上都会立即失去访问权限，且无法再申请恢复该账号。封禁账号为永久操作，目前不提供解封入口。',
 ])
 const nodes = computed(() => [
   { icon: CircleUserRound, label: en.value ? 'Account' : '账号', revoked: choice.value === 2 },

@@ -4,54 +4,55 @@
 
 # Chirp 知识库
 
-想和朋友聊一会儿？先[看看 Mac 和 iPhone 上的房间](https://chirp.youzifeile.com/guide/gallery)。如果已经收到邀请，可以直接从[第一通电话](https://chirp.youzifeile.com/guide/first-call)开始。
+想先看看 Chirp 长什么样？可以直接逛逛 [Mac 与 iPhone 实机图集](https://chirp.youzifeile.com/guide/gallery)。如果朋友已经发来邀请链接，顺着[第一通电话指南](https://chirp.youzifeile.com/guide/first-call)几步就能进房开聊。
 
 | 我想…… | 从这里开始 |
 | --- | --- |
-| 自己开一个站点 | [用 Docker 建站](https://chirp.youzifeile.com/hosting/) · [开通首位管理员](https://chirp.youzifeile.com/hosting/verification#bootstrap) |
-| 邀请朋友 | [取邀请链接和二维码](https://chirp.youzifeile.com/hosting/verification#invite) · [批准注册](https://chirp.youzifeile.com/hosting/admin-console#approval) |
-| 维护已有站点 | [每年换证](https://chirp.youzifeile.com/hosting/renewal) · [升级与备份](https://chirp.youzifeile.com/hosting/maintenance) · [排错](https://chirp.youzifeile.com/hosting/troubleshooting) |
-| 看懂一个设计 | [语音、文字和文件走哪条路](https://chirp.youzifeile.com/#inside) · [设计选择与取舍](https://chirp.youzifeile.com/reference/decisions) |
-| 让自己的 AI 帮忙查 | [复制首页提示词](https://chirp.youzifeile.com/#ask-ai) · [纯文本目录](https://chirp.youzifeile.com/llms.txt) |
+| 自己搭建一座站点 | [用 Docker 快速部署](https://chirp.youzifeile.com/hosting/) · [开通首位管理员](https://chirp.youzifeile.com/hosting/verification#bootstrap) |
+| 邀请朋友加入 | [生成邀请链接与二维码](https://chirp.youzifeile.com/hosting/verification#invite) · [审批新成员](https://chirp.youzifeile.com/hosting/admin-console#approval) |
+| 维护已有站点 | [每年更换在线证书](https://chirp.youzifeile.com/hosting/renewal) · [升级、备份与迁机](https://chirp.youzifeile.com/hosting/maintenance) · [服务器排错](https://chirp.youzifeile.com/hosting/troubleshooting) |
+| 看懂底层加密与架构 | [技术架构一图读懂](https://chirp.youzifeile.com/#inside) · [设计选择与取舍](https://chirp.youzifeile.com/reference/decisions) |
+| 让自己的 AI 帮忙检索 | [复制首页 AI 提示词](https://chirp.youzifeile.com/#ask-ai) · [纯文本目录（llms.txt）](https://chirp.youzifeile.com/llms.txt) |
+| 查阅合规与使用条款 | [合规与法律声明](https://chirp.youzifeile.com/compliance) · [隐私与分发](https://chirp.youzifeile.com/privacy) |
 
 ## 在本机预览知识库
 
-这里存放中英文文档、截图和交互图解。要运行 Chirp 服务器，请用上方的建站指南。
+本仓库收录 Chirp 的中英文文档、客户端截图与交互式原理图；如果你想部署 Chirp 服务端本身，请直接使用上方的建站指南。
 
-在仓库根目录使用 [Node.js 22](.nvmrc) 和 npm。第一次先装依赖，再启动 VitePress，打开终端显示的地址。
+在仓库根目录使用 [Node.js 22](.nvmrc) 与 npm，先安装依赖，再启动 VitePress 开发服务，打开终端打印的本地地址即可预览：
 
 ```sh
 npm ci
 npm run dev
 ```
 
-提交前构建一次。构建会检查站内链接、锚点、时间、搜索结果和部署示例。通过后可以预览生成的静态站。
+提交改动前务必跑一遍完整构建，它会自动校验全站链接、双语章节锚点、时间戳、本地搜索结果以及部署命令中的版本与摘要：
 
 ```sh
 npm run build
 npm run preview
 ```
 
-[Cloudflare Pages 配置](wrangler.jsonc)使用仓库根目录，构建命令为 `npm run build`，输出目录为 `docs/.vitepress/dist`。
+[Cloudflare Pages 配置](wrangler.jsonc)以仓库根目录为工作目录，构建命令为 `npm run build`，静态产物输出至 `docs/.vitepress/dist`。
 
-## 修改一页文档
+## 维护与修订文档
 
-1. 一起改 [中文](docs/) 和 [英文](docs/en/) 的对应页面。两边的小节用同一个标识，例如 `{#invite}`，这样切换语言后还能读到同一段。保留 `createdAt`，把 `updatedAt` 更新为带时区的实际修改时间。
-2. 新增页面时更新[双语导航](docs/.vitepress/navigation.ts)。首页、搜索和[纯文本目录](docs/.vitepress/knowledge.ts)共用[常用操作链接](docs/.vitepress/shortcuts.mjs)。
-3. 两种语言共用的命令放在 [snippets](docs/.vitepress/snippets/)。[交互组件](docs/.vitepress/theme/components/)也共用一份。请同时查看宽屏和手机上的浅色、深色效果。
+1. 修改文档时请同步更新[中文版](docs/)与[英文版](docs/en/)。对应小节必须使用相同的显式锚点（如 `{#invite}`），确保读者切换语言后仍停留在同一段落；保留 `createdAt`，并将 `updatedAt` 更新为带时区的实际修改时间。
+2. 新增页面时同步维护[双语导航](docs/.vitepress/navigation.ts)。首页、搜索推荐与[纯文本目录](docs/.vitepress/knowledge.ts)共用[常用操作入口](docs/.vitepress/shortcuts.mjs)。
+3. 双语共用的命令片段放在 [snippets](docs/.vitepress/snippets/)，交互组件统一维护在 [components](docs/.vitepress/theme/components/)。改动后建议兼顾宽屏与移动端、浅色与深色模式的显示效果。
 
-## 核对产品版本
+## 核对产品源码与镜像版本
 
-[upstream.json](upstream.json) 把文档依据的源码提交 `revision`、该提交的 `snapshot` 版本和最近核实的 GitHub Release `release` 分开记录。准备新版说明时先更新源码、核对日期、镜像摘要和[更新日志](docs/changelog/)。等 [GitHub 确实发布](https://github.com/YouZiFeiLe/Chirp/releases)后再改 `release`。
+[upstream.json](upstream.json) 将文档依据的源码提交（`revision`）、对应版本快照（`snapshot`）与最近确认发布的 GitHub Release（`release`）分开登记。筹备新版本文档时，先更新源码引用、核对日期、镜像摘要和[更新日志](docs/changelog/)，等 [GitHub Release 正式发布](https://github.com/YouZiFeiLe/Chirp/releases)后再更新 `release`。
 
 ```sh
 npm run check:source
 npm run check:registry
 ```
 
-- `check:source` 从 GitHub 读取指定提交，核对各端错误提示、接口路径与大小限制、部署文件和示例。已有这份源码时，可用 `CHIRP_SOURCE_DIR=/path/to/Chirp npm run check:source` 离线检查。请使用原始文件，换行符转换也会改变校验值。
-- `check:registry` 单独访问 Docker Hub，比较镜像标签、平台和摘要。如果不一致，先查明镜像来源及变更原因。
-- 更新错误提示时，运行 `npm run sync:errors`，检查[错误提示表](docs/.vitepress/data/errors.json)的差异。再跑一次 `npm run check:source`，以免首次检查在错误表处提前中止，漏掉后面的接口和部署文件。接口字段、操作顺序和截图仍需对照代码与实际客户端逐项复核。最后重新构建。
+- `check:source` 会直接拉取 GitHub 上锁定的提交，自动比对各端错误提示、隧道接口与大小限制、部署模板及命令片段。手头已有本地源码副本时，可以通过 `CHIRP_SOURCE_DIR=/path/to/Chirp npm run check:source` 离线核对（请保持原始换行符，换行转换会改变文件校验值）。
+- `check:registry` 会独立查询 Docker Hub，校验镜像标签、架构平台和摘要；一旦发现非预期变化，务必先查明来源再更新记录。
+- 客户端错误文案变动后，先执行 `npm run sync:errors` 并检查[错误提示表](docs/.vitepress/data/errors.json)的差异，再重跑 `npm run check:source` 以免校验在错误表处提前中断而漏查后续的接口与部署文件。请求字段、操作路径与截图仍需结合代码和真实客户端逐项复核，最后重新执行 `npm run build`。
 
 首页使用的 [OpenAI 标志](https://openai.com/brand/)归 OpenAI 所有。
 

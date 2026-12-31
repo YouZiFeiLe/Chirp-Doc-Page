@@ -73,7 +73,9 @@ onBeforeUnmount(reset)
         </svg>
         <div class="words">
           <h2 id="ask-ai" tabindex="-1">{{ en ? 'Ask your AI about Chirp' : '让 AI 帮我查' }}</h2>
-          <p>{{ en ? 'Paste into an AI with web access, then ask your question.' : '粘贴给能联网的 AI，再提问。' }}</p>
+          <p>{{ en
+            ? 'Copy this prompt into any web-enabled AI assistant, add your question below it, and let it pull directly from these docs and the Chirp source repo.'
+            : '复制这段提示词发给支持联网的 AI（ChatGPT、Gemini、Claude 等），再附上你的问题，它会直接检索本知识库与源码仓库为你作答。' }}</p>
         </div>
       </div>
       <div class="controls">

@@ -19,7 +19,8 @@ const notes = computed(() => withBase((en.value ? '/en' : '') + upstream.notes))
   <div v-if="!note || note === upstream.snapshot" class="source-edition">
     <span class="state">
       <a v-if="overview" :href="notes">{{ upstream.snapshot }}</a>
-      <strong>{{ released ? (en ? 'Published on GitHub' : 'GitHub 已发布') : (en ? 'GitHub release pending' : 'GitHub Release 待发布') }}</strong>
+      <a v-if="released" :href="releaseUrl"><strong>{{ en ? 'Published on GitHub' : 'GitHub 已发布' }}</strong></a>
+      <strong v-else>{{ en ? 'GitHub release pending' : 'GitHub Release 待发布' }}</strong>
     </span>
     <span v-if="!released">{{ en ? 'Latest release' : '上次发布' }} <a :href="releaseUrl">{{ upstream.release }}</a></span>
     <span class="source">

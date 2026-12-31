@@ -17,6 +17,8 @@ import E2eeAuditChainDiagram from './components/E2eeAuditChainDiagram.vue'
 import DeviceTrustTreeDiagram from './components/DeviceTrustTreeDiagram.vue'
 import AdminSessionCascadeDiagram from './components/AdminSessionCascadeDiagram.vue'
 import HomeArchitectureShowcase from './components/HomeArchitectureShowcase.vue'
+import RoomRelayDiagram from './components/RoomRelayDiagram.vue'
+import ComplianceBanner from './components/ComplianceBanner.vue'
 import RoomSecurityAndRotationDiagram from './components/RoomSecurityAndRotationDiagram.vue'
 import CodeCopy from './components/CodeCopy.vue'
 import ClientShot from './components/ClientShot.vue'
@@ -50,6 +52,8 @@ export default {
     app.component('CodeCopy', CodeCopy)
     app.component('ClientShot', ClientShot)
     app.component('HomeArchitectureShowcase', HomeArchitectureShowcase)
+    app.component('RoomRelayDiagram', RoomRelayDiagram)
+    app.component('ComplianceBanner', ComplianceBanner)
     app.component('RoomSecurityAndRotationDiagram', RoomSecurityAndRotationDiagram)
     app.component('NetworkTopologyDiagram', NetworkTopologyDiagram)
     app.component('PqTunnelDiagram', PqTunnelDiagram)

@@ -1,7 +1,7 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T02:06:39+08:00'
-description: "一句话如何抵达对方的设备？沿着聊天和语音两条路径，看懂 Nginx、Go 和 LiveKit 的分工，找出能登录却听不到声音的原因。"
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "剖析 Chirp V6 的三路分层架构：外层 HTTPS 与内层纯后量子 TLS 1.3 隧道的职责边界、Go 网关与 LiveKit SFU 的流量分工，以及全链路零降级约束。"
 ---
 
 <script setup>
@@ -10,40 +10,40 @@ import ArchitectureMap from '../.vitepress/theme/components/ArchitectureMap.vue'
 
 # 从客户端到服务器
 
-你在房间里打了三个字，**「门口见」**。小满看得到，站点管理员能看到吗？
+当你在房间里敲下「**门口见**」三个字，小满的屏幕亮了，但站在机房另一头的站点管理员能读到吗？
 
-如果管理员也在房间里，收到了这条消息，那当然能。只靠运行服务器，他能知道谁在房里、什么时候有流量，却读不到这三个字。试着在图里切换视角，看看每一站收到的东西。
+只要管理员本身就在房间里并接收到了这一轮的组密钥，他当然读得到；但如果他仅仅拥有服务器控制权，所能观测到的边界就止步于「谁进了哪间房、何时有数据包流过」——明文从未离开过参与通话的终端设备。点击下方示意图切换观察视角，直观核对每一跳节点所见的数据形态。
 
 <ArchitectureMap />
 
-图中省略了回程的反向代理。两台设备分别连到站点，各有一条隧道。**隧道在 Go 服务结束，房间内容的加密一直延伸到收件人的设备。** 这也解释了为什么服务器能检查房间密码、处理申请和封禁，却不能从数据库里调出一段聊天记录。
+为保持视图清晰，图中省去了回程反向代理。实际上，每台终端都与站点维持一条独立隧道：**传输层加密在 Go 网关终止，房间内所有的语音、聊天与文件密文则一直穿透到收件人终端才解封。** 正因这两层边界彻底解耦，服务端既能校验房间密码、调度准入审批与封禁策略，又无法从数据库里翻出任何一段可读的对话历史。
 
 ## 能登录，为什么还会没声音？ {#routes}
 
-用同一台机器部署，几种流量也会分开走。下面以自备 Nginx 的默认端口为例。选择「语音」，看看哪一段不经过反代。
+即便整套服务端部署在同一台宿主机上，控制信令、大文件与实时语音也沿着三条截然不同的网络路径分流。下图以自备 Nginx 反代的默认端口为例；切换至「语音」视角，可以一眼看出哪一段媒体流彻底绕开了反代。
 
 <NetworkTopologyDiagram />
 
-- **登录、聊天和入房协商**共用 `443/TCP` 上的隧道。宿主机 Nginx 可把连接转给 `127.0.0.1:18115` 的 Go 服务。用[配套 HTTPS 容器](/hosting/http-01)时，反代从容器网络访问 `app:18115`。
-- **发文件**时，设备在隧道里申请传输并领票。服务器按预留时已正式入房的成员确定收件人，请求里没有可选的收件人名单。设备通过外层 HTTPS 单独传[加密文件块](/reference/attachments#path)，每块密文最多 1 MiB。反代能看到块路径、请求头和传输量。不要记录带票据的请求头。
-- **说话**时，设备把已经加密的音频交给 LiveKit，由它向订阅者转发。这样的媒体服务器叫 SFU。五个人通话，发言者不用分别给四个人建立直连。代价是每台设备都得能连到这个转发点。
+- **登录、聊天与入房协商**全部复用 `443/TCP` 内的后量子隧道。宿主机自备 Nginx 时，连接转发至 `127.0.0.1:18115` 的 Go 服务；采用[配套 HTTPS 容器](/hosting/http-01)时，反代则经由容器内部网络直连 `app:18115`。
+- **附件传输**采用「控制面领票、数据面分流」的设计：终端先在隧道内申请预留并换取单次票据，服务端直接锁定预留瞬间**已正式入房**的设备名单（请求体本身不接受客户端自报收件人）。随后终端经外层 HTTPS 独立上传或拉取[加密文件块](/reference/attachments#path)，单块密文上限 1 MiB。外层反代可以看到块路径、请求头与字节规模，因此切勿在反代日志中记录含票据的请求头。
+- **实时语音**直接发往作为 SFU（选择性转发单元）的 LiveKit，由它把同一份加密载荷扇出给订阅者。五人通话时，发言者无需分别建立四条点对点连接来成倍消耗上行带宽；代价则是每台终端都必须能直达该媒体转发节点。
 
-[默认编排](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml)让 LiveKit 直接收发 `7882/UDP`，没有启用 TCP 备用通道或 TURN 中继。如果所有人都能登录却都听不到声音，先核对[媒体地址、端口和防火墙](/hosting/operations#ports)。只在某个网络下无声，可以换网络对照，再查[声音与设备](/guide/audio-and-profile)。
+[默认编排](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml)让 LiveKit 直接收发 `7882/UDP`，未启用 TCP 回退通道或 TURN 中继。若全员登录顺畅却集体无声，优先排查[媒体地址、端口与防火墙策略](/hosting/operations#ports)；若仅在特定网络环境下静默，先切换网络对照，再核对[声音与设备](/guide/audio-and-profile)。
 
 ## 已经有 HTTPS，为什么还要一条隧道？ {#pq-tunnel}
 
-HTTPS 帮助设备确认自己连到了正确的域名。站点还要回答另一个问题，**这个域名后面的服务，还是邀请我加入的那一座吗？** 管理员可以换外层证书、改反代，设备仍应认得原来的站点根。
+外层 HTTPS 好比挂号信封，确认你没寄错大楼（域名）；内层纯后量子 TLS 1.3 隧道才是装在里面的「**钛合金防篡改保险箱**」，只有大楼里的 Go 网关握有对应钥匙——哪怕中间换了反代或外层证书，客户端依然只认刻在站点根里的那枚身份印记。
 
 <PqTunnelDiagram />
 
-1. **从连接码开始。** 设备记住公开地址 `origin`、32 字节站点编号 `sid` 和根公钥的 SHA-384 指纹 `root`。发现请求不跟随重定向。响应里的 `root` 是原始公钥，设备据此核对指纹和根证书，再检查根签署的委托、在线密钥签署的清单、期限及本机记住的代次下限。[站点身份与换证](/reference/identity-and-pki)
-2. **升级到 WebSocket。** 客户端发出 `GET /v6/tunnel`。[Nginx](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml#L177) 转发升级请求，[Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L231) 接受后，双方开始传输二进制消息。
-3. **在里面握手。** 客户端的 [rustls](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/tunnel.rs#L224) 核对 [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L87) 在这次握手里真正出示的证书，包括主机名、在线公钥和签名。握手后双方以 `EXPORTER-Chirp-v6-binding` 和确定性 CBOR 编码的 `[sid, origin]` 导出 48 字节。激活、登录和本人删号的挑战证明都用到它。断线重连后要重新取挑战。[通道绑定](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L251) · [登录证明](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/login.go)
-4. **先声明协议，再做业务。** 新隧道的首条请求必须是 `POST /session/profile`。设备发出声明 `chirp-room-security-v1` 的 32 字节 CBOR 数据，核对原样回显后才继续。遇到 `409` 时，先查[首包示例与错误分支](/reference/api#profile)。
+1. **以站点连接码锚定信任根。** 连接码写入公开地址 `origin`、32 字节站点编号 `sid` 与站点根公钥的 SHA-384 指纹 `root`。发现接口严格禁止跟随 HTTP 重定向；响应携带完整的 `root` 原始公钥，客户端先校验指纹与根证书，再沿信任链逐级核验根签发的委托、在线密钥签署的清单、有效期以及本机持久化的代次下限。[站点身份与换证](/reference/identity-and-pki)
+2. **协议升级为二进制 WebSocket。** 客户端发起 `GET /v6/tunnel`，经 [Nginx](https://github.com/YouZiFeiLe/Chirp/blob/main/compose.yaml#L177) 透传并由 [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L231) 接受升级后，双方将此连接作为纯二进制字节流载体。
+3. **执行内层纯后量子握手与通道绑定。** 客户端的 [rustls](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/tunnel.rs#L224) 直接校验 [Go](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L87) 在本次握手中实时出示的证书、主机名、在线公钥与签名。握手落定后，双方基于 `EXPORTER-Chirp-v6-binding` 与确定性 CBOR 编码的 `[sid, origin]` 导出 48 字节通道绑定值；账号激活、登录与本人删号的挑战证明全部锚定于此，断线重连必须重新申领挑战。[通道绑定](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpserver/tunnel.go#L251) · [登录证明](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/login.go)
+4. **先宣誓协议档位，再放行业务流。** 新隧道上的首个应用请求强制为 `POST /session/profile`。客户端提交声明 `chirp-room-security-v1` 的 32 字节 CBOR 载荷，必须校验服务端原样回显后方可继续。若收到 `409`，请对照[首包示例与错误分支](/reference/api#profile)排查。
 
 ### 对接客户端时的硬性条件 {#limits}
 
-内层只接受一组 [TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) 参数。版本、密钥交换组、签名算法、密码套件和应用协议各报一项。加上备用项也会被拒绝。
+内层隧道推行**零降级单选策略**（singleton offer）：[TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) 握手中的协议版本、密钥交换组、签名算法、密码套件与 ALPN 各只允许报出唯一一项；哪怕在列表末尾附带一个经典回退项，也会被服务端当场拒之门外。
 
 | 项目 | 要求 |
 | --- | --- |
@@ -55,9 +55,9 @@ HTTPS 帮助设备确认自己连到了正确的域名。站点还要回答另�
 
 ## 大厅有空位，为什么还要等？ {#streams}
 
-大厅显示的是刚才那一刻的快照。你和小满同时点进最后一个空位，只有服务器完成预留时才知道谁占到了它。每间房共 **10 个名额，候场也算在内**。占到位也不等于已经拿到了这轮通话的密钥。
+大厅视图呈现的是上一刻的状态快照。若两位成员同时点击最后一个空位，最终归属只有在服务端原子化提交预留记录时才尘埃落定。每间房严格限定 **10 个名额，候场者同样计入配额**；即便成功占位，也不意味着终端已经拿到当前通话轮次的加密材料。
 
-设备先核对授权和已知身份。符合条件的新人可以自动排队建组，无需先和每个人手动核对短码。准备期间，原成员在当前许可有效时仍能交谈。切到新一轮后，新人才会收到之后发出的内容。许可失效时，客户端会暂停相应收发。[房间换钥过程](/reference/e2ee-v6#rotation)
+在真正进入通话前，终端会先交叉核对站点授权与本机已知身份。资格无误的新成员会自动排队触发新一轮建组，无需先与房内全员手动对完短码才能入座。新轮准备期间，原成员只要当前许可尚未过期即可照常交谈；待切换决定落地，新成员才会接收到此后发出的语音与聊天。一旦许可失效，客户端立即暂停受影响方向的收发。[房间换钥过程](/reference/e2ee-v6#rotation)
 
 | 沿同一条隧道发出的请求 | 能用它来决定什么 |
 | --- | --- |
@@ -67,7 +67,7 @@ HTTPS 帮助设备确认自己连到了正确的域名。站点还要回答另�
 | `/status/targets` 和 `/status` | 先完整读完一次有限目录，再逐台带新挑战查签名授权。出现在目录里也可能已被撤销 |
 | `/room/signal` | 正式入房后才用的双向媒体信令。这里传协商消息，声音另走 UDP |
 
-接口实现见[事件序列和信令格式](/reference/api#streams)与[房间协调器](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go)。
+接口细节请参阅[事件序列和信令格式](/reference/api#streams)与[房间协调器](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go)。
 
 ### 一次通话里有哪些编号？ {#ids}
 
@@ -75,16 +75,16 @@ HTTPS 帮助设备确认自己连到了正确的域名。站点还要回答另�
 | --- | --- |
 | 账号和设备 | [`/me`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/server.go) 返回 `account` 和 `device`，各 32 字节。给原账号添一台设备，新设备有独立的编号和证书指纹 |
 | 房间 | 大厅列表用 `room_id`，[申请入房](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/sessions.go)时传 `room`。改显示名不改编号。默认大厅是 `friends`。编号允许 1～64 个区分大小写的 ASCII 字母、数字、下划线或连字符 |
-| `session`、`entry_id` | 小满留在房里，你出去再进，场次不变，你的入房号会变。最后一位正式成员离开后，下一场另起编号 |
+| `session`、`entry_id` | 房内还有其他成员留守时，你退出再进，场次 `session` 不变，但会获得新的入房号 `entry_id`。最后一位正式成员离开后，下一场另起编号 |
 | `roster_revision`、`round` | 前者记录正式名单的变化，后者标识一次建组候选。相同成员例行换钥也会有新轮号 |
 | 媒体别名 | Go 为正式入房分配的临时 LiveKit 身份，离房后进入清理队列 |
 | `file_id`、`transfer_id` | `/files/ticket` 用字段 `id` 传设备生成的文件编号。块地址用服务端分配的传输编号 `transfer_id`，取块还需要票据 |
 
 ## 语音途中的两层保护 {#media-dtls-pq}
 
-正式入房后，[Go 网关](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go#L85)用临时别名签发[一分钟有效的入场凭证](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/room/service.go#L58)，自己连内网 `ws://livekit:7880/rtc/v1`。客户端拿不到这张签入凭证，也不用访问公网 `/rtc`。这一分钟限制的是使用凭证加入的时间，通话可以更长。
+成员正式入房后，[Go 网关](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/httpapi/signal.go#L85)为其临时媒体别名签发[一分钟有效的入场凭证](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/room/service.go#L58)，并由网关代连内网 `ws://livekit:7880/rtc/v1`。终端既拿不到这张凭证，也无需暴露公网 `/rtc` 入口；这一分钟仅约束凭证兑换入场的时效，通话本身不受此限。
 
-**设备到 LiveKit 这一段**使用 WebRTC。DTLS 为 SRTP 协商密钥。在支持的链路上，双方可以用 [DTLS 1.3](https://www.rfc-editor.org/rfc/rfc9147.html) 和混合组 `X25519MLKEM768`。LiveKit 1.14.1 [识别 SDK](https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/clientinfo.go#L128-L131) 后可在[应答时担任 DTLS 服务端](https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L465-L467)，在启用混合交换时[优先选用这个组](https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L397-L409)。
+**第一层：终端与 LiveKit 之间的传输保护。** WebRTC 通过 DTLS 为 SRTP 协商链路密钥。在两端支持的链路上，优先启用 [DTLS 1.3](https://www.rfc-editor.org/rfc/rfc9147.html) 与后量子混合密钥交换组 `X25519MLKEM768`。LiveKit 1.14.1 [识别客户端 SDK](https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/clientinfo.go#L128-L131) 后，可在[应答时担任 DTLS 服务端](https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L465-L467)，并在启用混合交换时[优先选用该组](https://github.com/livekit/livekit/blob/v1.14.1/pkg/rtc/transport.go#L397-L409)。
 
 | 客户端 | `Chirp-Media-SDK` 的值 | 媒体实现 |
 | --- | --- | --- |
@@ -92,13 +92,13 @@ HTTPS 帮助设备确认自己连到了正确的域名。站点还要回答另�
 | [Android](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/gradle/libs.versions.toml) | `android` → `ANDROID` | LiveKit Android 2.32.0，WebRTC 150.7871.10 |
 | [Windows](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/scripts/Prepare-LiveKit.py) | `windows` → `GO` | LiveKit Go 2.20.1，Pion DTLS 4.0.4 |
 
-这个可选请求头只说明客户端用的 SDK。它不授予权限，也不能证明某次连接实际选了哪个组。三端都允许普通 `X25519`，可以对照 [WebRTC 的默认顺序](https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/rtc_base/ssl_stream_adapter.cc#L151-L179) 和 [Windows 的兼容性测试](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/rtc_test.go#L150)。
+这项可选请求头仅用于声明客户端所用的媒体栈，本身不赋予任何权限，也不等同于某次握手实际落地的密钥组证明。三端均允许在必要时回落至经典 `X25519`，具体策略可对照 [WebRTC 默认优先级](https://github.com/webrtc-sdk/webrtc/blob/45da21b2e48019b9b7c4ef158e73aad7cfb7793e/rtc_base/ssl_stream_adapter.cc#L151-L179)与 [Windows 兼容性测试](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/rtc_test.go#L150)。
 
-**从发言者到听众这一段**还有一层独立保护。声音在设备上编码后就按帧加密，接收端验证通过才解码播放。LiveKit 能看到包长和 [Opus 的第一个字节](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/frame.rs#L28)，但语音主体仍是密文。这个首字节也参与认证。详见[逐帧保护](/reference/e2ee-v6#per-frame-voice)。
+**第二层：发言者到听众之间的端到端保护。** 音频在终端完成 Opus 编码后即刻按帧独立加密，接收端须验签解密双双通过才交付解码器。LiveKit 仅能看到包长与 [Opus 首字节](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/frame.rs#L28)（用于路由与基础帧解析），语音主体全程为密文，且该首字节同样纳入附加认证数据（AAD）校验。详见[逐帧语音保护](/reference/e2ee-v6#per-frame-voice)。
 
 ## 重启之后留下什么？ {#storage}
 
-重启前先通知房里的人保存需要的文件。重新开站后，原来的成员和房间还在，通话、未领取的配对和进行中的传输却不能接着用。已经登记的设备仍会保留。若重启时碰巧正在配对，请[先看新机有没有保存成功](/guide/devices#interrupted)。
+计划重启前，请先提醒房内成员另存所需文件。服务重新拉起后，已注册成员、登记设备和房间配置完好如初，但进行中的通话、尚未领取的配对交付以及传输中的文件均会清零重来。若重启恰好打断了设备配对，请[先核对新机是否已保存身份](/guide/devices#interrupted)。
 
 | 位置 | 保存的内容 |
 | --- | --- |
@@ -108,12 +108,12 @@ HTTPS 帮助设备确认自己连到了正确的域名。站点还要回答另�
 | `log/` | Go 的日志与数据目录分开，默认保留当天和前六天。反代、宿主机的日志另算 |
 | Go 进程内存 | 登录挑战、管理确认、核验中继、建组状态、短期事件队列、单次票据。站点没有持久聊天记录 |
 
-[SQLite](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/store.go) 启用 WAL、外键和 `secure_delete`，只接受空库或结构匹配的 `user_version = 102`。复制运行中的单个主库文件可能漏掉 WAL 里的写入。删除账号也无法追溯清除此前的备份。[停机与备份](/hosting/maintenance#backup-and-check) · [目录清单](/hosting/operations#paths)
+[SQLite](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/store.go) 启用了 WAL 日志、外键约束与 `secure_delete`，仅接受空库或架构严格匹配的 `user_version = 102`。直接拷贝运行中的主库文件极易遗漏 WAL 中的未落盘事务；同样，删除账号也无法追溯抹除此前做过的历史备份。[停机与备份](/hosting/maintenance#backup-and-check) · [目录清单](/hosting/operations#paths)
 
-服务进程独占数据目录。对外处理请求前，[`ResetRuntime`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go) 在同一事务里清理上一轮运行留下的登录、配对交付和传输。另一台机器只拿到数据库，也接不过内存里的通话。生成邀请不会触发这次重置。
+Go 进程对数据目录持有独占锁。对外放行流量前，[`ResetRuntime`](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/store/instance.go) 会在单一事务内清理上一轮生命周期残留的活跃登录、配对交付与文件传输状态——因此把数据库拷到另一台机器也无法接管内存里的通话现场。离线生成邀请码不会触发此重置。
 
 ## 还有哪些连接不经过站点？ {#other-connections}
 
-[Apple](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/NetworkClock.swift)、[Android](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/NetworkClock.kt) 和 [Windows](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/network_time.go) 还会经 `123/UDP` 向 `time.windows.com`、`ntp.aliyun.com` 和 `time.cloudflare.com` 核对时间。客户端不会替你修改系统时钟。时差超过 2 秒或无法完成检查时，请核对设备时间和网络。
+[Apple](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/Shared/NetworkClock.swift)、[Android](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/android/app/src/main/kotlin/cn/youzifeile/chirp/data/NetworkClock.kt) 与 [Windows](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/windows/engine/network_time.go) 终端还会经 `123/UDP` 向 `time.windows.com`、`ntp.aliyun.com` 和 `time.cloudflare.com` 校准网络时间，防止本机时钟漂移导致证书与授权快照误判。客户端绝不修改系统时钟；若偏差超过 2 秒或校时失败，请排查设备时钟与网络连通性。
 
-macOS 官网版、Windows 和 Android 可通过独立的 HTTPS 请求访问下载站 `getchirp.youzifeile.com/api/releases` 检查更新。Apple 商店版通过商店更新。详见[更新检查与隐私](/privacy#updates)。
+macOS 官网直装版、Windows 与 Android 客户端还会发起独立的 HTTPS 请求访问 `getchirp.youzifeile.com/api/releases` 检查版本更新；Apple 商店版则完全交由商店渠道分发。详见[更新检查与隐私](/privacy#updates)。

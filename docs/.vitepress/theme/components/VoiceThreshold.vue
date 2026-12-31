@@ -18,24 +18,24 @@ const number = (db: number) => String(db).replace('-', '−')
 const result = computed(() => {
   const [fan, quiet, normal] = examples
   if (threshold.value <= fan.level) return en.value
-    ? 'Even the fan can trigger the mic. Move right until the fan falls below the line.'
-    : '连风扇声都能触发了。往右调一点，让风扇声够不到虚线。'
+    ? 'At this level, even steady fan noise triggers the mic. Slide right until the fan sits safely below the line.'
+    : '这个位置连持续的风扇声都会开麦。试着往右拉一点，让风扇声落到虚线左侧。'
   if (threshold.value <= quiet.level) return en.value
-    ? 'Here, soft speech reaches the line and the fan doesn’t. Actual levels depend on your mic, distance and noise reduction.'
-    : '这个例子里，轻声说话就能触发，风扇声还差一点。换了麦克风、距离或降噪设置，合适的数值也会变。'
+    ? 'Soft speech crosses the line while the fan stays below it. Real-world levels will vary with your microphone, distance, and noise reduction.'
+    : '在这里，轻声说话刚好能越过虚线，风扇声则被挡在外面。实际通话中，合适的位置会随麦克风、距离和降噪设置而变化。'
   if (threshold.value <= normal.level) return en.value
-    ? 'Quiet speech falls short. Try moving the line to −50 dBFS to pick up the softer voice.'
-    : '轻声说话还没到虚线。试着调到 −50 dBFS，看看能不能让小声说话的人也被听见。'
+    ? 'Quiet speech doesn’t quite reach the threshold here. Try sliding left to −50 dBFS to see softer voices come through.'
+    : '现在轻声说话还够不到虚线。试着往左调到 −50 dBFS，看看小声发言能不能顺利触发。'
   return en.value
-    ? 'Even a normal voice falls short in this example. Move left to make activation more sensitive.'
-    : '连正常交谈都没能触发。往左调，让声音更容易传出去。'
+    ? 'Even normal conversation stays below the line at this setting. Slide left to make voice activation more sensitive.'
+    : '这个阈值偏高，连正常交谈都无法触发。往左调低一点，让麦克风更容易感应到人声。'
 })
 </script>
 
 <template>
   <DiagramPanel :title="en ? 'Which sounds would start transmission?' : '调一调阈值，哪些声音能传出去？'" :note="result">
     <div class="example-disclaimer">
-      {{ en ? 'Sample levels only. This demo won’t use your mic or change your settings.' : '只用三个示例音量。拖动或重置都不会开麦，也不会改变应用设置。' }}
+      {{ en ? 'Illustrative sample levels only—moving this slider won’t access your microphone or change app settings.' : '此处仅使用三组示例音量；拖动滑块或点击重置都不会开启麦克风，也不会改动应用设置。' }}
     </div>
     <label class="threshold">
       <span>{{ en ? 'Activation threshold' : '激活阈值' }} <strong>{{ number(threshold) }} dBFS</strong></span>

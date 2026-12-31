@@ -15,13 +15,13 @@ const people = computed(() => [
     status: step.value === 0 ? (en.value ? 'Waiting' : '还在候场') : (en.value ? 'Joined later' : '后来才加入') },
 ])
 const note = computed(() => (en.value ? [
-  'Pip is in the room when you reserve the file and send its description. Sal is waiting. Only Pip is a recipient.',
-  'Sal has joined. New messages can reach both people. The old file is still reserved for Pip’s original entry.',
-  'Pip leaves before downloading and returns with a new entry. Neither current entry can fetch this file. Check who’s here before sending another copy.',
+  'When you reserve the attachment and send its encrypted description, Pip is already in the room while Sal is still waiting—so only Pip’s entry is included in the recipient list.',
+  'Sal has now joined and will receive any new messages, but the earlier attachment remains locked to the original recipient list—only Pip’s existing entry can fetch it.',
+  'Pip leaves before downloading and rejoins under a new room entry. Neither active entry matches the original snapshot, so neither can fetch the file—check the current roster before sending another copy.',
 ] : [
-  '预留并发出文件描述时，小满在房里，海盐还在候场。这次只有小满是收件人。',
-  '海盐进房了。现在发的新消息两人都能收到。刚才那份文件依然只有小满能领。',
-  '小满还没下载就离开，又重新进来。两人现在的入房号都不在原名单上。要再发一份，请先看看此刻房里有谁。',
+  '预留文件并发出加密描述时，小满已在房内而海盐仍在候场，因此这份文件的收件名单只锁定了小满。',
+  '海盐随后进房，此后发出的新消息两人都能收到；但先前那份文件仍沿用预留时的收件名单，依然只有小满的原入房记录能够下载。',
+  '小满未及下载便离开房间，随后以新的入房号重新加入。此刻两人的入房号都不在原收件名单内，均无法领取该文件；如需补发，请先确认当前在房成员。',
 ])[step.value])
 </script>
 

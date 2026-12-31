@@ -1,7 +1,7 @@
 ---
 createdAt: '2026-11-27T17:38:01+08:00'
-updatedAt: '2027-01-01T02:19:59+08:00'
-description: "What changed in Chirp, how to upgrade a site and where to find earlier release notes."
+updatedAt: '2027-01-01T03:30:00+08:00'
+description: "Follow Chirp’s release history from the first V6 beta onward, with upgrade steps, compatibility notes, and archived previews."
 ---
 
 <script setup>
@@ -16,22 +16,22 @@ import SourceEdition from '../../.vitepress/theme/components/SourceEdition.vue'
 
 [What changed in the first beta](/en/changelog/2027-01-01-b1-beta) · [Upgrade your site](/en/hosting/maintenance) · [Check available installers by platform](https://getchirp.youzifeile.com/)
 
-During beta we’ll aim to make fewer changes that require everyone to update together, migrate data or reconfigure a server. Check the upgrade notes for each version before installing it.
+With Chirp entering beta, we’re working to minimize breaking changes that force everyone to upgrade clients together, migrate databases, or rework server configs—though it’s still worth scanning each release’s upgrade notes before rolling it out.
 
-When registering on Mac, iPhone or iPad, pick one private folder for the recovery file and the plain-text password file. Store them separately afterwards. On the Windows sign-in screen, **Continue** switches you back to this PC and signs out the other device.
+Day-to-day flows are smoother too: registering on Mac, iPhone, or iPad now lets you pick a single private folder for both the recovery file and plain-text password file (store them separately afterward), and clicking **Continue** on the Windows sign-in screen hands the active session back to your PC while cleanly signing out the other device.
 
-**Check your mic before stepping away.** Locking your phone or closing Chirp to the Windows tray keeps your current mic setting. Mute first if you need privacy.
+**Keep an eye on your mic during calls.** Locking a phone or closing Chirp to the Windows system tray keeps an active microphone live—mute first before speaking privately nearby.
 
 ## Earlier V6 source previews {#earlier}
 
-Neither GitHub release included client installers.
+Neither of these GitHub releases shipped prebuilt client installers.
 
-- [2026.12.24.B1-alpha · Verify devices inside a room](/en/changelog/2026-12-24-v6-room-security) — Calls can keep going through a key change when the member list stays the same.
-- [2026.12.13 · The start of V6](/en/changelog/2026-12-13-v6) — A new design for site trust, device identity and the encryption of voice and chat.
+- [2026.12.24.B1-alpha · Verify devices inside a room](/en/changelog/2026-12-24-v6-room-security) — Voice calls continue seamlessly across scheduled key rotations whenever room membership stays unchanged.
+- [2026.12.13 · The start of V6](/en/changelog/2026-12-13-v6) — A ground-up redesign of site trust, device identity, and end-to-end encryption for voice and chat.
 
 ## Older releases in the archive {#archive}
 
-These entries describe the software as it worked at the time. For a new site, use the [current deployment guide](/en/hosting/).
+These entries preserve how Chirp worked at the time. For a fresh deployment, always follow the [current hosting guide](/en/hosting/).
 
 - [2026.12.6.B1-alpha · Maintenance, queues and call diagnostics](/en/changelog/2026-12-06-b1-alpha)
 - [2026.12.2.N5-alpha · Joining and microphone state](/en/changelog/2026-12-02-n5-alpha)
