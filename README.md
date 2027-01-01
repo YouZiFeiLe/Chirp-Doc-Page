@@ -19,7 +19,7 @@
 
 本仓库收录 Chirp 的中英文文档、客户端截图与交互式原理图；如果你想部署 Chirp 服务端本身，请直接使用上方的建站指南。
 
-在仓库根目录使用 [Node.js 22](.nvmrc) 与 npm，先安装依赖，再启动 VitePress 开发服务，打开终端打印的本地地址即可预览：
+项目默认使用 [Node.js 26 LTS](.nvmrc)，推荐搭配 npm 12。在仓库根目录运行以下命令，安装依赖并启动 VitePress 开发服务，然后打开终端显示的本地地址。
 
 ```sh
 npm ci
@@ -32,6 +32,8 @@ npm run dev
 npm run build
 npm run preview
 ```
+
+项目通过 [npm overrides](package.json) 为 VitePress 1.6.4 指定了 Vite 7 和 `@vitejs/plugin-vue` 6。使用 Vite 8 构建时，页面会缺少所需的 `.lean.js` 文件。
 
 [Cloudflare Pages 配置](wrangler.jsonc)以仓库根目录为工作目录，构建命令为 `npm run build`，静态产物输出至 `docs/.vitepress/dist`。
 

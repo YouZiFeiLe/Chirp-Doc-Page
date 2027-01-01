@@ -19,7 +19,7 @@ Want to see what Chirp looks like first? Browse the [Mac and iPhone app gallery]
 
 This repository houses the bilingual guides, screenshots, and interactive diagrams for Chirp. To run a Chirp server itself, follow the hosting guide above.
 
-With [Node.js 22](.nvmrc) and npm at the repository root, install dependencies and launch the VitePress dev server:
+We recommend [Node.js 26 LTS](.nvmrc) and npm 12 for local development. Run these commands from the repository root to install dependencies and start the VitePress dev server.
 
 ```sh
 npm ci
@@ -32,6 +32,8 @@ Always run a full build before committing. It verifies every internal link, bili
 npm run build
 npm run preview
 ```
+
+The [npm overrides](package.json) keep VitePress 1.6.4 on Vite 7 and `@vitejs/plugin-vue` 6. With Vite 8, the build omits the `.lean.js` files that pages need.
 
 The [Cloudflare Pages config](wrangler.jsonc) runs `npm run build` from the repository root and publishes `docs/.vitepress/dist`.
 
