@@ -61,8 +61,8 @@ const terms: Record<string, [zh: string, en: string]> = {
   'reference/chirpkey': ['chirpkey 站点根文件', 'chirpkey recovery kit'],
   'reference/attachments#resume': ['断点续传', 'resume file transfer'],
   'reference/formal-verification': [
-    '形式化验证 Kani TLA+ TLC 模型检测 证明 回执 棘轮 复验 ProVerif Miri 阶段五 共享核心',
-    'formal verification Kani TLA+ TLC model checking proofs receipt ratchet replay ProVerif Miri phase 5 shared core',
+    '形式化验证 Kani TLA+ TLC 模型检测 证明 回执 棘轮 复验 ProVerif Miri 阶段五 共享核心 签收 复核 缩短历史 反向检查 变异 CBMC ReceiptHistory',
+    'formal verification Kani TLA+ TLC model checking proofs receipt ratchet replay ProVerif Miri phase 5 shared core sign-off review shorten history negative control mutations CBMC ReceiptHistory',
   ],
   'reference/security-audit': ['安全审计 测试记录', 'security audit test results'],
   'reference/api': ['API 接口文档 路由表 ABI', 'API reference documentation route list ABI'],

@@ -13,12 +13,12 @@ const choices = computed(() => en.value
   : ['三层验证联动', '第一批 · 阶段 1–4', '第二批 · 阶段 5'])
 
 const notes = computed(() => en.value ? [
-  'Kani checks production Rust functions directly under #[cfg(kani)], TLC explores finite multi-step interleavings, and shared JSON traces keep model and code aligned step by step. Ordinary release builds exclude every proof, spec and replay file.',
-  'All four Batch 1 phases passed locally on macOS arm64 (commit dbbf315, 2027-01-01 UTC) and caught two real timing defects before release; independent protocol-maintainer review is still pending.',
+  'Kani checks production Rust functions directly under #[cfg(kani)], TLC explores finite multi-step interleavings, and shared JSON traces plus --mutations negative controls keep model and code aligned step by step. Ordinary release builds exclude every proof, spec and replay file.',
+  'All four Batch 1 phases are hardened, re-verified on macOS arm64 (commit 4c52973, 2027-01-02), and reviewed and signed off by the developer/protocol maintainer; wire protocol, C ABI and release build isolation remain unchanged.',
   'Batch 2 (Phase 5) breaks the rest of the shared core into 15 planned tasks across six tracks, adding ProVerif protocol models for pqKK/SAS and Miri memory checks for the C-FFI layer.',
 ] : [
-  'Kani 通过 #[cfg(kani)] 直接检验生产 Rust 函数，TLC 穷举有限配置下的多步交错，共享 JSON 轨迹把模型和真实代码步步锁在一起。普通发布构建完全不编入任何证明、规格或回放文件。',
-  '第一批次的四个阶段已于 2027-01-01 UTC 在 macOS arm64 上完成本机复验（对应提交 dbbf315），并真实拦下两处边界时序缺陷；协议规则仍待维护者独立复核。',
+  'Kani 通过 #[cfg(kani)] 直接检验生产 Rust 函数，TLC 穷举有限配置下的多步交错，共享 JSON 轨迹与 --mutations 反向检查把模型和真实代码步步锁在一起。普通发布构建完全不编入任何证明、规格或回放文件。',
+  '第一批次四个阶段已完成修复加固与 macOS arm64 本机复验（对应公开提交 4c52973，2027-01-02），并由开发者 / 协议维护者完成复核与签收；线协议、C ABI 与发布构建隔离均保持不变。',
   '第二批次（第五阶段）将剩余共享核心拆为 6 条主线共 15 项待实施任务，计划引入 ProVerif 验证 pqKK/SAS 握手协议，并用 Miri 核对 C-FFI 边界内存安全。',
 ])
 
@@ -28,28 +28,28 @@ const triadLayers = computed(() => {
     {
       icon: CodeXml,
       role: t('代码层 · Kani 符号验证', 'Code layer · Kani symbolic proofs'),
-      metric: t('40 / 40 入口 · 203 / 203 见证', '40 / 40 harnesses · 203 / 203 covers'),
+      metric: t('42 / 42 入口 · 234 / 234 见证', '42 / 42 harnesses · 234 / 234 covers'),
       detail: t(
-        '直接编译生产 Rust 函数，以 CaDiCaL 与 Z3 核对完整整数位宽、溢出与内存安全；12,608 / 12,708 项底层检查通过（余 100 项为已审查的库内不可达保护）。',
-        'Verifies production Rust functions directly with CaDiCaL and Z3 across full integer widths, overflow and memory safety; 12,608 / 12,708 checks passed (100 reviewed library-internal unreachable guards).',
+        '直接编译生产 Rust 函数，以 CaDiCaL 与 Z3 核对完整整数位宽、溢出与内存安全；14,288 / 14,395 项底层检查通过（余 107 项为已审查的库及工具内部不可达保护，77 项不支持操作防护全部通过）。',
+        'Verifies production Rust functions directly with CaDiCaL and Z3 across full integer widths, overflow and memory safety; 14,288 / 14,395 checks passed (107 reviewed library/tool-internal unreachable guards; all 77 unsupported-construct guards passed).',
       ),
     },
     {
       icon: Network,
       role: t('时序层 · TLA+ / TLC 模型检测', 'Ordering layer · TLA+ / TLC model checking'),
-      metric: t('11 / 11 配置 · 970,533 去重状态', '11 / 11 configs · 970,533 distinct states'),
+      metric: t('11 / 11 配置 · 1,962,901 去重状态', '11 / 11 configs · 1,962,901 distinct states'),
       detail: t(
-        '穷举延迟回包、并发回调、解绑、换轮、撤权与时钟跳变的交错顺序；所有队列清空，103 个路径见证齐全，并另用 -fp 1 复查指纹一致。',
-        'Explores delayed replies, concurrent callbacks, unbinding, rotation, revocation and clock jumps; all queues emptied with 103 path witnesses and matching -fp 1 cross-checks.',
+        '共生成 26,006,419 个状态，穷举延迟回包、并发回调、中途缩短许可、解绑、换轮、撤权与任意向后跳时；所有队列清空，124 个路径见证齐全，并另用 -fp 1 复查指纹一致。',
+        'Generated 26,006,419 states exploring delayed replies, concurrent callbacks, mid-flight permit shortening, unbinding, rotation, revocation and arbitrary forward clock jumps; all queues emptied with 124 path witnesses and matching -fp 1 cross-checks.',
       ),
     },
     {
       icon: FileCheck2,
-      role: t('对齐层 · 共享轨迹回放与自测', 'Alignment layer · Shared replay & self-tests'),
-      metric: t('81 / 81 回放 · 12 / 12 验收自测', '81 / 81 replays · 12 / 12 harness self-tests'),
+      role: t('对齐层 · 共享轨迹回放、变异检查与自测', 'Alignment layer · Shared replay, mutations & self-tests'),
+      metric: t('87 / 87 回放 · 14 自测 · 3 项变异检查', '87 / 87 replays · 14 self-tests · 3 mutation controls'),
       detail: t(
-        '同一份 JSON 轨迹同时驱动 TLC 模型与真实 Rust / C-FFI 代码，消除「模型对、代码偏」；全部库单测共 125 / 125 通过。',
-        'Identical JSON traces drive both TLC and real Rust / C-FFI calls so model and code cannot drift; all 125 / 125 Rust library unit tests pass.',
+        '同一份 JSON 轨迹同时驱动 TLC 模型与真实 Rust / C-FFI 代码，--mutations 在独立副本注入 3 项 V1 缓存/槽位变异核验断言敏感度；全库 131 / 131 项 Rust 单测通过。',
+        'Identical JSON traces drive both TLC and real Rust / C-FFI calls, while --mutations injects 3 isolated V1 cache/slot faults to confirm assertion sensitivity; all 131 / 131 Rust library unit tests pass.',
       ),
     },
   ]
@@ -62,32 +62,32 @@ const batch1Phases = computed(() => {
       num: '01',
       code: 'K1 · R1',
       title: t('报告序号、Nonce 与核验修订', 'Report counters, nonces & revisions'),
-      stats: t('7 Kani 入口 · 34 见证 · 无函数替代', '7 Kani harnesses · 34 covers · no stubs'),
-      badge: t('本机通过', 'Passed'),
+      stats: t('7 Kani 入口 · 39 见证 · 增减员与同人数换名单写回 · 无函数替代', '7 Kani harnesses · 39 covers · add/remove & roster-swap write-back · no stubs'),
+      badge: t('已签收', 'Signed off'),
       highlight: false,
     },
     {
       num: '02',
       code: 'P1',
       title: t('一次性票据、连续时钟与许可时限', 'One-shot tickets, clocks & permit bounds'),
-      stats: t('6 Kani 入口 · 37 见证 · 3 TLC 配置 · 8 条轨迹（65 步）', '6 Kani harnesses · 37 covers · 3 TLC configs · 8 traces (65 steps)'),
-      badge: t('本机通过', 'Passed'),
-      highlight: false,
+      stats: t('6 Kani 入口 · 38 见证 · 3 TLC 配置 · 12 条轨迹（97 步）· 修复短许可拒绝提前提交与到期授权清理', '6 Kani harnesses · 38 covers · 3 TLC configs · 12 traces (97 steps) · fixed rejected short-permit commit & expired-auth closure'),
+      badge: t('修复 + 签收', 'Fixed & signed off'),
+      highlight: true,
     },
     {
       num: '03',
       code: 'V1 · V2',
       title: t('16 层语音密钥树与提交前复查', '16-level voice key tree & pre-commit checks'),
-      stats: t('21 Kani 入口 · 83 见证 · 86 个共用用例 · 捕获并修复提前消费缺陷', '21 Kani harnesses · 83 covers · 86 shared cases · fixed premature consumption'),
-      badge: t('捕获缺陷 #1', 'Fixed bug #1'),
+      stats: t('21 Kani 入口 · 85 见证 · 86 个共用用例 · 3 项自动变异检查 · 修复最终采样提前消费', '21 Kani harnesses · 85 covers · 86 shared cases · 3 automated mutations · fixed premature leaf consumption'),
+      badge: t('修复 + 签收', 'Fixed & signed off'),
       highlight: true,
     },
     {
       num: '04',
       code: 'A1 · A2',
       title: t('原子换轮、交付回执与跨轮报告', 'Atomic rotation, delivery receipts & rollover'),
-      stats: t('6 Kani 入口 · 49 见证 · 7 TLC 配置 · 1,560 名单 / 29 切换 / 120 交付', '6 Kani harnesses · 49 covers · 7 TLC configs · 1,560 rosters / 29 switches / 120 handoffs'),
-      badge: t('捕获缺陷 #2', 'Fixed bug #2'),
+      stats: t('8 Kani 入口 · 72 见证 · 7 TLC 配置 · 1,560 名单 / 29 切换 / 126 交付 · 32 槽缩短历史与末序号清钥', '8 Kani harnesses · 72 covers · 7 TLC configs · 1,560 rosters / 29 switches / 126 handoffs · 32-slot shorten history & terminal key zeroing'),
+      badge: t('修复 + 签收', 'Fixed & signed off'),
       highlight: true,
     },
   ]

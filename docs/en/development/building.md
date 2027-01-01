@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T14:20:00+08:00'
+updatedAt: '2027-01-02T05:05:00+08:00'
 description: "Build the Chirp server from source, spin up an isolated loopback gateway, probe its endpoints, and pick the right Go, Rust, and SQLite tests for your change."
 ---
 
@@ -113,7 +113,7 @@ sh scripts/test-sqlite.sh local
 
 You can also run `sh scripts/test-sqlite.sh docker` to execute the [Dockerfile’s test stage](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile) if your machine can build and run `linux/amd64` containers. That stage covers the Go test suite and `vet`; run the Rust unit tests separately.
 
-**Whenever your change touches Rust verification reports, one-shot tickets, authorization, permit deadlines, the voice ratchet, round rotation, or frame delivery**, on trees carrying Batch 1 formal verification (from public [commit `dbbf315`](https://github.com/YouZiFeiLe/Chirp/commit/dbbf315264f16504692c45c0d33b8eb3cd21fe16) onward), also run `python3 verification/mls/verify.py` to execute Kani proofs, TLC model checks, and shared replays. Ordinary Cargo builds and the regressions above never compile `#[cfg(kani)]` proof modules; see [Formal verification](/en/reference/formal-verification#reproduce) for setup and SHA-256 fingerprint checks.
+**Whenever your change touches Rust verification reports, one-shot tickets, authorization, permit deadlines, the voice ratchet, round rotation, or frame delivery**, on trees carrying the signed-off Batch 1 formal verification suite (see public [commit `4c52973`](https://github.com/YouZiFeiLe/Chirp/commit/4c529730b1f5a548eb06b9aafcb9d4cf818163be)), also run `python3 verification/mls/verify.py` (optionally with `--mutations` for V1 mutation controls) and `python3 -B verification/mls/test-verify.py` to execute Kani proofs, TLC model checks, and shared replays. Ordinary Cargo builds and the regressions above never compile `#[cfg(kani)]` proof modules; see [Formal verification](/en/reference/formal-verification#reproduce) for setup and SHA-256 fingerprint checks.
 
 ### Reproducing one problem? {#focus}
 
@@ -138,6 +138,6 @@ sh scripts/go.sh test -race -count=1 -v \
 | Trust records, verification reports, and rotation clocks | [Room protocol fixtures](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6/testdata/room-security-v1) |
 | Cross-platform round-tripping of an attachment descriptor | [Attachment fixture](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor) and `TestAppleAttachmentVector` |
 | Voice frame ratchets and status packets | [Rust tests](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tests.rs) validate the [frame](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-ratchet-vectors.json) and [state fixtures](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-state-vectors.json), while the [Go sample check](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/voice_sample_test.go) validates fresh data generated from a ten-person room |
-| Shared core formal verification (Phases 1–4) | [TLA+ models, set spec, and shared JSON traces](https://github.com/YouZiFeiLe/Chirp/tree/dbbf315264f16504692c45c0d33b8eb3cd21fe16/verification/mls) drive both TLC and Rust control/frame replays; see [Formal verification](/en/reference/formal-verification) |
+| Shared core formal verification (Phases 1–4 · signed off) | [TLA+ models, set spec, and shared JSON traces](https://github.com/YouZiFeiLe/Chirp/tree/4c529730b1f5a548eb06b9aafcb9d4cf818163be/verification/mls) drive both TLC and Rust control/frame replays; see [Formal verification](/en/reference/formal-verification) |
 
 Next, head to [building the apps](/en/development/clients) or the [integration and listening test guide](/en/development/testing).

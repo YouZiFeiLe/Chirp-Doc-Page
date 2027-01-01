@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T14:20:00+08:00'
+updatedAt: '2027-01-02T05:05:00+08:00'
 description: "Chirp 提交 8dcbd9f 的端到端实测证据：三端 100 次定时换钥、十人房间 100 MiB 断点续传校验、APK 签名与内容核对记录，以及完整源码与复现入口。"
 ---
 
@@ -8,7 +8,7 @@ description: "Chirp 提交 8dcbd9f 的端到端实测证据：三端 100 次定�
 
 本页记录针对 [Chirp 提交 8dcbd9f](https://github.com/YouZiFeiLe/Chirp/commit/8dcbd9fcc4835536c38b27ce84103a1b42ba11c7) 的实机与自动化检验结果。2026 年 12 月 31 日，三端协议进程完成了连续 **100 次定时换钥**；在另一组 Apple 媒体联调中，十个测试账号同房并发运行，iOS 模拟器在传输中断后完成字节区间续传，并逐字节校验了完整的 **100 MiB 文件**。
 
-必须把话说明在前面：这些实测证据仅对所列提交、测试样本与运行环境成立。它们足以捕获协议与实现回归，但**不能替代独立第三方安全审计、合规认证或正式 Beta 发布担保**。若想进一步查阅针对共享 Rust 核心的数学证明、有限模型检测与两处时序缺陷修复（后续公开提交 [`dbbf315`](https://github.com/YouZiFeiLe/Chirp/commit/dbbf315264f16504692c45c0d33b8eb3cd21fe16)，Rust 库单测已从本页基线的 104 项扩充至 **125 项**），请前往[核心形式化验证](/reference/formal-verification)。
+必须把话说明在前面：这些实测证据仅对所列提交、测试样本与运行环境成立。它们足以捕获协议与实现回归，但**不能替代独立第三方安全审计、合规认证或正式 Beta 发布担保**。若想进一步查阅针对共享 Rust 核心的数学证明、有限模型检测、自动变异检查与第一批次复核签收成果（后续公开提交 [`4c52973`](https://github.com/YouZiFeiLe/Chirp/commit/4c529730b1f5a548eb06b9aafcb9d4cf818163be)，已完成边界时序与提交缺陷修复加固并由开发者签收，Rust 库单测已从本页基线的 104 项扩充至 **131 项**），请前往[核心形式化验证](/reference/formal-verification)。
 
 [查看脱敏结果摘录](/evidence/8dcbd9f.txt) · [读懂测试范围](#runs) · [按功能查源码](#code) · [核心形式化验证](/reference/formal-verification) · [核对安卓安装包](#apk)
 
@@ -55,7 +55,7 @@ iOS PASS iOS Range resumed at 1114112 bytes, full 100 MiB plaintext verified
 | 换轮时能继续用哪份许可？ | [Go 调度](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [本机检查](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [轮次时钟测试](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/rotation_clock_test.go) |
 | 新人能收到加入之前的文件吗？ | [收件名单](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [跨增员的聊天与文件](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_content_test.go) |
 | 哪些身份能在审核站自动获批？ | [审核清单](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/demo.go) · [独立环境用例](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/demo_test.go) · [审核站的限制](/hosting/app-review) |
-| 共享 Rust 核心的协议不变量怎样验证？ | [一键复验脚本](https://github.com/YouZiFeiLe/Chirp/blob/dbbf315264f16504692c45c0d33b8eb3cd21fe16/verification/mls/verify.py) · [TLA+ 模型与共享轨迹](https://github.com/YouZiFeiLe/Chirp/tree/dbbf315264f16504692c45c0d33b8eb3cd21fe16/verification/mls) · [核心形式化验证](/reference/formal-verification) |
+| 共享 Rust 核心的协议不变量怎样验证？ | [一键复验脚本](https://github.com/YouZiFeiLe/Chirp/blob/4c529730b1f5a548eb06b9aafcb9d4cf818163be/verification/mls/verify.py) · [TLA+ 模型与共享轨迹](https://github.com/YouZiFeiLe/Chirp/tree/4c529730b1f5a548eb06b9aafcb9d4cf818163be/verification/mls) · [核心形式化验证](/reference/formal-verification) |
 
 ### 依赖列表和实际选用的算法 {#dependencies}
 

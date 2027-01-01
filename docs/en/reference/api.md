@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2027-01-01T14:20:00+08:00'
+updatedAt: '2027-01-02T05:05:00+08:00'
 description: "Search all 82 inner tunnel routes by action or field, follow links to Go handlers, and review deterministic CBOR rules, event streams, HTTP 428 admin confirmation, and Rust C-FFI boundaries."
 ---
 
@@ -197,7 +197,7 @@ All clients share a single Rust cryptographic core across a C-FFI boundary. Allo
 | `6 INTERNAL` | The core has closed the voice session; stop both directions and clean up immediately |
 | `7 BUSY` | Core is busy or over budget; drop the frame so it cannot stall other audio tracks |
 
-**Watch the distinct success codes and failure-zeroing rules on the two receipt checks.** Before sending, require `chirp_voice_valid(...) == 1`. On receive, require `chirp_voice_valid_source(...) == CHIRP_FRAME_OK` (numeric value 0), a valid returned source round, and `remaining_ms > 0`. The valid source may be either the active round or the previous round during its grace window; a previous-round receipt freezes the active round’s deadline at issue time (or its hard cutoff if no permit is installed yet), so later op 65 renewals cannot extend an already-issued receipt, while every recheck still enforces the earliest of the receipt, authorization, active-round, and source deadlines. Neither check renews nor consumes a receipt. On any failure, `chirp_voice_frame` zeroes a writable `written` count, clears the receipt, and leaves the output buffer untouched, while `chirp_voice_valid_source` zeroes all writable source-round and `remaining_ms` outputs; never hand off stale buffer contents.
+**Watch the distinct success codes and failure-zeroing rules on the two receipt checks.** Before sending, require `chirp_voice_valid(...) == 1`. On receive, require `chirp_voice_valid_source(...) == CHIRP_FRAME_OK` (numeric value 0), a valid returned source round, and `remaining_ms > 0`. The valid source may be either the active round or the previous round during its grace window; a previous-round receipt freezes the active round’s deadline at issue time (or its hard cutoff if no permit is installed yet), and every subsequent op 65 shortening also tightens already-issued send and receive receipts (each binding tracks up to the latest 32 shortenings and rejects evicted older receipts early), so later renewals can never restore shortened lifetime while every recheck still enforces the earliest of the receipt, recorded shortenings, authorization, active-round, and source deadlines. Likewise, if the final op 65 clock sample rejects an expired short permit or round, audio progress, display state, and verification reports are not committed while the claimed ticket is still consumed and expired state is cleaned up. Neither check renews nor consumes a receipt. On any failure, `chirp_voice_frame` zeroes a writable `written` count, clears the receipt, and leaves the output buffer untouched, while `chirp_voice_valid_source` zeroes all writable source-round and `remaining_ms` outputs; never hand off stale buffer contents.
 
 Across threads, hold strong references to the context, unbind before switching audio tracks, and on room leave revoke first before draining in-flight callbacks.
 

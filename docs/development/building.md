@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T14:20:00+08:00'
+updatedAt: '2027-01-02T05:05:00+08:00'
 description: "从公开源码编译 chirp 服务端，在干净的临时目录跑起本地网关、校验接口响应，并按改动范围挑选对应的 Go、Rust 与 SQLite 测试。"
 ---
 
@@ -113,7 +113,7 @@ sh scripts/test-sqlite.sh local
 
 你也可以用 `sh scripts/test-sqlite.sh docker` 直接跑 [Dockerfile 的 test 阶段](https://github.com/YouZiFeiLe/Chirp/blob/main/deploy/Dockerfile)（要求本机能构建并运行 `linux/amd64` 镜像）。这个阶段涵盖 Go 测试与 `vet`，独立的 Rust 单元测试仍需单独执行。
 
-**如果改动触及 Rust 共享核心里的核验报告、一次性票据、授权与许可时限、语音棘轮、换轮或帧交付逻辑**，在包含第一批次验证代码的分支上（公开仓库自[提交 `dbbf315`](https://github.com/YouZiFeiLe/Chirp/commit/dbbf315264f16504692c45c0d33b8eb3cd21fe16)起），还应补跑 `python3 verification/mls/verify.py` 完成 Kani 证明、TLC 模型检测与共享回放。普通的 Cargo 发布构建与上述常规回归均不会编入 `#[cfg(kani)]` 证明代码，完整环境准备与指纹核对见[核心形式化验证](/reference/formal-verification#reproduce)。
+**如果改动触及 Rust 共享核心里的核验报告、一次性票据、授权与许可时限、语音棘轮、换轮或帧交付逻辑**，在包含已签收第一批次验证代码的分支上（公开仓库见[提交 `4c52973`](https://github.com/YouZiFeiLe/Chirp/commit/4c529730b1f5a548eb06b9aafcb9d4cf818163be)），还应补跑 `python3 verification/mls/verify.py`（复核 V1 变异边界时加 `--mutations`）与 `python3 -B verification/mls/test-verify.py`，完成 Kani 证明、TLC 模型检测与共享回放。普通的 Cargo 发布构建与上述常规回归均不会编入 `#[cfg(kani)]` 证明代码，完整环境准备与指纹核对见[核心形式化验证](/reference/formal-verification#reproduce)。
 
 ### 只想定向复现某一个问题？ {#focus}
 
@@ -138,6 +138,6 @@ sh scripts/go.sh test -race -count=1 -v \
 | 信任记录、核验报告与换钥时钟 | [房间协议样本](https://github.com/YouZiFeiLe/Chirp/tree/main/internal/testv6/testdata/room-security-v1) |
 | 同一份附件描述能否跨端无损读回 | [附件样本](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/testdata/attachment.cbor)与 `TestAppleAttachmentVector` |
 | 语音帧棘轮与状态包 | [Rust 测试](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/tests.rs)校验[逐帧样本](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-ratchet-vectors.json)和[状态样本](https://github.com/YouZiFeiLe/Chirp/blob/main/docs/voice-frame-state-vectors.json)；[Go 的语音样本检查](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/voice_sample_test.go)则基于测试生成的十人房数据做核验 |
-| 共享核心形式化验证（阶段 1–4） | [TLA+ 模型、集合规格与共享 JSON 轨迹](https://github.com/YouZiFeiLe/Chirp/tree/dbbf315264f16504692c45c0d33b8eb3cd21fe16/verification/mls)同步驱动 TLC 与 Rust 控制/帧接口回放，详见[核心形式化验证](/reference/formal-verification) |
+| 共享核心形式化验证（阶段 1–4 · 已签收） | [TLA+ 模型、集合规格与共享 JSON 轨迹](https://github.com/YouZiFeiLe/Chirp/tree/4c529730b1f5a548eb06b9aafcb9d4cf818163be/verification/mls)同步驱动 TLC 与 Rust 控制/帧接口回放，详见[核心形式化验证](/reference/formal-verification) |
 
 接下来可以继续阅读[如何构建三端客户端](/development/clients)，或查看[跨端互通与人工听测清单](/development/testing)。
