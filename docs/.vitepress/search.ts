@@ -60,6 +60,10 @@ const terms: Record<string, [zh: string, en: string]> = {
   'guide/devices#delete-account': ['注销账号 删除账号 注销账户', 'delete account close account'],
   'reference/chirpkey': ['chirpkey 站点根文件', 'chirpkey recovery kit'],
   'reference/attachments#resume': ['断点续传', 'resume file transfer'],
+  'reference/formal-verification': [
+    '形式化验证 Kani TLA+ TLC 模型检测 证明 回执 棘轮 复验 ProVerif Miri 阶段五 共享核心',
+    'formal verification Kani TLA+ TLC model checking proofs receipt ratchet replay ProVerif Miri phase 5 shared core',
+  ],
   'reference/security-audit': ['安全审计 测试记录', 'security audit test results'],
   'reference/api': ['API 接口文档 路由表 ABI', 'API reference documentation route list ABI'],
   'reference/api#public': ['公网接口 公开路径 公网路径 公开接口', 'public paths public routes public endpoints'],

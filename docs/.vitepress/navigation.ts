@@ -60,6 +60,7 @@ const groups: Group[] = [
       ['/reference/attachments', '附件传输原理', 'File transfers'],
       ['/reference/deniability', '消息来源与可否认性', 'Message deniability'],
       ['/reference/security', '安全边界与风险', 'Security boundaries'],
+      ['/reference/formal-verification', '核心形式化验证', 'Formal verification'],
       ['/reference/security-audit', '安全检查与证据', 'Checks and evidence'],
     ],
   },

@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2027-01-01T03:30:00+08:00'
+updatedAt: '2027-01-01T14:20:00+08:00'
 description: "深入 Chirp V6 房间端到端加密核心：OpenMLS 0x0022 全后量子建组、双时钟 60 秒无缝换钥、16 层二叉语音密钥树、逐帧加密与严格顺序消息链。"
 ---
 
@@ -92,11 +92,11 @@ ready(s,r) = M(pair(s,r), "round_ready" || confirmation || s || r)
 
 | 切换时 | 旧轮还能做什么 |
 | --- | --- |
-| 名单不变或只增员 | 本机切换后立即停止用旧轮发声；原成员间最多再接收紧邻上一轮 1 秒内的迟到语音，若旧许可、授权或硬截止先到则提前截断 |
+| 名单不变或只增员 | 本机切换后立即停止用旧轮发声；原成员间最多再接收紧邻上一轮 1 秒内的迟到语音，若旧许可、授权、硬截止或签发回执时的当前轮上限先到则提前截断；后续续租不能延长已签发的旧帧回执（宽限内新到的下一帧可另取新回执） |
 | 减员、撤权、身份替换 | 受影响的旧轮零宽限（0 ms），立刻停收 |
 | 聊天和文件 | 不再接收旧轮迟到聊天包，已渲染消息保留；仍具投递资格的原收件人可在期限内续传同一份文件密文 |
 
-[调度规则](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [切换决定](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [首份许可](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/rotation.go) · [客户端接受首份许可的条件](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [怎样看轮次](/guide/chat#rotation)
+[调度规则](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [切换决定](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [首份许可](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/rotation.go) · [客户端接受首份许可的条件](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [回执边界证明](/reference/formal-verification#findings) · [怎样看轮次](/guide/chat#rotation)
 
 ## 每一轮里，语音还在逐帧换钥 {#dual-scale-ratchet}
 
@@ -155,7 +155,7 @@ AAD  = "chirp-voice-frame-v1"
        || TOC || index || nonce
 ```
 
-接收端收到媒体包后，先核验音轨归属的入房号、上下文绑定与来源轮次；即便解密认证通过，在送入解码器播放的最后一刻，仍会调用 `chirp_voice_valid_source` 复查交付回执——若媒体许可恰好在刚才过期，这帧语音依然会被硬拦截。[媒体传输的两层保护](/reference/architecture#media-dtls-pq)
+接收端收到媒体包后，先核验音轨归属的入房号、上下文绑定与来源轮次；在提交接收树之前还会复查绑定代次、来源与当前轮截止，避免采样期间发生解绑或到期却提前消耗有效帧位。即便解密认证通过，在送入解码器播放的最后一刻，仍会调用 `chirp_voice_valid_source` 复查交付回执——若媒体许可或签发时锁定的活动轮上限已经到期，这帧语音依然会被硬拦截。[媒体传输的两层保护](/reference/architecture#media-dtls-pq) · [语音树与提交前复查证明](/reference/formal-verification#phase-3)
 
 ### 第 12 帧比第 11 帧先到 {#late}
 

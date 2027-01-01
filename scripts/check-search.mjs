@@ -34,6 +34,7 @@ const queries = [
   ['/hosting/renewal', '服务器续期', 'annual renewal'],
   ['/hosting/maintenance#restore', '恢复备份', 'restore from backup'],
   ['/hosting/admin-console#maintenance', '维护', 'maintenance'],
+  ['/reference/formal-verification', '形式化验证', 'formal verification'],
   ['/reference/api#public', '公网接口', 'public routes'],
   ['/reference/api', '接口文档', 'API'],
   ['/reference/error-codes', '错误码', 'error codes'],

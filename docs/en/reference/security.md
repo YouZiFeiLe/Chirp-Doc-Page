@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T03:30:00+08:00'
+updatedAt: '2027-01-01T14:20:00+08:00'
 description: "Clear security boundaries for Chirp V6 E2EE: role-by-role metadata visibility, endpoint realism, how three local anti-rollback histories catch backup rollbacks, and incident playbooks."
 ---
 
@@ -99,4 +99,4 @@ The breakdowns below assume compromise of a single piece of key material. If an 
 - A delivered file key, ciphertext and corresponding context can give access to the original and thumbnail. Rotation, expiry and revocation cannot recall copies already saved by others. [File delivery](/en/reference/attachments#receipts)
 :::
 
-Devices can learn of a revocation a few seconds apart: signed authorization snapshots last 60 seconds and media permits last at most three seconds, each independently enforced, with zero old-audio grace (0 ms) when a member is removed. Ultimately, no protocol timer can serve as a countdown for copies already saved outside the app. [Rotation and deadlines](/en/reference/e2ee-v6#rotation) · [Message deniability](/en/reference/deniability)
+Devices can learn of a revocation a few seconds apart: signed authorization snapshots last 60 seconds and media permits last at most three seconds, each independently enforced, with zero old-audio grace (0 ms) when a member is removed. Ultimately, no protocol timer can serve as a countdown for copies already saved outside the app. [Rotation and deadlines](/en/reference/e2ee-v6#rotation) · [Message deniability](/en/reference/deniability) · [Formal verification](/en/reference/formal-verification)

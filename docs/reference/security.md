@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T03:30:00+08:00'
+updatedAt: '2027-01-01T14:20:00+08:00'
 description: "划清 Chirp V6 端到端加密的真实安全边界：各角色元数据可见性、端侧失陷与物理复制现实、三份本机防回退历史如何识破旧备份回滚，以及丢机与泄露应急处置。"
 ---
 
@@ -99,4 +99,4 @@ import PhotoVisibility from '../.vitepress/theme/components/PhotoVisibility.vue'
 - 已交付的文件密钥可配合对应密文与上下文读取原件和缩略图。换轮、到期、撤销都不能取回别人已经保存的副本。[文件投递](/reference/attachments#receipts)
 :::
 
-各终端获知撤权事件的时刻可能存在几秒时差：站点签名授权快照有效期 60 秒，媒体许可最长 3 秒，两者各自独立校验；成员被移出或撤权时旧轮语音享有零宽限（0 ms）。归根结底，没有任何一项协议倒计时能保证物理世界中已落盘的副本自动销毁。[换轮与接收时限](/reference/e2ee-v6#rotation) · [消息来源与可否认性](/reference/deniability)
+各终端获知撤权事件的时刻可能存在几秒时差：站点签名授权快照有效期 60 秒，媒体许可最长 3 秒，两者各自独立校验；成员被移出或撤权时旧轮语音享有零宽限（0 ms）。归根结底，没有任何一项协议倒计时能保证物理世界中已落盘的副本自动销毁。[换轮与接收时限](/reference/e2ee-v6#rotation) · [消息来源与可否认性](/reference/deniability) · [核心形式化验证](/reference/formal-verification)

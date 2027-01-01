@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-26T15:39:00+08:00'
-updatedAt: '2027-01-01T03:30:00+08:00'
+updatedAt: '2027-01-01T14:20:00+08:00'
 description: "Concrete verification evidence at Chirp commit 8dcbd9f: 100 cross-client scheduled rotations, ten-member 100 MiB resumed attachment verification, APK checks, source anchors and replay commands."
 ---
 
@@ -8,9 +8,9 @@ description: "Concrete verification evidence at Chirp commit 8dcbd9f: 100 cross-
 
 On December 31, 2026, three protocol implementations completed **100 consecutive scheduled key rotations** on [Chirp commit 8dcbd9f](https://github.com/YouZiFeiLe/Chirp/commit/8dcbd9fcc4835536c38b27ce84103a1b42ba11c7). In a separate Apple media run, ten test accounts joined one room while the iOS simulator resumed an interrupted download via HTTP Range and verified the entire **100 MiB file** byte for byte.
 
-To keep expectations grounded: these results cover only the specific commit, fixtures and test environment documented here. They catch protocol and integration regressions effectively, but they **do not constitute an independent third-party security audit, product certification or Beta release guarantee**.
+To keep expectations grounded: these results cover only the specific commit, fixtures and test environment documented here. They catch protocol and integration regressions effectively, but they **do not constitute an independent third-party security audit, product certification or Beta release guarantee**. For the companion mathematical proofs, finite-state models and two timing-bug fixes targeting the shared Rust core (public commit [`dbbf315`](https://github.com/YouZiFeiLe/Chirp/commit/dbbf315264f16504692c45c0d33b8eb3cd21fe16), where the Rust library test suite expanded from 104 to **125** unit tests), see [Formal verification](/en/reference/formal-verification).
 
-[Selected output with local details removed](/evidence/8dcbd9f.txt) · [Test scope](#runs) · [Find the code](#code) · [Android package check](#apk)
+[Selected output with local details removed](/evidence/8dcbd9f.txt) · [Test scope](#runs) · [Find the code](#code) · [Formal verification](/en/reference/formal-verification) · [Android package check](#apk)
 
 <E2eeAuditChainDiagram />
 
@@ -55,6 +55,7 @@ Never take an architectural summary on faith—pick the invariant you care about
 | Which permit can a device use at rotation? | [Scheduler](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [Local checks](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [Rotation clocks](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/rotation_clock_test.go) |
 | Can a new arrival receive an earlier file? | [Recipient list](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [Chat and files across admission](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/room_content_test.go) |
 | Who qualifies for automatic approval on a review site? | [Review manifest](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/authorization/demo.go) · [Isolated case](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/testv6/demo_test.go) · [Review site limits](/en/hosting/app-review) |
+| How are shared Rust core invariants verified? | [Verification runner](https://github.com/YouZiFeiLe/Chirp/blob/dbbf315264f16504692c45c0d33b8eb3cd21fe16/verification/mls/verify.py) · [TLA+ models and traces](https://github.com/YouZiFeiLe/Chirp/tree/dbbf315264f16504692c45c0d33b8eb3cd21fe16/verification/mls) · [Formal verification](/en/reference/formal-verification) |
 
 ### Dependencies and active algorithms {#dependencies}
 

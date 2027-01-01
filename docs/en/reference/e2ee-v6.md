@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2027-01-01T03:30:00+08:00'
+updatedAt: '2027-01-01T14:20:00+08:00'
 description: "Inside Chirp V6 room E2EE: pure post-quantum OpenMLS 0x0022 group setup, dual-clock 60-second seamless rotation, 16-level binary voice key tree, per-frame encryption and strict-order chat chains."
 ---
 
@@ -92,11 +92,11 @@ Even if a delayed piggybacked permit misses that threshold, the `switch` decisio
 
 | At the switch | What can still happen in the old round? |
 | --- | --- |
-| Same members or a new arrival | Sending stops on local switch. Existing members may receive late audio from the immediately preceding round for up to one second. An earlier permit, authorization or hard deadline cuts this short |
+| Same members or a new arrival | Sending stops on local switch. Existing members may receive late audio from the immediately preceding round for up to one second, cut short by any earlier permit, authorization, hard deadline or the active-round deadline frozen when the receipt was issued; later renewals cannot extend an already-issued previous-round receipt (a fresh late frame arriving within a still-valid grace window gets its own receipt) |
 | Departure, revocation or a changed identity | Zero grace period (0 ms) on the affected round |
 | Chat and files | No late chat from the old round; messages already rendered remain. An eligible original recipient can finish transferring the same file ciphertext before it expires |
 
-[Scheduler](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [Switch decision](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [First permit](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/rotation.go) · [Client checks](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [Read the counter](/en/guide/chat#rotation)
+[Scheduler](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/schedule.go) · [Switch decision](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/hub.go) · [First permit](https://github.com/YouZiFeiLe/Chirp/blob/main/internal/group/rotation.go) · [Client checks](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/session.rs) · [Receipt deadline proofs](/en/reference/formal-verification#findings) · [Read the counter](/en/guide/chat#rotation)
 
 ## Voice changes keys inside a round too {#dual-scale-ratchet}
 
@@ -155,7 +155,7 @@ AAD  = "chirp-voice-frame-v1"
        || TOC || index || nonce
 ```
 
-The receiver verifies the track’s entry ID, context binding and source round. Even after decryption succeeds, it performs a final gate check via `chirp_voice_valid_source` right before feeding the decoder—if the media permit expired moments earlier, the frame is still blocked from playback. [Two layers of media protection](/en/reference/architecture#media-dtls-pq)
+The receiver verifies the track’s entry ID, context binding and source round, and rechecks binding generation, source limits and the active-round deadline before committing the receive tree so unbinding or expiry during the final clock sample never consumes a valid leaf prematurely. Even after decryption succeeds, it performs a final gate check via `chirp_voice_valid_source` right before feeding the decoder—if the media permit or the active-round limit frozen at receipt issue has expired, the frame is still blocked from playback. [Two layers of media protection](/en/reference/architecture#media-dtls-pq) · [Voice ratchet and pre-commit proofs](/en/reference/formal-verification#phase-3)
 
 ### Frame 12 arrives before frame 11 {#late}
 

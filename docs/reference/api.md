@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-13T19:13:46+08:00'
-updatedAt: '2027-01-01T03:30:00+08:00'
+updatedAt: '2027-01-01T14:20:00+08:00'
 description: "查阅 82 条隧道内接口的路径、字段、正文上限与 Go 源码，掌握确定性 CBOR 编码、首包声明、事件流、428 管理确认、错误处理与 Rust C-FFI 调用边界。"
 ---
 
@@ -197,8 +197,8 @@ Chirp 的身份与授权证明统一封装为带标签 18 的 [COSE_Sign1](https
 | `6 INTERNAL` | 核心已主动关闭语音会话，立即停用收发双向并执行清理 |
 | `7 BUSY` | 核心正忙或达到处理预算上限，直接丢弃当前帧，以免阻塞其他音轨 |
 
-**务必区分两个回执校验接口的成功返回值**　发送前应检查 `chirp_voice_valid(...) == 1`，而接收端则须检查 `chirp_voice_valid_source(...) == CHIRP_FRAME_OK`（其数值为 0），同时确认返回的来源轮次有效且 `remaining_ms > 0`。来源轮次既可能是当前活动轮，也可能是处于宽限期内的上一轮；该查询只读不写，既不会续期也不会消费回执。任何校验失败都必须丢弃当前帧，绝不可把缓冲区里残留的旧数据交付出去。
+**务必区分两个回执校验接口的成功返回值与失败清零语义**　发送前应检查 `chirp_voice_valid(...) == 1`，而接收端则须检查 `chirp_voice_valid_source(...) == CHIRP_FRAME_OK`（其数值为 0），同时确认返回的来源轮次有效且 `remaining_ms > 0`。来源轮次既可能是当前活动轮，也可能是处于宽限期内的上一轮；上一轮回执在签发时即冻结当时的活动轮截止（新轮未领许可时取硬截止），后续操作 65 续租不能延长已签发的旧帧回执，且复查时仍同时受回执、当前授权、活动轮与实际来源期限中最早者约束。该查询只读不写，既不会续期也不会消费回执；`chirp_voice_frame` 失败时会将可写的 `written` 归零、清空回执并保持输出缓冲区原值，`chirp_voice_valid_source` 失败则会清零所有可写的来源轮次与 `remaining_ms` 输出，宿主绝不可交付残留数据。
 
 在多线程生命周期管理上，请跨线程持有强引用，切换音轨前先解除绑定，离开房间时则先撤销上下文再排空全部在途回调。
 
-[语音调用边界](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/ffi.rs) · [逐帧语音](/reference/e2ee-v6#per-frame-voice) · [构建和联调](/development/testing)
+[语音调用边界](https://github.com/YouZiFeiLe/Chirp/blob/main/Client/apple/MLS/native/src/voice/ffi.rs) · [逐帧语音](/reference/e2ee-v6#per-frame-voice) · [回执与交付形式化验证](/reference/formal-verification#phase-4) · [构建和联调](/development/testing)

@@ -14,6 +14,8 @@ import AudioPipelineDiagram from './components/AudioPipelineDiagram.vue'
 import VerificationFlowDiagram from './components/VerificationFlowDiagram.vue'
 import ChirpLogDiagram from './components/ChirpLogDiagram.vue'
 import E2eeAuditChainDiagram from './components/E2eeAuditChainDiagram.vue'
+import FormalVerificationTriadDiagram from './components/FormalVerificationTriadDiagram.vue'
+import VerificationBugsDiagram from './components/VerificationBugsDiagram.vue'
 import DeviceTrustTreeDiagram from './components/DeviceTrustTreeDiagram.vue'
 import AdminSessionCascadeDiagram from './components/AdminSessionCascadeDiagram.vue'
 import HomeArchitectureShowcase from './components/HomeArchitectureShowcase.vue'
@@ -65,6 +67,8 @@ export default {
     app.component('VerificationFlowDiagram', VerificationFlowDiagram)
     app.component('ChirpLogDiagram', ChirpLogDiagram)
     app.component('E2eeAuditChainDiagram', E2eeAuditChainDiagram)
+    app.component('FormalVerificationTriadDiagram', FormalVerificationTriadDiagram)
+    app.component('VerificationBugsDiagram', VerificationBugsDiagram)
     app.component('DeviceTrustTreeDiagram', DeviceTrustTreeDiagram)
     app.component('AdminSessionCascadeDiagram', AdminSessionCascadeDiagram)
 
