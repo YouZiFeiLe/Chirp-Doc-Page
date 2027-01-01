@@ -24,8 +24,20 @@ const icons = [MessageCircle, Server, CloudCog, Laptop, Network, CodeXml, Histor
         <span>{{ group.text }}</span>
         <ChevronDown :size="17" class="caret" aria-hidden="true" />
       </summary>
-      <a v-for="item in group.items" :key="item.link" :href="withBase(item.link!)">
-        {{ item.text }}
+      <a
+        v-for="item in group.items"
+        :key="item.link"
+        :href="withBase(item.link!)"
+        :class="{ 'is-release': Boolean(item.subtitle || item.badge), 'is-archived': item.badgeTone === 'archived' }"
+      >
+        <span v-if="item.subtitle || item.badge" class="entry-copy">
+          <span class="entry-head">
+            <span class="entry-title">{{ item.text }}</span>
+            <span v-if="item.badge" class="entry-badge" :class="item.badgeTone">{{ item.badge }}</span>
+          </span>
+          <span v-if="item.subtitle" class="entry-sub">{{ item.subtitle }}</span>
+        </span>
+        <template v-else>{{ item.text }}</template>
         <ArrowRight :size="15" aria-hidden="true" />
       </a>
     </details>
@@ -73,4 +85,31 @@ const icons = [MessageCircle, Server, CloudCog, Laptop, Network, CodeXml, Histor
   border-radius: 9px;
 }
 .vp-doc .directory a:hover { background: var(--doc-hover); color: var(--vp-c-brand-1); }
+.vp-doc .directory a.is-release { padding-block: 8px; font-variant-numeric: tabular-nums; }
+.entry-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.entry-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.entry-title { line-height: 1.35; }
+.vp-doc .directory a.is-release:not(.is-archived) .entry-title { color: var(--vp-c-text-1); font-weight: 600; }
+.vp-doc .directory a.is-archived .entry-title { color: var(--vp-c-text-2); }
+.vp-doc .directory a.is-release:hover .entry-title { color: var(--vp-c-brand-1); }
+.entry-sub { font-size: 0.78rem; line-height: 1.35; color: var(--vp-c-text-3); font-weight: 450; }
+.entry-badge {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.entry-badge.current {
+  background: var(--doc-tag);
+  color: var(--vp-c-brand-1);
+  border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 24%, transparent);
+}
+.entry-badge.archived {
+  background: color-mix(in srgb, var(--vp-c-text-3) 10%, transparent);
+  color: var(--vp-c-text-3);
+  border: 1px solid color-mix(in srgb, var(--doc-border) 85%, transparent);
+}
 </style>

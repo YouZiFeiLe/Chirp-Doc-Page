@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useData } from 'vitepress'
-import { CalendarPlus, Clock } from '@lucide/vue'
+import { Archive, CalendarPlus, Clock } from '@lucide/vue'
+import { getReleaseMeta } from '../../navigation'
 
 const { frontmatter, page, lang } = useData()
 
 const isEn = computed(() => lang.value.startsWith('en'))
+const currentPath = computed(
+  () => '/' + page.value.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, ''),
+)
+const isArchived = computed(() => getReleaseMeta(currentPath.value)?.badgeTone === 'archived')
 const createdLabel = computed(() => (isEn.value ? 'Created' : '收录'))
 const updatedLabel = computed(() => (isEn.value ? 'Updated' : '更新'))
 
@@ -61,7 +66,12 @@ const updatedText = computed(() => formatDatetime(updatedMs.value, isEn.value))
 </script>
 
 <template>
-  <p v-if="createdText || updatedText" class="doc-updated-meta">
+  <p v-if="isArchived || createdText || updatedText" class="doc-updated-meta">
+    <span v-if="isArchived" class="doc-status-badge archived">
+      <Archive class="status-icon" :size="13" aria-hidden="true" />
+      <span>{{ isEn ? 'Archived' : '已归档' }}</span>
+    </span>
+    <span v-if="isArchived && (createdText || updatedText)" class="meta-sep" aria-hidden="true">·</span>
     <span v-if="createdText" class="meta-item">
       <CalendarPlus class="meta-icon" :size="14" aria-hidden="true" />
       <span>{{ createdLabel }}</span>

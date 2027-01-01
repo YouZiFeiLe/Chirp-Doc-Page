@@ -38,11 +38,12 @@ export function directory(en: boolean) {
       continue
     }
     lines.push(title(group.text!))
-    for (const { text: label, link: path } of group.items) {
+    for (const { text: label, link: path, subtitle } of group.items) {
       if (!path || !label) continue
       const old = path.startsWith(base + '/changelog/') && path !== base + '/changelog/' && path !== base + upstream.notes
       const list = old ? archive : lines
-      list.push(link(label, siteUrl + path))
+      const display = subtitle ? `${label} (${subtitle})` : label
+      list.push(link(display, siteUrl + path))
     }
   }
   lines.push(title(text('项目与使用条款', 'Project and terms')), ...more,

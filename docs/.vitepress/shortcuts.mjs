@@ -36,6 +36,10 @@ export function menuLinks(sidebar, nav, english) {
     { link: prefix + '/#ask-ai', text: english ? 'Ask your AI about Chirp' : '让 AI 帮我查' },
     ...quickLinks.map(item => ({ link: prefix + item.href, text: item.title[english ? 1 : 0] })),
   ].filter(item => item.link && item.text).map(item => ({
-    ...item, aliases: aliases.get(item.link.slice(prefix.length))?.[english ? 1 : 0] ?? [],
+    ...item,
+    aliases: [
+      ...(item.aliases ?? []),
+      ...(aliases.get(item.link.slice(prefix.length))?.[english ? 1 : 0] ?? []),
+    ],
   }))
 }

@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-27T17:38:01+08:00'
-updatedAt: '2027-01-01T03:30:00+08:00'
+updatedAt: '2027-01-01T15:00:00+08:00'
 description: "Follow Chirp’s release history from the first V6 beta onward, with upgrade steps, compatibility notes, and archived previews."
 ---
 
@@ -26,15 +26,15 @@ Day-to-day flows are smoother too: registering on Mac, iPhone, or iPad now lets 
 
 Neither of these GitHub releases shipped prebuilt client installers.
 
-- [2026.12.24.B1-alpha · Verify devices inside a room](/en/changelog/2026-12-24-v6-room-security) — Voice calls continue seamlessly across scheduled key rotations whenever room membership stays unchanged.
-- [2026.12.13 · The start of V6](/en/changelog/2026-12-13-v6) — A ground-up redesign of site trust, device identity, and end-to-end encryption for voice and chat.
+- <span class="release-date">2026-12-24</span> · [Verify devices inside a room](/en/changelog/2026-12-24-v6-room-security) (`2026.12.24.B1-alpha`) <span class="release-tag archived">Archived</span> — Voice calls continue seamlessly across scheduled key rotations whenever room membership stays unchanged.
+- <span class="release-date">2026-12-13</span> · [V6 source snapshot](/en/changelog/2026-12-13-v6) (`438c015`) <span class="release-tag archived">Archived</span> — A ground-up redesign of site trust, device identity, and end-to-end encryption for voice and chat.
 
 ## Older releases in the archive {#archive}
 
 These entries preserve how Chirp worked at the time. For a fresh deployment, always follow the [current hosting guide](/en/hosting/).
 
-- [2026.12.6.B1-alpha · Maintenance, queues and call diagnostics](/en/changelog/2026-12-06-b1-alpha)
-- [2026.12.2.N5-alpha · Joining and microphone state](/en/changelog/2026-12-02-n5-alpha)
-- [2026.11.29-2 · Transferring files during calls](/en/changelog/2026-11-29-2)
-- [2026.11.27-1 · Signing in and unlocking after a restart](/en/changelog/2026-11-27-1)
-- [2026.11.24-1 · Four apps, one voice room](/en/changelog/2026-11-24-1)
+- <span class="release-date">2026-12-06</span> · [Maintenance, queues and call diagnostics](/en/changelog/2026-12-06-b1-alpha) (`2026.12.6.B1-alpha`) <span class="release-tag archived">Archived</span>
+- <span class="release-date">2026-12-02</span> · [Joining and microphone state](/en/changelog/2026-12-02-n5-alpha) (`2026.12.2.N5-alpha`) <span class="release-tag archived">Archived</span>
+- <span class="release-date">2026-11-29</span> · [Transferring files during calls](/en/changelog/2026-11-29-2) (`2026.11.29-2`) <span class="release-tag archived">Archived</span>
+- <span class="release-date">2026-11-27</span> · [Signing in and unlocking after a restart](/en/changelog/2026-11-27-1) (`2026.11.27-1`) <span class="release-tag archived">Archived</span>
+- <span class="release-date">2026-11-24</span> · [Four apps, one voice room](/en/changelog/2026-11-24-1) (`2026.11.24-1`) <span class="release-tag archived">Archived</span>

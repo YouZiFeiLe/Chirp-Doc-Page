@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useData, withBase, type DefaultTheme } from 'vitepress'
+import { useData, withBase } from 'vitepress'
 import { ChevronRight, X } from '@lucide/vue'
+import type { ReleaseSidebarItem } from '../../navigation'
 import { cycleMenu } from '../menuFocus'
 
-const props = defineProps<{ items: DefaultTheme.SidebarItem[] }>()
+const props = defineProps<{ items: ReleaseSidebarItem[] }>()
 const { page, lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
 const closeButton = ref<HTMLButtonElement>()
 const isDrawer = ref(false)
 const current = computed(() => '/' + page.value.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, ''))
 const expanded = reactive<Record<string, boolean>>({})
-const contains = (group: DefaultTheme.SidebarItem) => group.items?.some(link => link.link === current.value)
-const open = (group: DefaultTheme.SidebarItem) =>
+const contains = (group: ReleaseSidebarItem) => group.items?.some(link => link.link === current.value)
+const open = (group: ReleaseSidebarItem) =>
   !group.text || (expanded[group.text] ?? (!group.collapsed || contains(group)))
 
 // Keep the current link visible inside a long sidebar, without moving the article.
@@ -93,9 +94,21 @@ watch(current, async () => {
         </button>
       </h2>
       <ul v-show="open(group)" :id="'doc-links-' + i" :class="{ indent: group.text }">
-        <li v-for="item in group.items" :key="item.link">
-          <a :href="withBase(item.link!)" @click="choose" :aria-current="item.link === current ? 'page' : undefined">
-            {{ item.text }}
+        <li v-for="item in group.items" :key="item.link" :class="{ 'has-divider': item.dividerBefore }">
+          <a
+            :href="withBase(item.link!)"
+            :class="{ 'is-release': Boolean(item.subtitle || item.badge), 'is-archived': item.badgeTone === 'archived' }"
+            @click="choose"
+            :aria-current="item.link === current ? 'page' : undefined"
+          >
+            <template v-if="item.subtitle || item.badge">
+              <span class="item-main">
+                <span class="item-title">{{ item.text }}</span>
+                <span v-if="item.badge" class="item-badge" :class="item.badgeTone">{{ item.badge }}</span>
+              </span>
+              <span v-if="item.subtitle" class="item-sub">{{ item.subtitle }}</span>
+            </template>
+            <template v-else>{{ item.text }}</template>
           </a>
         </li>
       </ul>
@@ -147,11 +160,96 @@ watch(current, async () => {
 .doc-section button[aria-expanded="true"] svg { transform: rotate(90deg); }
 .indent { padding-left: 14px; }
 .indent a { color: var(--vp-c-text-2); font-weight: 500; }
+.indent li.has-divider {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--vp-c-divider);
+}
+.doc-section a.is-release {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1px;
+  padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.item-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.item-title {
+  font-size: 0.85rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-section a.is-release:not(.is-archived) .item-title {
+  color: var(--vp-c-text-1);
+  font-weight: 600;
+}
+.doc-section a.is-archived .item-title {
+  color: var(--vp-c-text-2);
+  font-weight: 520;
+}
+.item-sub {
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--vp-c-text-3);
+  font-weight: 450;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.item-badge {
+  flex-shrink: 0;
+  font-size: 0.67rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 2px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.item-badge.current {
+  background: var(--doc-tag);
+  color: var(--vp-c-brand-1);
+  border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 24%, transparent);
+}
+.item-badge.archived {
+  background: color-mix(in srgb, var(--vp-c-text-3) 10%, transparent);
+  color: var(--vp-c-text-3);
+  border: 1px solid color-mix(in srgb, var(--doc-border) 85%, transparent);
+}
 .doc-section a:hover, .doc-section button:hover { background: var(--doc-hover); color: var(--vp-c-text-1); }
+.doc-section a.is-archived:hover .item-title { color: var(--vp-c-text-1); }
 .doc-section a[aria-current] {
   background: var(--doc-selected);
   color: var(--vp-c-brand-1);
   font-weight: 650;
+}
+.doc-section a[aria-current] .item-title {
+  color: var(--vp-c-brand-1);
+  font-weight: 650;
+}
+.doc-section a[aria-current] .item-sub {
+  color: color-mix(in srgb, var(--vp-c-brand-1) 76%, var(--vp-c-text-2));
+}
+.doc-section a[aria-current] .item-badge.current {
+  background: var(--vp-c-brand-1);
+  color: var(--vp-c-bg);
+  border-color: var(--vp-c-brand-1);
+}
+.doc-section a[aria-current] .item-badge.archived {
+  background: color-mix(in srgb, var(--vp-c-bg) 65%, transparent);
+  color: var(--vp-c-brand-1);
+  border-color: color-mix(in srgb, var(--vp-c-brand-1) 28%, transparent);
 }
 .doc-section :focus-visible { outline-offset: -2px; }
 @media (max-width: 959px), (pointer: coarse) {

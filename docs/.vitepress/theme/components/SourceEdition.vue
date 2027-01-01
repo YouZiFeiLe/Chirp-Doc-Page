@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useData, withBase } from 'vitepress'
-import { GitCommitHorizontal } from '@lucide/vue'
+import { CircleCheck, Clock, GitCommitHorizontal } from '@lucide/vue'
 import upstream from '../../../../upstream.json'
 
 defineProps<{ overview?: boolean, note?: string }>()
@@ -17,37 +17,90 @@ const notes = computed(() => withBase((en.value ? '/en' : '') + upstream.notes))
 
 <template>
   <div v-if="!note || note === upstream.snapshot" class="source-edition">
-    <span class="state">
-      <a v-if="overview" :href="notes">{{ upstream.snapshot }}</a>
+    <template v-if="overview">
+      <a class="meta-item overview-link" :href="notes">{{ upstream.snapshot }}</a>
+      <span class="meta-sep" aria-hidden="true">·</span>
+    </template>
+    <span class="meta-item state">
+      <CircleCheck v-if="released" :size="14" class="state-icon is-released" aria-hidden="true" />
+      <Clock v-else :size="14" class="state-icon is-pending" aria-hidden="true" />
       <a v-if="released" :href="releaseUrl"><strong>{{ en ? 'Published on GitHub' : 'GitHub 已发布' }}</strong></a>
       <strong v-else>{{ en ? 'GitHub release pending' : 'GitHub Release 待发布' }}</strong>
     </span>
-    <span v-if="!released">{{ en ? 'Latest release' : '上次发布' }} <a :href="releaseUrl">{{ upstream.release }}</a></span>
-    <span class="source">
-      <a :href="sourceUrl" :aria-label="(en ? 'Source revision ' : '源码提交 ') + shortRev">
-        <GitCommitHorizontal :size="17" aria-hidden="true" />{{ shortRev }}
-      </a>
-      <time :datetime="upstream.date">{{ en ? 'Checked ' : '核对日期 ' }}{{ upstream.date }}</time>
-    </span>
+    <template v-if="!released">
+      <span class="meta-sep" aria-hidden="true">·</span>
+      <span class="meta-item">{{ en ? 'Latest release' : '上次发布' }} <a :href="releaseUrl">{{ upstream.release }}</a></span>
+    </template>
+    <span class="meta-sep" aria-hidden="true">·</span>
+    <a class="meta-item commit-link" :href="sourceUrl" :aria-label="(en ? 'Source revision ' : '源码提交 ') + shortRev">
+      <GitCommitHorizontal :size="15" class="commit-icon" aria-hidden="true" />
+      <span class="commit-hash">{{ shortRev }}</span>
+    </a>
+    <span class="meta-sep" aria-hidden="true">·</span>
+    <time class="meta-item" :datetime="upstream.date">{{ en ? 'Checked ' : '核对日期 ' }}{{ upstream.date }}</time>
   </div>
 </template>
 
 <style scoped>
-.vp-doc .source-edition {
+.source-edition {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 5px 20px;
-  margin: 12px 0 24px;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 10px 0 24px;
   color: var(--vp-c-text-2);
-  font-size: .85rem;
+  font-size: 0.83rem;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
-  line-height: 1.6;
 }
-.vp-doc .source-edition span { display: inline-flex; align-items: baseline; gap: 5px 8px; flex-wrap: wrap; }
-.source-edition strong { font-weight: 600; }
-.source-edition a { color: var(--vp-c-brand-1); font-weight: 540; white-space: nowrap; }
-.source-edition .source a { display: inline-flex; align-items: center; gap: 3px; }
-.source-edition .source time { white-space: nowrap; }
-.source-edition .state { color: var(--vp-c-text-1); }
+.meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.meta-sep {
+  color: var(--vp-c-text-3);
+  user-select: none;
+}
+.state {
+  color: var(--vp-c-text-1);
+}
+.state-icon,
+.commit-icon {
+  flex-shrink: 0;
+}
+.state-icon.is-released {
+  color: var(--doc-success);
+}
+.state-icon.is-pending {
+  color: var(--doc-warning);
+}
+.source-edition strong {
+  font-weight: 600;
+}
+.source-edition a {
+  color: var(--vp-c-brand-1);
+  font-weight: 540;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.source-edition .commit-link {
+  gap: 4px;
+  text-decoration: none;
+}
+.source-edition .commit-hash {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+}
+@media (max-width: 639px) {
+  .source-edition {
+    gap: 4px 14px;
+  }
+  .source-edition .meta-sep {
+    display: none;
+  }
+}
 </style>

@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-11-27T17:38:01+08:00'
-updatedAt: '2027-01-01T03:30:00+08:00'
+updatedAt: '2027-01-01T15:00:00+08:00'
 description: "从首个 V6 Beta 开始，按时间线查阅 Chirp 的功能演进、兼容要求与版本升级要点。"
 ---
 
@@ -26,15 +26,15 @@ import SourceEdition from '../.vitepress/theme/components/SourceEdition.vue'
 
 以下两次 GitHub 发布仅提供源码快照，未附带预编译客户端安装包。
 
-- [2026.12.24.B1-alpha · 在房间里核验设备](/changelog/2026-12-24-v6-room-security)　只要房间成员没有变动，通话可以在后台定时换钥期间丝滑延续。
-- [2026.12.13 · V6 的起点](/changelog/2026-12-13-v6)　站点信任、设备身份与语音聊天加密全面换代为 V6 设计。
+- <span class="release-date">2026-12-24</span> · [在房间里核验设备](/changelog/2026-12-24-v6-room-security)（`2026.12.24.B1-alpha`）<span class="release-tag archived">归档</span>　只要房间成员没有变动，通话可以在后台定时换钥期间丝滑延续。
+- <span class="release-date">2026-12-13</span> · [V6 源码快照](/changelog/2026-12-13-v6)（`438c015`）<span class="release-tag archived">归档</span>　站点信任、设备身份与语音聊天加密全面换代为 V6 设计。
 
 ## 更早版本的归档 {#archive}
 
 下列文章忠实记录了早期版本当时的界面、协议与操作流程。如果准备搭建新站点，请直接参考[当前部署指南](/hosting/)。
 
-- [2026.12.6.B1-alpha · 维护窗口、排队和运行日志](/changelog/2026-12-06-b1-alpha)
-- [2026.12.2.N5-alpha · 入房与麦克风状态](/changelog/2026-12-02-n5-alpha)
-- [2026.11.29-2 · 边通话边传文件](/changelog/2026-11-29-2)
-- [2026.11.27-1 · 重启后的登录和解锁](/changelog/2026-11-27-1)
-- [2026.11.24-1 · 四种客户端，第一间语音房](/changelog/2026-11-24-1)
+- <span class="release-date">2026-12-06</span> · [维护窗口、排队和运行日志](/changelog/2026-12-06-b1-alpha)（`2026.12.6.B1-alpha`）<span class="release-tag archived">归档</span>
+- <span class="release-date">2026-12-02</span> · [入房与麦克风状态](/changelog/2026-12-02-n5-alpha)（`2026.12.2.N5-alpha`）<span class="release-tag archived">归档</span>
+- <span class="release-date">2026-11-29</span> · [边通话边传文件](/changelog/2026-11-29-2)（`2026.11.29-2`）<span class="release-tag archived">归档</span>
+- <span class="release-date">2026-11-27</span> · [重启后的登录和解锁](/changelog/2026-11-27-1)（`2026.11.27-1`）<span class="release-tag archived">归档</span>
+- <span class="release-date">2026-11-24</span> · [四种客户端，第一间语音房](/changelog/2026-11-24-1)（`2026.11.24-1`）<span class="release-tag archived">归档</span>
