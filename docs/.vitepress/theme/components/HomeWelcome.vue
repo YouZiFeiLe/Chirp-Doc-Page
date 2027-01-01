@@ -26,7 +26,7 @@ const to = (path: string) => withBase((en.value ? '/en' : '') + path)
       <p v-else class="hero-lines">
         <span class="hero-line">想加入朋友的服务器？几步就可以搞定。</span>
         <span class="hero-line">想自己掌控一切？5 分钟轻松部署私有服务器。</span>
-        <span class="hero-line">基于后量子端到端加密设计，Chirp 从不为安全妥协。</span>
+        <span class="hero-line">基于后量子端到端加密设计，Chirp 绝不在安全上妥协。</span>
       </p>
       <div class="actions">
         <a :href="to(quickLinks[0].href)"><AudioLines :size="18" aria-hidden="true" />

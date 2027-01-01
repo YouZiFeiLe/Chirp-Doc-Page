@@ -1,6 +1,6 @@
 ---
 createdAt: '2026-12-24T22:24:00+08:00'
-updatedAt: '2026-12-24T22:24:00+08:00'
+updatedAt: '2027-01-01T14:37:00+08:00'
 description: A personal note from Chirp developer YouZiFeiLe.
 ---
 
@@ -21,6 +21,6 @@ I also pushed **deniability** as far as I reasonably could. What I still haven�
 
 Which brings us to the **security boundary**. Every end-to-end encrypted voice tool rests on one hard assumption: **every participant’s device must be trusted.** Once an endpoint is compromised, the finest cryptography in the world is just a punchline. If an attacker is already inside your computer, they can tap your microphone and snap a photo with your webcam—they aren’t going to waste an afternoon fighting post-quantum math. That’s the boundary every secure messenger shares. For the exact same reason, Chirp also can’t stop your friend from setting a voice recorder next to their speakers.
 
-One last confession: **Chirp has not undergone an independent third-party security audit.** The reason is painfully simple—audits are very, very expensive. Knowing my own limits, I didn’t modify a single line of OpenMLS’s cryptographic core; I call the upstream crate directly to keep the odds of accidentally inventing a bug as low as possible, and I’ve kept the surrounding encryption glue as lean and boring as I could. Fewer moving parts, fewer places to trip. Down the road, if I find the time and it proves worthwhile, I’d love to try formally verifying the protocol flow. For now, the design holds up in theory and remains unfalsified—and while candor isn’t a substitute for an audit, I’m committed to maintaining it for the long haul.
+One last confession: **Chirp has not undergone an independent third-party security audit.** The reason is painfully simple—audits are very, very expensive. Knowing my own limits, I didn’t modify a single line of OpenMLS’s cryptographic core; I call the upstream crate directly to keep the odds of accidentally inventing a bug as low as possible, and I’ve kept the surrounding encryption glue as lean and boring as I could. Fewer moving parts, fewer places to trip. I’ve already begun formally verifying the system’s cryptographic core, and I’ll continue publishing our formal verification progress openly in real time. For now, the design holds up in theory and remains unfalsified. I know transparency and candor can’t take the place of an independent third-party audit—but rest assured, Chirp never compromises on security.
 
 If it helps you and your friends talk freely a little later into the night, every single scrapped draft was worth it.
